@@ -21,7 +21,9 @@ docker run --rm --init -p 8000:8000 \
 
 Open <http://localhost:8000> and select
 [Compfiles Olympiad](http://localhost:8000/g/local-content/compfiles-olympiad).
-The image includes the compiled game and its Lean dependencies, plus the
+The ARM64 production image also includes twelve prebuilt community games,
+including [Natural Number Game](http://localhost:8000/g/leanprover-community/nng4).
+Other architectures only bundle Compfiles. The image includes Lean dependencies, plus the
 built website and server. The runtime host does not need a checkout, Node.js,
 Lean, or a local build cache. The bundled pilot is separate from the writable
 import and SQLite volumes. See [Docker development](doc/development.md#compfiles-olympiad)

@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
@@ -23,13 +23,22 @@ const TEST_GAME_ENABLED = process.env.LEAN4GAME_TEST_GAME === 'true'
 const REPO_PARENT_DIR = path.resolve(import.meta.dirname, '..', '..', '..')
 const PILOT_OWNER = 'local-content'
 const PILOT_REPO = 'compfiles-olympiad'
-const PILOT_PATH = path.resolve(
-  import.meta.dirname,
-  '..',
-  'bundled-games',
-  PILOT_OWNER,
-  PILOT_REPO,
+const BUNDLED_DIR = path.resolve(import.meta.dirname, '..', 'bundled-games')
+const communityFile = path.join(BUNDLED_DIR, 'community.json')
+// The ARM64 image includes the catalog manifest alongside its prebuilt games.
+const community: string[] = existsSync(communityFile)
+  ? JSON.parse(readFileSync(communityFile, 'utf8'))
+  : []
+const bundled = new Map(
+  [`${PILOT_OWNER}/${PILOT_REPO}`, ...community].map(id => [
+    id,
+    path.join(BUNDLED_DIR, id),
+  ] as const),
 )
+
+function bundledPath(owner: string, game: string) {
+  return bundled.get(`${owner.toLowerCase()}/${game.toLowerCase()}`)
+}
 
 function isPilot(owner: string, game: string) {
   return owner.toLowerCase() === PILOT_OWNER && game.toLowerCase() === PILOT_REPO
@@ -44,8 +53,7 @@ export function sharedGameServerMount(owner: string, game: string) {
 function gamePathForId(owner: string, game: string) {
   if (isTestGame(owner, game))
     return TEST_GAME_ENABLED ? TEST_GAME_PATH : undefined
-  if (isPilot(owner, game)) return PILOT_PATH
-  return importedGamePath(owner, game)
+  return bundledPath(owner, game) ?? importedGamePath(owner, game)
 }
 
 /** The TestGame is only available as `test/testgame` */
@@ -75,7 +83,7 @@ export function requireGame(owner: string, game: string, res: Response) {
   }
 
   const gamePath = gamePathForId(owner, game)
-  const requiredPath = gamePath && isPilot(owner, game)
+  const requiredPath = gamePath && bundledPath(owner, game)
     ? gameDataFilePath(gamePath, 'game.json')
     : gamePath
   if (requiredPath && existsSync(requiredPath)) return gamePath
@@ -93,7 +101,7 @@ export function i18nFilePath(gamePath: string, lang: string) {
 }
 
 /**
- * The games for the landing page: the featured games of the config, in dev mode the
+ * The games for the landing page: the featured and bundled games, in dev mode the
  * opt-in Cypress fixture (`test/testgame`) and the local games next to this repository, and if
  * the config allows it all other imported games. Games without a `game.json` are skipped.
  */
@@ -116,8 +124,10 @@ export async function listGames(): Promise<ApiGameInfo[]> {
     add(await gameInfo(owner, repo, gamePath, true))
   }
 
-  if (!featured.has(`${PILOT_OWNER}/${PILOT_REPO}`)) {
-    add(await gameInfo(PILOT_OWNER, PILOT_REPO, PILOT_PATH, false))
+  for (const [id, gamePath] of bundled) {
+    if (featured.has(id)) continue
+    const [owner, repo] = id.split('/')
+    add(await gameInfo(owner, repo, gamePath, false))
   }
 
   if (isDevMode()) {
@@ -133,7 +143,7 @@ export async function listGames(): Promise<ApiGameInfo[]> {
 
   if (config.listImportedGames) {
     for (const { owner, repo, gamePath } of await importedGames()) {
-      if (featured.has(`${owner}/${repo}`) || isPilot(owner, repo)) continue
+      if (featured.has(`${owner}/${repo}`) || bundledPath(owner, repo)) continue
       add(await gameInfo(owner, repo, gamePath, false))
     }
   }

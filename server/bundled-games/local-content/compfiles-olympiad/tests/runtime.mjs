@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { addGameActivity, addImport, getGameActivity, getImportStats } from '../../../../dist/database/db.js'
 import { setTimeout as delay } from 'node:timers/promises'
 import { challengeBatches, proofs } from './proof-fixtures.mjs'
@@ -21,7 +21,7 @@ if (process.argv.includes('--seed-fixtures')) {
 }
 assert.notEqual(process.env.NO_BWRAP, 'true')
 assert.equal(process.env.NODE_ENV, 'production')
-const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit' })
+const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit', env: { ...process.env, LEAN4GAME_METRICS: 'true' } })
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
 
 // Let the server return its own 504 before the test client gives up.
@@ -51,6 +51,35 @@ async function request(path, body) {
   }
 }
 
+async function verifyCommunity(catalog) {
+  const root = 'server/bundled-games'
+  const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
+  assert.equal(new Set(ids).size, 12)
+  assert.ok(ids.includes('leanprover-community/nng4'))
+  assert.deepEqual(catalog.map(({ owner, repo }) => `${owner}/${repo}`).sort(), [game, ...ids].sort())
+  for (const name of ids) {
+    const nng = name === 'leanprover-community/nng4'
+    const files = readdirSync(`${root}/${name}/.lake/gamedata`)
+    const world = nng ? 'Tutorial' : files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
+    assert.ok(world, `No first level: ${name}`)
+    console.log(`Community game: ${name}, ${world}/1`)
+    const level = await request(`/api/data/${name}/level/${encodeURIComponent(world)}/1`)
+    assert.ok(level.module, `Missing Lean module: ${name}`)
+    const { id } = await request(`/api/lean/start/${name}`, {})
+    const instance = `/api/lean/instances/${id}`
+    try {
+      // Exercise the actual Lean RPC, not just the landing-page metadata.
+      const result = await request(`${instance}/check`, {
+        world, level: 1, tactics: nng ? ['rfl'] : [], difficulty: 2, inventory: [], language: 'en',
+      })
+      assert.ok(Array.isArray(result.steps), name)
+      if (nng) assert.equal(result.completed, true, name)
+    } finally {
+      await request(`${instance}/stop`, {})
+    }
+  }
+}
+
 try {
   for (let i = 0; i < 100; i++) {
     assert.equal(server.exitCode, null, 'App exited before becoming ready')
@@ -63,6 +92,7 @@ try {
   }
   const catalog = await request('/api/games')
   assert.equal(catalog.filter(({ owner, repo }) => `${owner}/${repo}` === game).length, 1)
+  if (process.argv.includes('--catalog')) await verifyCommunity(catalog)
   if (expectImport) {
     assert.ok(catalog.some(({ owner, repo }) => owner === 'fixture' && repo === 'existing'))
     assert.equal((await request('/api/data/fixture/existing/game')).title, 'Existing import')
@@ -99,6 +129,14 @@ try {
   } finally {
     await request(`/api/lean/instances/${id}/stop`, {})
   }
+  const metrics = await (await fetch('http://127.0.0.1:9091/metrics')).text()
+  assert.match(metrics, /^lean4game_checks_active 0$/m)
+  for (const result of ['completed', 'incomplete']) {
+    assert.ok(metrics.includes(`lean4game_checks_total{result="${result}"} `))
+    assert.ok(!metrics.includes(`lean4game_checks_total{result="${result}"} 0`))
+  }
+  assert.match(metrics, /^lean4game_check_duration_seconds_count [1-9]/m)
+  assert.ok(!metrics.includes(id))
   console.log('Bundled Compfiles catalog, level loads and Bubblewrap proof checks passed')
 } finally {
   server.kill()
