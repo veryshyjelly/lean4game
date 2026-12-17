@@ -20,6 +20,26 @@ Build caches stay in Docker. The `games` and `data` named volumes store imported
 games and SQLite data; `docker compose down` keeps them. Do not add `--volumes`
 unless you intend to delete that data.
 
+### ARM64 community catalog
+
+The `app` target includes Compfiles and the twelve IDs in
+`server/bundled-games/catalog/community.json` on ARM64. The build downloads
+only two pinned data layers from `veryshyjelly/lean4game` on Docker Hub (about
+2.65 GB compressed), verifies both SHA-256 digests before extraction and keeps
+the game licenses and offline Lake dependencies. It never executes the old
+image or copies its server, test fixture or database. The source image must
+remain available. To update it, review both data layers and update their pins
+and the source manifest reference in `catalog/install.sh` together. Update the
+ID list and tests if the set changes. Do not substitute a mutable tag.
+
+Catalog games live beside Compfiles, not in the writable `games` volume.
+Bundled IDs win over existing imports without overwriting them. Other architectures
+and the focused `compfiles-runtime-checks` target retain the pilot-only build.
+To exercise the production catalog use the standalone test below with
+`--catalog` after `"$smoke"` on a fresh ARM64 container. CI runs this with
+networking disabled and verifies all thirteen IDs, a level and proof request
+for every game, the Natural Number Game tutorial solution and Compfiles proofs.
+
 ### Compfiles Olympiad
 
 Play the bundled pilot at `/g/local-content/compfiles-olympiad`. Edit its

@@ -65,17 +65,20 @@ jobs:
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target app \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" --load -t lean4game:verify -
-      - name: Verify offline proofs with Bubblewrap and read-only app files
+      - name: Verify all 13 games offline with Bubblewrap and read-only app files
         run: |
           docker run --rm --init --network none --cap-drop ALL --read-only \
             --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
-            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
+            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog
       - name: Export the tested image on main
         if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
         run: |
+          # Drop intermediate Lake builds only on this disposable hosted runner.
+          docker builder prune -af
+          df -h "$RUNNER_TEMP"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends skopeo
           skopeo copy docker-daemon:lean4game:verify "oci-archive:$RUNNER_TEMP/lean4game.tar"
