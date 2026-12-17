@@ -28,6 +28,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Allow Bubblewrap mounts in the offline test container
+        run: |
+          # Docker's default AppArmor policy denies mount even inside a private
+          # user namespace. Load a named policy only on this disposable runner.
+          if ! command -v apparmor_parser >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends apparmor
+          fi
+          sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          profile lean4game-ci flags=(attach_disconnected,mediate_deleted) {
+            file,
+            network,
+            capability,
+            signal,
+            ptrace,
+            userns,
+            mount,
+            umount,
+            pivot_root,
+            deny /sys/** wklx,
+            deny /proc/sys/** wklx,
+          }
+          PROFILE
       - name: Build the tracked runtime on native ARM64
         shell: bash
         run: |
@@ -44,6 +68,7 @@ jobs:
       - name: Verify offline proofs with Bubblewrap and read-only app files
         run: |
           docker run --rm --init --network none --cap-drop ALL --read-only \
+            --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \

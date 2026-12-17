@@ -8,7 +8,22 @@ ulimit -t 3600
 # Usage: bubblewrap.sh GAME_DIR [BWRAP_OPTIONS...] -- COMMAND...
 GAME_DIR="$(realpath "$1")"
 shift # remove $1 from the arguments
-LEAN_ROOT="$(cd "$GAME_DIR" && lean --print-prefix)"
+if [[ ${LEAN4GAME_DISABLE_IMPORTS:-} == true ]]; then
+  # The Elan proxy writes settings even for --print-prefix. In the immutable
+  # image, only allow an exact bundled release; never resolve or install one.
+  toolchain="$(cat "$GAME_DIR/lean-toolchain")"
+  if [[ ! $toolchain =~ ^leanprover/lean4:v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo 'Expected a pinned Lean release for offline play' >&2
+    exit 1
+  fi
+  LEAN_ROOT="${ELAN_HOME:-$HOME/.elan}/toolchains/leanprover--lean4---${toolchain##*:}"
+  if [[ ! -x $LEAN_ROOT/bin/lean || ! -x $LEAN_ROOT/bin/lake ]]; then
+    echo "Missing offline toolchain: $toolchain" >&2
+    exit 1
+  fi
+else
+  LEAN_ROOT="$(cd "$GAME_DIR" && lean --print-prefix)"
+fi
 
 BWRAP_OPTS=()
 while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do

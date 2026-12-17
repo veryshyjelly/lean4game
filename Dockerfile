@@ -75,7 +75,9 @@ COPY --from=production-dependencies /app/node_modules/ node_modules/
 COPY --from=build /app/client/dist/ client/dist/
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist/ server/dist/
-COPY --from=build /app/server/lean/ server/lean/
+# The pilot's Lake build compiles the shared path dependency outside the game.
+COPY --from=pilot /app/server/lean/ server/lean/
+RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 COPY --from=pilot --chown=node:node /app/server/bundled-games/local-content/compfiles-olympiad/ /app/server/bundled-games/local-content/compfiles-olympiad/
