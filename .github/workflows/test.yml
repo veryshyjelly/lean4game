@@ -73,16 +73,44 @@ jobs:
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
             lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog
-      - name: Export the tested image on main
-        if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+      - name: Export and verify the tested image without an uncompressed Docker tar
+        shell: bash
         run: |
-          # Drop intermediate Lake builds only on this disposable hosted runner.
+          set -euo pipefail
+          # docker-daemon: stages a full uncompressed tar in /var/tmp. Instead,
+          # push compressed layers locally, then release the large Docker image
+          # before Skopeo assembles the OCI archive. No registry credentials.
           docker builder prune -af
           df -h "$RUNNER_TEMP"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends skopeo
-          skopeo copy docker-daemon:lean4game:verify "oci-archive:$RUNNER_TEMP/lean4game.tar"
-          test "$(stat -c %s "$RUNNER_TEMP/lean4game.tar")" -lt 12884901888
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          registry=$(docker run -d --rm -p 127.0.0.1::5000 \
+            registry:3@sha256:41d26afe8fcc6a4207477775043700b6a3af939268b9d5b44b8af9bd6aeef2c0)
+          trap 'docker rm -fv "$registry" >/dev/null 2>&1 || true' EXIT
+          host=$(docker port "$registry" 5000/tcp)
+          [[ "$host" =~ ^127\.0\.0\.1:[0-9]+$ ]]
+          curl --noproxy '*' -fsS --retry 8 --retry-connrefused --retry-delay 1 "http://$host/v2/"
+          ref="$host/lean4game:verify"
+          layers=$(docker image inspect --format '{{json .RootFS.Layers}}' lean4game:verify)
+          docker tag lean4game:verify "$ref"
+          docker push --platform linux/arm64 "$ref"
+          source="docker://$ref"
+          verify_config() {
+            jq -e --arg sha "$GITHUB_SHA" --argjson layers "$layers" '
+              .os == "linux" and .architecture == "arm64" and
+              .config.Labels["org.opencontainers.image.revision"] == $sha and
+              (.rootfs.diff_ids == $layers and ($layers | length) > 0)'
+          }
+          skopeo inspect --tls-verify=false --config "$source" | verify_config
+          docker image rm "$ref" lean4game:verify
+          df -h "$RUNNER_TEMP"
+          archive="$RUNNER_TEMP/lean4game.tar"
+          skopeo copy --src-tls-verify=false --format oci "$source" "oci-archive:$archive"
+          # Leave room for the uncompressed Actions ZIP envelope under Cantor's 12 GiB cap.
+          test "$(stat -c %s "$archive")" -lt "$((12 * 1024**3 - 1024**2))"
+          skopeo inspect --config "oci-archive:$archive" | verify_config
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
         with:
