@@ -3,7 +3,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bubblewrap ca-certificates curl git unzip zstd \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o node -g node /app /app/server /app/server/data /app/server/games
+    && install -d -o node -g node /app /app/server /app/server/data /app/server/games /app/server/bundled-games
 ENV PATH="/home/node/.elan/bin:${PATH}"
 USER node
 RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
@@ -90,3 +90,6 @@ FROM runtime AS compfiles-runtime-checks
 CMD ["node", "server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs"]
 
 FROM runtime AS app
+ARG TARGETARCH
+RUN --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
+    bash /catalog/install.sh "$TARGETARCH"
