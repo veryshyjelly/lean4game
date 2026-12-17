@@ -21,7 +21,7 @@ if (process.argv.includes('--seed-fixtures')) {
 }
 assert.notEqual(process.env.NO_BWRAP, 'true')
 assert.equal(process.env.NODE_ENV, 'production')
-const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit' })
+const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit', env: { ...process.env, LEAN4GAME_METRICS: 'true' } })
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
 
 // Let the server return its own 504 before the test client gives up.
@@ -129,6 +129,14 @@ try {
   } finally {
     await request(`/api/lean/instances/${id}/stop`, {})
   }
+  const metrics = await (await fetch('http://127.0.0.1:9091/metrics')).text()
+  assert.match(metrics, /^lean4game_checks_active 0$/m)
+  for (const result of ['completed', 'incomplete']) {
+    assert.ok(metrics.includes(`lean4game_checks_total{result="${result}"} `))
+    assert.ok(!metrics.includes(`lean4game_checks_total{result="${result}"} 0`))
+  }
+  assert.match(metrics, /^lean4game_check_duration_seconds_count [1-9]/m)
+  assert.ok(!metrics.includes(id))
   console.log('Bundled Compfiles catalog, level loads and Bubblewrap proof checks passed')
 } finally {
   server.kill()
