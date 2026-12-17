@@ -1,3 +1,8 @@
+# Local builds bootstrap with Elan. CI supplies the pinned OCI layout as a named context.
+ARG LEAN_BASE=no-seed
+FROM scratch AS no-seed
+FROM ${LEAN_BASE} AS seed
+
 FROM node:26-trixie-slim AS base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -15,8 +20,14 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
 RUN CYPRESS_INSTALL_BINARY=0 npm ci
+COPY --chown=node:node server/lean/lean-toolchain server/lean/
+RUN --mount=type=bind,from=seed,target=/seed \
+    if [ -x /seed/opt/lean/bin/lean ]; then \
+      test "$(cat server/lean/lean-toolchain)" = "$(cat /seed/judge/lean-toolchain)" && \
+      mkdir -p /home/node/.elan/toolchains && \
+      cp -R /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 server/lean/lean-toolchain)"; \
+    else elan toolchain install "$(cat server/lean/lean-toolchain)"; fi
 COPY --chown=node:node server/lean/ server/lean/
-RUN elan toolchain install "$(cat server/lean/lean-toolchain)"
 COPY --chown=node:node client/ client/
 COPY --chown=node:node server/src/ server/src/
 COPY --chown=node:node server/tsconfig.json server/
@@ -27,8 +38,15 @@ WORKDIR /app/server/bundled-games/local-content/compfiles-olympiad
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game/ Game/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i18n/ .i18n/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game.lean server/bundled-games/local-content/compfiles-olympiad/lakefile.lean server/bundled-games/local-content/compfiles-olympiad/lake-manifest.json server/bundled-games/local-content/compfiles-olympiad/lean-toolchain ./
-RUN lake exe cache get $(sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | sort -u) \
-    && lake build
+RUN --mount=type=bind,from=seed,target=/seed \
+    set -eu; \
+    sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
+    if [ -d /seed/judge/.lake/packages ]; then \
+      mkdir -p .lake; cp -R /seed/judge/.lake/packages .lake/; \
+      LC_ALL=C comm -23 /tmp/modules /seed/judge/modules > /tmp/missing; \
+    else cp /tmp/modules /tmp/missing; fi; \
+    if [ -s /tmp/missing ]; then lake exe cache get $(cat /tmp/missing); fi; \
+    lake build
 
 FROM base AS compfiles-extraction
 COPY --from=build --chown=node:node /home/node/.elan/toolchains/ /home/node/.elan/toolchains/

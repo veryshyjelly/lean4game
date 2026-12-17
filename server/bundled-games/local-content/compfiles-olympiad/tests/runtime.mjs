@@ -51,13 +51,22 @@ async function request(path, body) {
   }
 }
 
+// Each lane owns its own Lean instance; never queue concurrent checks on one LSP.
+// Wait for both lanes to finish cleanup even when one of the proofs fails.
+async function inPairs(items, run) {
+  for (let i = 0; i < items.length; i += 2) {
+    const results = await Promise.allSettled(items.slice(i, i + 2).map(run))
+    for (const result of results) if (result.status === 'rejected') throw result.reason
+  }
+}
+
 async function verifyCommunity(catalog) {
   const root = 'server/bundled-games'
   const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
   assert.equal(new Set(ids).size, 12)
   assert.ok(ids.includes('leanprover-community/nng4'))
   assert.deepEqual(catalog.map(({ owner, repo }) => `${owner}/${repo}`).sort(), [game, ...ids].sort())
-  for (const name of ids) {
+  await inPairs(ids, async name => {
     const nng = name === 'leanprover-community/nng4'
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)
     const world = nng ? 'Tutorial' : files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
@@ -77,7 +86,7 @@ async function verifyCommunity(catalog) {
     } finally {
       await request(`${instance}/stop`, {})
     }
-  }
+  })
 }
 
 try {
@@ -105,30 +114,36 @@ try {
   for (const [world, { title }] of Object.entries(proofs)) {
     assert.equal((await request(`/api/data/${game}/level/${world}/2`)).title, title)
   }
-  const { id } = await request(`/api/lean/start/${game}`, {})
-  const check = (world, level, tactics) => request(`/api/lean/instances/${id}/check`, {
-    world, level, tactics, difficulty: 2, inventory: [], language: 'en',
-  })
-  try {
-    const incomplete = await check('NumberTheory', 1, ['use 0'])
-    assert.equal(incomplete.completed, false)
-    assert.equal(incomplete.completedWithWarnings, false)
-    for (const [world, { warmup, challenge }] of Object.entries(proofs)) {
-      for (const [level, tactics] of [[1, warmup], [2, challenge.map(([tactic]) => tactic)]]) {
-        const proof = await check(world, level, tactics)
-        assert.ok(proof.completed, `${world}/${level}: ${JSON.stringify(proof.steps.flatMap(step => step.diagnostics))}`)
-      }
-    }
-    for (const [world, fixtures] of Object.entries(challengeBatches)) {
-      for (const { level, title, tactics } of fixtures) {
-        assert.equal((await request(`/api/data/${game}/level/${world}/${level}`)).title, title)
-        const proof = await check(world, level, tactics)
-        assert.ok(proof.completed, `${world}/${level}: ${JSON.stringify(proof.steps.flatMap(step => step.diagnostics))}`)
-      }
-    }
-  } finally {
-    await request(`/api/lean/instances/${id}/stop`, {})
+  const cases = [{ world: 'NumberTheory', level: 1, tactics: ['use 0'], incomplete: true }]
+  for (const [world, { warmup, challenge }] of Object.entries(proofs)) {
+    cases.push({ world, level: 1, tactics: warmup }, { world, level: 2, tactics: challenge.map(([tactic]) => tactic) })
   }
+  for (const [world, fixtures] of Object.entries(challengeBatches)) {
+    for (const fixture of fixtures) cases.push({ ...fixture, world })
+  }
+  const instances = []
+  const lanes = process.argv.includes('--catalog') ? 2 : 1
+  await inPairs(Array.from({ length: lanes }, (_, i) => i), async lane => {
+    const { id } = await request(`/api/lean/start/${game}`, {})
+    instances.push(id)
+    try {
+      for (let i = lane; i < cases.length; i += lanes) {
+        const { world, level, title, tactics, incomplete } = cases[i]
+        if (title !== undefined) assert.equal((await request(`/api/data/${game}/level/${world}/${level}`)).title, title)
+        const proof = await request(`/api/lean/instances/${id}/check`, {
+          world, level, tactics, difficulty: 2, inventory: [], language: 'en',
+        })
+        if (incomplete) {
+          assert.equal(proof.completed, false)
+          assert.equal(proof.completedWithWarnings, false)
+        } else {
+          assert.ok(proof.completed, `${world}/${level}: ${JSON.stringify(proof.steps.flatMap(step => step.diagnostics))}`)
+        }
+      }
+    } finally {
+      await request(`/api/lean/instances/${id}/stop`, {})
+    }
+  })
   const metrics = await (await fetch('http://127.0.0.1:9091/metrics')).text()
   assert.match(metrics, /^lean4game_checks_active 0$/m)
   for (const result of ['completed', 'incomplete']) {
@@ -136,7 +151,7 @@ try {
     assert.ok(!metrics.includes(`lean4game_checks_total{result="${result}"} 0`))
   }
   assert.match(metrics, /^lean4game_check_duration_seconds_count [1-9]/m)
-  assert.ok(!metrics.includes(id))
+  for (const id of instances) assert.ok(!metrics.includes(id))
   console.log('Bundled Compfiles catalog, level loads and Bubblewrap proof checks passed')
 } finally {
   server.kill()

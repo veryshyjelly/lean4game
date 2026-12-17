@@ -187,3 +187,24 @@ git tag v4.35.0
 git push origin v4.35.0
 git push gameserver "$(git subtree split --prefix=server/lean v4.35.0)":refs/tags/v4.35.0
 ```
+
+### ARM64 CI base and verification
+
+`lean-base/` is the same versioned Docker build context as LeanCoder's. It
+produces an application-independent OCI image with `/opt/lean` and
+`/judge/.lake/packages`. The initial selection in `modules` covers Compfiles'
+Mathlib imports. The game adds i18n, GameServer and any extra modules. The judge
+adds the rest of Mathlib and Cslib. Local Docker builds still work without a seed.
+
+Each repository caches its own layout on GitHub Actions. Only main pushes
+save caches. A cold run rebuilds from the pinned release tar and Lake lock;
+no running registry, access token or Cantor network route is required. To
+upgrade, update both copies together, including the release checksums, lock,
+module list and toolchain. Commit the base first, then use each repo's own
+`git rev-parse HEAD:lean-base` to update its workflow guard (different Git
+object formats). Review the workflow and Dockerfile hashes in infrastructure.
+
+CI builds a single ARM64 OCI archive and loads it for offline proof checks.
+Cypress and ARM64 run independently. At most two test instances run checks
+concurrently, each sequential within its own Lean server. Only main publishes
+and Cantor requires the *entire* workflow to succeed before admission.
