@@ -24,17 +24,31 @@ assert.equal(process.env.NODE_ENV, 'production')
 const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit' })
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
 
+// Let the server return its own 504 before the test client gives up.
+const proofTimeout = (Number(process.env.LEAN_CHECK_TIMEOUT_MS) || 120_000) + 10_000
+
 async function request(path, body) {
-  const response = await fetch(base + path, {
-    method: body === undefined ? 'GET' : 'POST',
-    ...(body === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }),
-    signal: AbortSignal.timeout(60_000),
-  })
-  assert.ok(response.ok, `${path}: ${response.status} ${await response.clone().text()}`)
-  return response.status === 204 ? undefined : response.json()
+  const proof = path.endsWith('/check')
+  const label = proof ? `proof ${body.world}/${body.level}` : path
+  const started = performance.now()
+  const elapsed = () => `${Math.round(performance.now() - started)}ms`
+  if (proof) console.log(`${label}: starting (${body.tactics.length} tactics)`)
+  try {
+    const response = await fetch(base + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      ...(body === undefined ? {} : {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+      signal: AbortSignal.timeout(proof ? proofTimeout : 60_000),
+    })
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${await response.text()}`)
+    const result = response.status === 204 ? undefined : await response.json()
+    if (proof) console.log(`${label}: responded in ${elapsed()}`)
+    return result
+  } catch (cause) {
+    throw new Error(`${label} failed after ${elapsed()}: ${cause.message}`, { cause })
+  }
 }
 
 try {
