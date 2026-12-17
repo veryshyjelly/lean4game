@@ -1,0 +1,16 @@
+.git
+.github
+.junie
+.serena
+.devcontainer
+**/node_modules
+**/dist
+**/.lake
+**/.DS_Store
+**/.env*
+server/data
+server/games/*
+server/bundled-games/local-content/compfiles-olympiad/.i18n/en
+cypress/screenshots
+cypress/videos
+cypress/downloads

@@ -1,0 +1,65 @@
+name: Verify Lean4Game
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    name: Lean and Cypress
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - run: docker compose run --rm --build checks
+  runtime:
+    needs: checks
+    name: ARM64 runtime
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the tracked runtime on native ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          # Reclaim space for Lean, Mathlib and the OCI archive on this hosted VM.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+          df -h "$RUNNER_TEMP"
+          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
+            client server/package.json server/tsconfig.json server/lean server/src server/bundled-games \
+            server/scripts/bubblewrap.sh deploy/docker/config.json | \
+            docker buildx build --platform linux/arm64 --provenance=false --target app \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" --load -t lean4game:verify -
+      - name: Verify offline proofs with Bubblewrap and read-only app files
+        run: |
+          docker run --rm --init --network none --cap-drop ALL --read-only \
+            --security-opt no-new-privileges --security-opt seccomp=unconfined \
+            --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
+            -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
+            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
+      - name: Export the tested image on main
+        if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends skopeo
+          skopeo copy docker-daemon:lean4game:verify "oci-archive:$RUNNER_TEMP/lean4game.tar"
+          test "$(stat -c %s "$RUNNER_TEMP/lean4game.tar")" -lt 12884901888
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+        with:
+          name: oci-lean4game-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lean4game.tar
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

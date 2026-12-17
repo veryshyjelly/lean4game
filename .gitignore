@@ -1,0 +1,54 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+**/dist
+dist-ssr
+*.local
+
+# TODO
+OLD_CLIENT/
+config-hhu.json
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# For example from `lake exe graph out.pdf`
+*.pdf
+
+# Lean
+**/.lake
+**/.i18n/**/*.mo
+
+# Locally fetched games
+/server/games/*
+/server/bundled-games/local-content/compfiles-olympiad/.i18n/en/Game.pot
+
+# Database
+/server/data
+
+# The test fixture manifest contains a local GameServer path.
+/cypress/fixtures/testgame/lake-manifest.json
+
+# Python virtual environment for `client/scripts`
+client/scripts/.python
+
+# Cypress
+cypress/screenshots
+
+# Claude
+.claude

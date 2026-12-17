@@ -1,0 +1,500 @@
+[
+  {
+    "upstreamModule": "Compfiles.Imo1964P2",
+    "declaration": "imo1964_p2",
+    "world": "Inequalities",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2001P6",
+    "declaration": "imo2001_p6",
+    "world": "NumberTheory",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1959P1",
+    "declaration": "imo1959_p1",
+    "world": "PrimePatterns",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1969P1",
+    "declaration": "imo1969_p1",
+    "world": "PrimePatterns",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1964P1",
+    "declaration": "imo1964_p1b",
+    "world": "PrimePatterns",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1980P5",
+    "declaration": "usa1980_p5",
+    "world": "CyclicBounds",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa2003P5",
+    "declaration": "usa2003_p5",
+    "world": "CyclicBounds",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2005P3",
+    "declaration": "imo2005_p3",
+    "world": "CyclicBounds",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1984P1",
+    "declaration": "imo1984_p1",
+    "world": "SquaredGaps",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1975P2",
+    "declaration": "usa1975_p2",
+    "world": "SquaredGaps",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1995P2",
+    "declaration": "imo1995_p2",
+    "world": "SquaredGaps",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1988P2",
+    "declaration": "usa1988_p2",
+    "world": "SquaredGaps",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1972P5",
+    "declaration": "imo1972_p5",
+    "world": "FunctionBounds",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1968P5",
+    "declaration": "imo1968_p5a",
+    "world": "FunctionBounds",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2011P3",
+    "declaration": "imo2011_p3",
+    "world": "FunctionBounds",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa2000P1",
+    "declaration": "usa2000_p1",
+    "world": "FunctionBounds",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1977P6",
+    "declaration": "imo1977_p6",
+    "world": "FunctionBounds",
+    "level": 5
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1987P4",
+    "declaration": "imo1987_p4",
+    "world": "FunctionBounds",
+    "level": 6
+  },
+  {
+    "upstreamModule": "Compfiles.India1998P1",
+    "declaration": "india1998_p1a",
+    "world": "Divisibility",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.India1998P1",
+    "declaration": "india1998_p1b",
+    "world": "Divisibility",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1974P1",
+    "declaration": "usa1974_p1",
+    "world": "Divisibility",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1986P1",
+    "declaration": "imo1986_p1",
+    "world": "Divisibility",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1972P3",
+    "declaration": "imo1972_p3",
+    "world": "Divisibility",
+    "level": 5
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1982P4",
+    "declaration": "imo1982_p4",
+    "world": "Divisibility",
+    "level": 6
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1974P3",
+    "declaration": "imo1974_p3",
+    "world": "Divisibility",
+    "level": 7
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1997P5",
+    "declaration": "usa1997_p5",
+    "world": "ProductBounds",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2008P2",
+    "declaration": "imo2008_p2a",
+    "world": "ProductBounds",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2000P2",
+    "declaration": "imo2000_p2",
+    "world": "ProductBounds",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa2011P1",
+    "declaration": "usa2011_p1",
+    "world": "ProductBounds",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2001P2",
+    "declaration": "imo2001_p2",
+    "world": "ProductBounds",
+    "level": 5
+  },
+  {
+    "upstreamModule": "Compfiles.Imo2008P2",
+    "declaration": "imo2008_p2b",
+    "world": "EqualityCases",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1961P2",
+    "declaration": "imo1961_p2a",
+    "world": "EqualityCases",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1961P2",
+    "declaration": "imo1961_p2b",
+    "world": "EqualityCases",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1999P4",
+    "declaration": "usa1999_p4",
+    "world": "FiniteSums",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1981P5",
+    "declaration": "usa1981_p5",
+    "world": "FiniteSums",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1975P1",
+    "declaration": "usa1975_p1a",
+    "world": "FloorBounds",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1975P1",
+    "declaration": "usa1975_p1b",
+    "world": "FloorBounds",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1965P2",
+    "declaration": "imo1965_p2",
+    "world": "LinearSystems",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1967P3",
+    "declaration": "imo1967_p3",
+    "world": "OlympiadFoundations",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1968P3",
+    "declaration": "imo1968_p3",
+    "world": "OlympiadFoundations",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1973P5",
+    "declaration": "imo1973_p5",
+    "world": "OlympiadFoundations",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1973P6",
+    "declaration": "imo1973_p6",
+    "world": "OlympiadFoundations",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1963P5",
+    "declaration": "imo1963_p5",
+    "world": "OlympiadMethods",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1964P4",
+    "declaration": "imo1964_p4",
+    "world": "OlympiadMethods",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1971P6",
+    "declaration": "imo1971_p6",
+    "world": "OlympiadMethods",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1971P3",
+    "declaration": "imo1971_p3",
+    "world": "OlympiadMethods",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1971P5",
+    "declaration": "imo1971_p5",
+    "world": "OlympiadMethods",
+    "level": 5
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1966P4",
+    "declaration": "imo1966_p4",
+    "world": "OlympiadStructures",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1969P2",
+    "declaration": "imo1969_p2",
+    "world": "OlympiadStructures",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1970P2",
+    "declaration": "imo1970_p2",
+    "world": "OlympiadStructures",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1970P3",
+    "declaration": "imo1970_p3",
+    "world": "OlympiadStructures",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1974P6",
+    "declaration": "imo1974_p6",
+    "world": "DiscreteStructures",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1975P1",
+    "declaration": "imo1975_p1",
+    "world": "DiscreteStructures",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1975P2",
+    "declaration": "imo1975_p2",
+    "world": "DiscreteStructures",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1976P5",
+    "declaration": "imo1976_p5",
+    "world": "CountingAndRecurrences",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1976P6",
+    "declaration": "imo1976_p6",
+    "world": "CountingAndRecurrences",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1979P1",
+    "declaration": "imo1979_p1",
+    "world": "CountingAndRecurrences",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1979P2",
+    "declaration": "imo1979_p2",
+    "world": "CountingAndRecurrences",
+    "level": 4
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1981P2",
+    "declaration": "imo1981_p2",
+    "world": "CompetitionArguments",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1979P6",
+    "declaration": "imo1979_p6",
+    "world": "CompetitionArguments",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Bulgaria1998P3",
+    "declaration": "bulgaria1998_p3",
+    "world": "RootsAndCongruences",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1976P2",
+    "declaration": "imo1976_p2",
+    "world": "RootsAndCongruences",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Canada1998P3",
+    "declaration": "canada1998_p3",
+    "world": "ReciprocalSums",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Bulgaria1998P8",
+    "declaration": "bulgaria1998_p8",
+    "world": "PolynomialSymmetries",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Canada1998P5",
+    "declaration": "canada1998_p5",
+    "world": "PolynomialSymmetries",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Bulgaria1998P11",
+    "declaration": "bulgaria1998_p11",
+    "world": "PolynomialSymmetries",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Egmo2023P1",
+    "declaration": "egmo2023_p1",
+    "world": "DivisorCounting",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Hungary1998P6",
+    "declaration": "hungary1998_p6",
+    "world": "DivisorCounting",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.CIIM2022P6",
+    "declaration": "ciim2022_p6",
+    "world": "DivisorCounting",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1974P2",
+    "declaration": "imo1974_p2",
+    "world": "TriangleAngles",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Bulgaria1998P6",
+    "declaration": "bulgaria1998_p6",
+    "world": "InfiniteDescent",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Imo1970P6",
+    "declaration": "imo1970_p6",
+    "world": "AcuteTriangles",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1988P1",
+    "declaration": "usa1988_p1",
+    "world": "UsaOlympiadProofs",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1988P3",
+    "declaration": "usa1988_p3",
+    "world": "UsaOlympiadProofs",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1989P2",
+    "declaration": "usa1989_p2",
+    "world": "UsaOlympiadArguments",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1989P3",
+    "declaration": "usa1989_p3",
+    "world": "UsaOlympiadArguments",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1990P3",
+    "declaration": "usa1990_p3",
+    "world": "UsaOlympiadMethods",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1991P2",
+    "declaration": "usa1991_p2",
+    "world": "OlympiadConstructions",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1991P3",
+    "declaration": "usa1991_p3",
+    "world": "OlympiadConstructions",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1991P4",
+    "declaration": "usa1991_p4",
+    "world": "OlympiadConstructions",
+    "level": 3
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1992P2",
+    "declaration": "usa1992_p2",
+    "world": "OlympiadSequences",
+    "level": 1
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1992P5",
+    "declaration": "usa1992_p5",
+    "world": "OlympiadSequences",
+    "level": 2
+  },
+  {
+    "upstreamModule": "Compfiles.Usa1993P5",
+    "declaration": "usa1993_p5",
+    "world": "OlympiadIdentities",
+    "level": 1
+  }
+]

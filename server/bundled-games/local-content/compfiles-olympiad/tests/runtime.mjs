@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { addGameActivity, addImport, getGameActivity, getImportStats } from '../../../../dist/database/db.js'
+import { setTimeout as delay } from 'node:timers/promises'
+import { challengeBatches, proofs } from './proof-fixtures.mjs'
+
+const game = 'local-content/compfiles-olympiad'
+const expectImport = process.argv.includes('--populated')
+const fixture = { owner: 'fixture', repo: 'existing' }
+const fixtureMetadata = 'server/games/fixture/existing/.lake/gamedata/game.json'
+const collision = `server/games/${game}/.lake/gamedata/game.json`
+if (process.argv.includes('--seed-fixtures')) {
+  for (const [file, title] of [[fixtureMetadata, 'Existing import'], [collision, 'Stale collision']]) {
+    mkdirSync(new URL('.', new URL(file, `file://${process.cwd()}/`)), { recursive: true })
+    writeFileSync(file, JSON.stringify({ title }), { flag: 'wx' })
+  }
+  addImport({ ...fixture, artifactId: 1, toolchain: 'fixture', fullyBuilt: true })
+  addGameActivity({ ...fixture, language: 'en', preferredLanguage: 'en', sessions: 1, checks: 7, playSeconds: 42 })
+  process.exit(0)
+}
+assert.notEqual(process.env.NO_BWRAP, 'true')
+assert.equal(process.env.NODE_ENV, 'production')
+const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit' })
+const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
+
+async function request(path, body) {
+  const response = await fetch(base + path, {
+    method: body === undefined ? 'GET' : 'POST',
+    ...(body === undefined ? {} : {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+    signal: AbortSignal.timeout(60_000),
+  })
+  assert.ok(response.ok, `${path}: ${response.status} ${await response.clone().text()}`)
+  return response.status === 204 ? undefined : response.json()
+}
+
+try {
+  for (let i = 0; i < 100; i++) {
+    assert.equal(server.exitCode, null, 'App exited before becoming ready')
+    if (await fetch(base + '/api/games').then(r => r.ok).catch(() => false)) break
+    await delay(100)
+  }
+  if (process.env.LEAN4GAME_DISABLE_IMPORTS === 'true') {
+    const response = await fetch(`${base}/api/import/fixture/remote/trigger`, { method: 'POST' })
+    assert.equal(response.status, 403)
+  }
+  const catalog = await request('/api/games')
+  assert.equal(catalog.filter(({ owner, repo }) => `${owner}/${repo}` === game).length, 1)
+  if (expectImport) {
+    assert.ok(catalog.some(({ owner, repo }) => owner === 'fixture' && repo === 'existing'))
+    assert.equal((await request('/api/data/fixture/existing/game')).title, 'Existing import')
+    assert.equal(JSON.parse(readFileSync(collision, 'utf8')).title, 'Stale collision')
+    assert.equal(getImportStats().get('fixture/existing')?.importCount, 1)
+    assert.ok(getGameActivity().some(row => row.owner === fixture.owner && row.repo === fixture.repo && row.checks === 7))
+  }
+  const metadata = await request(`/api/data/${game.toUpperCase()}/game`)
+  assert.equal(metadata.title, 'Compfiles Olympiad')
+  for (const [world, { title }] of Object.entries(proofs)) {
+    assert.equal((await request(`/api/data/${game}/level/${world}/2`)).title, title)
+  }
+  const { id } = await request(`/api/lean/start/${game}`, {})
+  const check = (world, level, tactics) => request(`/api/lean/instances/${id}/check`, {
+    world, level, tactics, difficulty: 2, inventory: [], language: 'en',
+  })
+  try {
+    const incomplete = await check('NumberTheory', 1, ['use 0'])
+    assert.equal(incomplete.completed, false)
+    assert.equal(incomplete.completedWithWarnings, false)
+    for (const [world, { warmup, challenge }] of Object.entries(proofs)) {
+      for (const [level, tactics] of [[1, warmup], [2, challenge.map(([tactic]) => tactic)]]) {
+        const proof = await check(world, level, tactics)
+        assert.ok(proof.completed, `${world}/${level}: ${JSON.stringify(proof.steps.flatMap(step => step.diagnostics))}`)
+      }
+    }
+    for (const [world, fixtures] of Object.entries(challengeBatches)) {
+      for (const { level, title, tactics } of fixtures) {
+        assert.equal((await request(`/api/data/${game}/level/${world}/${level}`)).title, title)
+        const proof = await check(world, level, tactics)
+        assert.ok(proof.completed, `${world}/${level}: ${JSON.stringify(proof.steps.flatMap(step => step.diagnostics))}`)
+      }
+    }
+  } finally {
+    await request(`/api/lean/instances/${id}/stop`, {})
+  }
+  console.log('Bundled Compfiles catalog, level loads and Bubblewrap proof checks passed')
+} finally {
+  server.kill()
+}
