@@ -2,7 +2,7 @@ import { type MouseEvent, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiGameInfo } from '../api'
+import type { ApiGameInfo } from '@lean4game/shared/api'
 import { LanguageIcon } from '../components/LanguageIcon'
 import { Link } from '../components/Link'
 import { Markdown } from '../components/Markdown'

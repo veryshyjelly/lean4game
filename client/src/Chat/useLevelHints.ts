@@ -1,6 +1,6 @@
 import { useAtom, useAtomValue } from 'jotai'
 
-import type { ApiHint } from '../api'
+import type { ApiHint } from '@lean4game/shared/api'
 import { hasError, proofCheckAtom } from '../state/proof-atoms'
 import { helpAtom } from './chat-atoms'
 

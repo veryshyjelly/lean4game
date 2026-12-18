@@ -5,7 +5,7 @@ import { type HTMLAttributes, type ReactNode, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiHint } from '../api'
+import type { ApiHint } from '@lean4game/shared/api'
 import { Button, LinkButton } from '../components/Button'
 import { Markdown } from '../components/Markdown'
 import { gameCompletedAtom } from '../GamePage/world-tree-atoms'

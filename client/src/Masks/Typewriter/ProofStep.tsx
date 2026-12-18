@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiDiagnostic, ApiGoal, ApiProofStep } from '../../api'
+import type { ApiDiagnostic, ApiGoal, ApiProofStep } from '@lean4game/shared/api'
 import { InlineHints } from '../../Chat/Chat'
 import { useStepSelection } from '../../hooks/useStepSelection'
 import { mobileAtom } from '../../state/preferences-atoms'

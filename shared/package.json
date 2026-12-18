@@ -1,0 +1,9 @@
+{
+  "name": "@lean4game/shared",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./api": "./api.ts"
+  }
+}

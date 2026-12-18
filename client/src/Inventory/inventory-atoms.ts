@@ -3,7 +3,7 @@ import { atomEffect } from 'jotai-effect'
 import { atomFamily } from 'jotai-family'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiDoc, ApiInventoryOverview, ApiInventoryTile } from '../api'
+import type { ApiDoc, ApiInventoryOverview, ApiInventoryTile } from '@lean4game/shared/api'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from '../state/location-atoms'
 import { preferencesAtom } from '../state/preferences-atoms'
 import { completedAtom, progressAtom } from '../state/progress-atoms'

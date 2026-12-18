@@ -1,7 +1,7 @@
 import { atom } from 'jotai'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiLevelData } from '../api'
+import type { ApiLevelData } from '@lean4game/shared/api'
 import { fetchJson, gameDataUrl, retryUnlessClientError } from '../utils/fetch'
 import { gameInfoAtomFamily } from './game-info-atoms'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'

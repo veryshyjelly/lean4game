@@ -1,7 +1,7 @@
 import { atomFamily } from 'jotai-family'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiGameData } from '../api'
+import type { ApiGameData } from '@lean4game/shared/api'
 import { fetchJson, gameDataUrl, retryUnlessClientError } from '../utils/fetch'
 
 /**

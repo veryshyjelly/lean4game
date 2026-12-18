@@ -1,6 +1,6 @@
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiGameInfo } from '../api'
+import type { ApiGameInfo } from '@lean4game/shared/api'
 import { fetchJson } from '../utils/fetch'
 
 /** The featured games, and the local games in development */

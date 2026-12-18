@@ -79,7 +79,7 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
-            client server/package.json server/tsconfig.json server/lean server/src server/bundled-games/catalog \
+            client shared server/package.json server/tsconfig.json server/lean server/src server/bundled-games/catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target runtime \
               --build-arg LEAN_BASE="$LEAN_BASE" \

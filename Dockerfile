@@ -36,9 +36,11 @@ USER node
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
+COPY --chown=node:node shared/package.json shared/
 RUN CYPRESS_INSTALL_BINARY=0 npm ci
 
 FROM dependencies AS build
+COPY --chown=node:node shared/ shared/
 COPY --chown=node:node client/ client/
 COPY --chown=node:node server/src/ server/src/
 COPY --chown=node:node server/tsconfig.json server/
@@ -73,7 +75,7 @@ CMD ["--report"]
 # No Lean toolchain, browser download, or game catalog needed for the fast loop.
 FROM build AS quick-checks
 COPY --chown=node:node server/tests/ server/tests/
-CMD ["sh", "-c", "npm run api:check && npm run i18n:check && node --test server/tests/*.test.mjs"]
+CMD ["sh", "-c", "npm run i18n:check && node --test server/tests/*.test.mjs"]
 
 FROM toolchain AS checks
 WORKDIR /app
@@ -87,12 +89,14 @@ RUN npx cypress install
 COPY --chown=node:node cypress.config.js oxfmt.config.ts oxlint.config.ts ./
 COPY --chown=node:node cypress/ cypress/
 RUN npm run test:build-game
+COPY --from=build /app/shared/ shared/
 COPY --from=build --chown=node:node /app/client/ client/
 COPY --from=build --chown=node:node /app/server/ server/
 CMD ["npm", "test"]
 
 FROM pilot AS compfiles-smoke
 WORKDIR /app
+COPY --from=build /app/shared/ shared/
 COPY --from=build /app/node_modules/ node_modules/
 COPY --from=build /app/package.json package.json
 COPY --from=build /app/server/package.json /app/server/tsconfig.json server/
@@ -107,6 +111,7 @@ USER node
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
+COPY --chown=node:node shared/package.json shared/
 RUN npm ci --omit=dev --omit=optional --workspace server
 RUN test ! -e /app/node_modules/tsx
 RUN node -e 'require("express"); require("vscode-jsonrpc")'
@@ -118,6 +123,7 @@ RUN --mount=type=bind,from=seed,target=/seed \
 WORKDIR /app
 ENV NODE_ENV=production BWRAP_BIND_PROC=true PORT=8000
 COPY --from=production-dependencies /app/node_modules/ node_modules/
+COPY --from=build /app/shared/ shared/
 COPY --from=build /app/client/dist/ client/dist/
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist/ server/dist/

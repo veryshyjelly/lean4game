@@ -6,7 +6,7 @@ import type {
   ApiProofCheckInput,
   ApiProofCheckResult,
   ApiProofStep,
-} from '../api'
+} from '@lean4game/shared/api'
 import { inventoryAtom } from '../Inventory/inventory-atoms'
 import { HttpError, postJson, retryUnlessClientError } from '../utils/fetch'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'

@@ -4,7 +4,7 @@ import { useAtomValue } from 'jotai'
 import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiGameData } from '../api'
+import type { ApiGameData } from '@lean4game/shared/api'
 import { Link } from '../components/Link'
 import { gameIdAtom, gamePath } from '../state/location-atoms'
 import { difficultyAtom } from '../state/progress-atoms'

@@ -6,7 +6,7 @@ import type {
   ApiClientConfig,
   ApiLeanInstance,
   ApiProofCheckInput,
-} from './api.js'
+} from '@lean4game/shared/api'
 import { serveClient } from './client.js'
 import { readConfig } from './config.js'
 import {

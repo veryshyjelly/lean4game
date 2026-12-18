@@ -4,7 +4,7 @@ import path from 'node:path'
 
 import type { Response } from 'express'
 
-import type { ApiGameData, ApiGameInfo } from './api.js'
+import type { ApiGameData, ApiGameInfo } from '@lean4game/shared/api'
 import { readConfig } from './config.js'
 import { isDevMode } from './utils/devMode.js'
 import { subfolders } from './utils/fs.js'

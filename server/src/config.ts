@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import type { ApiClientConfig } from './api.js'
+import type { ApiClientConfig } from '@lean4game/shared/api'
 
 /*
 The server's configuration file, by default `server/config.json`. It is read on every use,

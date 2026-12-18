@@ -1,8 +1,5 @@
-/*
-The types of the data exchanged between server and client. This file is identical in
-`server/src/api.ts` and `client/src/api.ts`, check with `npm run api:check`. It must not
-import anything.
-*/
+/** HTTP contracts shared by the game server and gameplay clients. */
+
 
 /**
  * A Lean instance, see `/api/lean/instances/:id`. Not used by the client, which only

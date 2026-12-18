@@ -5,7 +5,7 @@ import { Fragment } from 'react'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiInventoryTile } from '../api'
+import type { ApiInventoryTile } from '@lean4game/shared/api'
 import { Link } from '../components/Link'
 import { Markdown } from '../components/Markdown'
 import { gameIdAtom, gamePath } from '../state/location-atoms'

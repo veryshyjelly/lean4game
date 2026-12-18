@@ -21,6 +21,7 @@ services:
             - package.json
             - package-lock.json
             - client/**
+            - shared/**
             - server/src/**
             - server/lean/**
             - server/bundled-games/**
