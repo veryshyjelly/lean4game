@@ -60,34 +60,6 @@ async function inPairs(items, run) {
   }
 }
 
-async function verifyCommunity(catalog) {
-  const root = 'server/bundled-games'
-  const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
-  assert.equal(new Set(ids).size, 12)
-  assert.ok(ids.includes('leanprover-community/nng4'))
-  assert.deepEqual(catalog.map(({ owner, repo }) => `${owner}/${repo}`).sort(), [game, ...ids].sort())
-  await inPairs(ids, async name => {
-    const nng = name === 'leanprover-community/nng4'
-    const files = readdirSync(`${root}/${name}/.lake/gamedata`)
-    const world = nng ? 'Tutorial' : files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
-    assert.ok(world, `No first level: ${name}`)
-    console.log(`Community game: ${name}, ${world}/1`)
-    const level = await request(`/api/data/${name}/level/${encodeURIComponent(world)}/1`)
-    assert.ok(level.module, `Missing Lean module: ${name}`)
-    const { id } = await request(`/api/lean/start/${name}`, {})
-    const instance = `/api/lean/instances/${id}`
-    try {
-      // Exercise the actual Lean RPC, not just the landing-page metadata.
-      const result = await request(`${instance}/check`, {
-        world, level: 1, tactics: nng ? ['rfl'] : [], difficulty: 2, inventory: [], language: 'en',
-      })
-      assert.ok(Array.isArray(result.steps), name)
-      if (nng) assert.equal(result.completed, true, name)
-    } finally {
-      await request(`${instance}/stop`, {})
-    }
-  })
-}
 
 try {
   for (let i = 0; i < 100; i++) {
@@ -101,7 +73,6 @@ try {
   }
   const catalog = await request('/api/games')
   assert.equal(catalog.filter(({ owner, repo }) => `${owner}/${repo}` === game).length, 1)
-  if (process.argv.includes('--catalog')) await verifyCommunity(catalog)
   if (expectImport) {
     assert.ok(catalog.some(({ owner, repo }) => owner === 'fixture' && repo === 'existing'))
     assert.equal((await request('/api/data/fixture/existing/game')).title, 'Existing import')
@@ -122,7 +93,7 @@ try {
     for (const fixture of fixtures) cases.push({ ...fixture, world })
   }
   const instances = []
-  const lanes = process.argv.includes('--catalog') ? 2 : 1
+  const lanes = 1
   await inPairs(Array.from({ length: lanes }, (_, i) => i), async lane => {
     const { id } = await request(`/api/lean/start/${game}`, {})
     instances.push(id)

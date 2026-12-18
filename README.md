@@ -19,15 +19,12 @@ docker run --rm --init -p 8000:8000 \
   --security-opt seccomp=unconfined lean4game:local
 ```
 
-Open <http://localhost:8000> and select
-[Compfiles Olympiad](http://localhost:8000/g/local-content/compfiles-olympiad).
-The ARM64 production image also includes twelve prebuilt community games,
+Open <http://localhost:8000>. The ARM64 image includes twelve community games,
 including [Natural Number Game](http://localhost:8000/g/leanprover-community/nng4).
-Other architectures only bundle Compfiles. The image includes Lean dependencies, plus the
-built website and server. The runtime host does not need a checkout, Node.js,
-Lean, or a local build cache. The bundled pilot is separate from the writable
-import and SQLite volumes. See [Docker development](doc/development.md#compfiles-olympiad)
-for the pinned catalog audit and proof checks.
+Other architectures have no preinstalled catalog. The runtime host does not need
+a checkout, Node.js, Lean, or a build cache. The games are separate from the
+writable import and SQLite volumes. See [Docker development](doc/development.md#arm64-community-catalog)
+for the pinned catalog and offline proof checks.
 The build downloads dependencies; importing other games also needs network access.
 
 The container runs as a non-root user and keeps Bubblewrap enabled for Lean.

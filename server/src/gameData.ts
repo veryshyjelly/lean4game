@@ -29,12 +29,15 @@ const communityFile = path.join(BUNDLED_DIR, 'community.json')
 const community: string[] = existsSync(communityFile)
   ? JSON.parse(readFileSync(communityFile, 'utf8'))
   : []
-const bundled = new Map(
-  [`${PILOT_OWNER}/${PILOT_REPO}`, ...community].map(id => [
-    id,
-    path.join(BUNDLED_DIR, id),
-  ] as const),
+// Only the opt-in development fixture builds the retired pilot.
+const pilotId = `${PILOT_OWNER}/${PILOT_REPO}`
+const pilotEnabled = existsSync(
+  path.join(BUNDLED_DIR, pilotId, '.lake/gamedata/game.json'),
 )
+const bundled = new Map(
+  community.map(id => [id, path.join(BUNDLED_DIR, id)] as const),
+)
+if (pilotEnabled) bundled.set(pilotId, path.join(BUNDLED_DIR, pilotId))
 
 function bundledPath(owner: string, game: string) {
   return bundled.get(`${owner.toLowerCase()}/${game.toLowerCase()}`)
@@ -46,13 +49,14 @@ function isPilot(owner: string, game: string) {
 
 export function sharedGameServerMount(owner: string, game: string) {
   if (isTestGame(owner, game) && TEST_GAME_ENABLED) return '/server/lean'
-  if (isPilot(owner, game)) return '/lean'
+  if (pilotEnabled && isPilot(owner, game)) return '/lean'
   return undefined
 }
 
 function gamePathForId(owner: string, game: string) {
   if (isTestGame(owner, game))
     return TEST_GAME_ENABLED ? TEST_GAME_PATH : undefined
+  if (!pilotEnabled && isPilot(owner, game)) return undefined
   return bundledPath(owner, game) ?? importedGamePath(owner, game)
 }
 
@@ -143,6 +147,7 @@ export async function listGames(): Promise<ApiGameInfo[]> {
 
   if (config.listImportedGames) {
     for (const { owner, repo, gamePath } of await importedGames()) {
+      if (isPilot(owner, repo)) continue
       if (featured.has(`${owner}/${repo}`) || bundledPath(owner, repo)) continue
       add(await gameInfo(owner, repo, gamePath, false))
     }
