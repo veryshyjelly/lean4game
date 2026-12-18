@@ -7,7 +7,7 @@ export interface Selection {
 export interface LevelProgress {
   /**
    * The steps of the proof. A step may span several lines, e.g. `have h : P := by\n  simp`.
-   * Older versions stored the proof as `code`, one step per line, see `proofOfCode`.
+   * Older versions stored the proof as `code`, one step per line, see `parseProof`.
    */
   proof: string[]
   selections: Selection[]

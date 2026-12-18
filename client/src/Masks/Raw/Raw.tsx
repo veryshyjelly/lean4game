@@ -7,7 +7,7 @@ import { twMerge } from 'tailwind-merge'
 
 import { Toast } from '../../components/Toast'
 import { WorldImage } from '../../components/WorldImage'
-import { proofOfCode } from '../../state/progress-schema'
+import { parseProof } from '@lean4game/shared/proof'
 import {
   leanInstanceAtom,
   proofAtom,
@@ -43,12 +43,12 @@ export function Raw() {
   const [shownProof, setShownProof] = useState(proof)
   if (proof !== shownProof) {
     setShownProof(proof)
-    if (!sameProof(proofOfCode(text), proof)) setText(proof.join('\n'))
+    if (!sameProof(parseProof(text).steps, proof)) setText(proof.join('\n'))
   }
 
   const onChange = (value: string) => {
     setText(value)
-    const newProof = proofOfCode(value)
+    const newProof = parseProof(value).steps
     if (!sameProof(newProof, proof)) setProof(newProof)
   }
   const textareaRef = useRef<HTMLTextAreaElement>(null)

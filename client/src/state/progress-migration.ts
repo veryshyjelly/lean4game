@@ -13,7 +13,7 @@ The old client used the same storage key and format, apart from these things:
   `g/leanprover-community/NNG4`. Now game IDs are lowercase, so the progress is moved to
   the lowercase key. Entries of the same game in different spellings are merged.
 - It stored the proof of a level as `code`, one step per line. Now it is the list of
-  steps `proof`, see `proofOfCode`.
+  steps `proof`, see `parseProof`.
 - Its older versions wrote less, e.g. levels without `help`, which it tolerated when
   reading. These fields get their defaults, the same as in an uploaded file.
 

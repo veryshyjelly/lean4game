@@ -1,3 +1,4 @@
+import { parseProof } from '@lean4game/shared/proof'
 import { useAtomValue } from 'jotai'
 import { type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -51,16 +52,6 @@ interface Entry {
 }
 
 /**
- * The lines of the proof which Lean numbers, as indices of the lines of `text`: Lean gets
- * the proof without empty lines, see `proofOfCode`
- */
-function proofLines(text: string) {
-  return text
-    .split('\n')
-    .flatMap((line, i) => (line.trim().length > 0 ? [i] : []))
-}
-
-/**
  * The messages of the proof check as a compact transcript below the proof, with the line
  * they belong to. On mobile, where there is no chat, it also contains the chat's
  * messages: the level's introduction, the hints, and the conclusion once the level is
@@ -83,9 +74,9 @@ export function Transcript({ text }: { text: string }) {
       content: <Markdown game={game}>{part}</Markdown>,
     }))
 
-  const lines = proofLines(text)
+  const { sourcePosition } = parseProof(text)
   const textLine = (proofLine: number) => {
-    const i = lines[proofLine] as number | undefined
+    const i = sourcePosition(proofLine, 0)?.line
     return i === undefined ? undefined : i + 1
   }
 

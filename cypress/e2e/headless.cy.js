@@ -307,6 +307,20 @@ describe('Server communication', () => {
       expect(warning.message).to.contain('sorry')
     })
   })
+  it('reports UTF-16 columns including Runner indentation', () => {
+    const tactic = 'exact /- 😀 -/ missing'
+    checkProof({
+      world: 'HelloWorld',
+      level: 1,
+      difficulty: 0,
+      tactics: [tactic],
+      inventory: [],
+    }).then(({ steps }) => {
+      const error = steps[1].diagnostics.find(d => d.message.includes('missing'))
+      expect(error.line).to.eq(0)
+      expect(error.character).to.eq(2 + tactic.indexOf('missing'))
+    })
+  })
   it('does not keep diagnostics from a previous check', () => {
     checkProof({
       world: 'HelloWorld',

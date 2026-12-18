@@ -1,7 +1,7 @@
 ## 1. Contracts and source mapping
 - [x] 1.1 After runtime cleanup, add `shared` to workspaces, Docker build inputs and watch rules. Replace duplicate API definitions and `api:check`.
 - [x] 1.2 Validate check payloads and extract server-side Runner construction; test rejection before scheduling.
-- [ ] 1.3 Extract proof parsing and source mapping from progress-schema and Raw Transcript. Test multiline steps, CRLF, indentation, blank lines and Unicode.
+- [x] 1.3 Extract proof parsing and source mapping from progress-schema and Raw Transcript. Test multiline steps, CRLF, indentation, blank lines and Unicode.
 
 ## 2. Gameplay methods
 - [ ] 2.1 Implement resource methods and session lifecycle with injectable transport; test expiry, supersession, timeout and cleanup.

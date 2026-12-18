@@ -1,4 +1,5 @@
 import type { ApiProofCheckInput } from '@lean4game/shared/api'
+import { runnerIndent } from '@lean4game/shared/proof'
 
 /** Keep the generated Lean document and the RPC line offsets in sync. */
 export function buildRunner(
@@ -13,7 +14,7 @@ export function buildRunner(
     .filter(lines => lines.some(line => line.trim().length > 0))
   const tacticBlock = steps
     .flat()
-    .map(line => '  ' + line)
+    .map(line => runnerIndent + line)
     .join('\n')
   const inventoryFormatted =
     '[' + inventory.map(name => JSON.stringify(name)).join(', ') + ']'
