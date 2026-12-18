@@ -1,4 +1,4 @@
-# Local builds bootstrap with Elan. CI supplies the pinned OCI layout as a named context.
+# Local builds bootstrap with Elan. CI supplies the digest-pinned ARM64 dependency image.
 ARG LEAN_BASE=no-seed
 FROM scratch AS no-seed
 FROM ${LEAN_BASE} AS seed
@@ -25,7 +25,7 @@ RUN --mount=type=bind,from=seed,target=/seed \
     if [ -x /seed/opt/lean/bin/lean ]; then \
       test "$(cat server/lean/lean-toolchain)" = "$(cat /seed/judge/lean-toolchain)" && \
       mkdir -p /home/node/.elan/toolchains && \
-      cp -R /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 server/lean/lean-toolchain)"; \
+      cp -a --no-preserve=ownership /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 server/lean/lean-toolchain)"; \
     else elan toolchain install "$(cat server/lean/lean-toolchain)"; fi
 COPY --chown=node:node server/lean/ server/lean/
 COPY --chown=node:node client/ client/
@@ -42,10 +42,10 @@ RUN --mount=type=bind,from=seed,target=/seed \
     set -eu; \
     sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
     if [ -d /seed/judge/.lake/packages ]; then \
-      mkdir -p .lake; cp -R /seed/judge/.lake/packages .lake/; \
+      mkdir -p .lake; cp -a --no-preserve=ownership /seed/judge/.lake/packages .lake/; \
       LC_ALL=C comm -23 /tmp/modules /seed/judge/modules > /tmp/missing; \
-    else cp /tmp/modules /tmp/missing; fi; \
-    if [ -s /tmp/missing ]; then lake exe cache get $(cat /tmp/missing); fi; \
+      if [ -s /tmp/missing ]; then echo 'Update lean-base modules:'; cat /tmp/missing; exit 1; fi; \
+    else lake exe cache get $(cat /tmp/modules); fi; \
     lake build
 
 FROM base AS compfiles-extraction

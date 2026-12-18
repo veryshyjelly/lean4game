@@ -1,7 +1,0 @@
-name = "LeanBase"
-
-[[require]]
-name = "mathlib"
-scope = "leanprover-community"
-git = "https://github.com/leanprover-community/mathlib4"
-rev = "fc4f59e577feb1a4956671bc04ac18aaaf8cd842"
