@@ -1,5 +1,6 @@
 # Local builds bootstrap with Elan. CI supplies the digest-pinned ARM64 dependency image.
 ARG LEAN_BASE=no-seed
+ARG APP_RUNTIME=runtime
 FROM scratch AS no-seed
 FROM ${LEAN_BASE} AS seed
 
@@ -40,12 +41,13 @@ COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i1
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game.lean server/bundled-games/local-content/compfiles-olympiad/lakefile.lean server/bundled-games/local-content/compfiles-olympiad/lake-manifest.json server/bundled-games/local-content/compfiles-olympiad/lean-toolchain ./
 RUN --mount=type=bind,from=seed,target=/seed \
     set -eu; \
-    sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
     if [ -d /seed/judge/.lake/packages ]; then \
+      test -s /seed/judge/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean; \
       mkdir -p .lake; cp -a --no-preserve=ownership /seed/judge/.lake/packages .lake/; \
-      LC_ALL=C comm -23 /tmp/modules /seed/judge/modules > /tmp/missing; \
-      if [ -s /tmp/missing ]; then echo 'Update lean-base modules:'; cat /tmp/missing; exit 1; fi; \
-    else lake exe cache get $(cat /tmp/modules); fi; \
+    else \
+      sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
+      lake exe cache get $(cat /tmp/modules); \
+    fi; \
     lake build
 
 FROM base AS compfiles-extraction
@@ -107,7 +109,7 @@ CMD ["node", "server/dist/index.js"]
 FROM runtime AS compfiles-runtime-checks
 CMD ["node", "server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs"]
 
-FROM runtime AS app
+FROM ${APP_RUNTIME} AS app
 ARG TARGETARCH
 RUN --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
     bash /catalog/install.sh "$TARGETARCH"

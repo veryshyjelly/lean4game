@@ -25,7 +25,7 @@ jobs:
       contents: read
       packages: read
     env:
-      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:fcc9222a19d6d9d0ad0c333d9f9f7e6c178aec057b15f734c6d02e7292c3a736
+      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:619b021446145b6e1e8c35af6151f39989e1be8225072351fc74c36ccd974239
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -58,12 +58,13 @@ jobs:
           PROFILE
       - name: Free hosted runner space
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
+          df -h "$RUNNER_TEMP"
       - name: Authenticate for the private Lean base
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Verify pinned Lean toolchain, dependency lock and module coverage
+      - name: Verify the full Mathlib base and shared dependency lock
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^ghcr\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
@@ -73,7 +74,7 @@ jobs:
           ARG LEAN_BASE
           FROM ${LEAN_BASE} AS seed
           FROM scratch
-          COPY --from=seed /judge/lean-toolchain /judge/lake-manifest.json /judge/modules /
+          COPY --from=seed /judge/lean-toolchain /judge/lake-manifest.json /
           DOCKERFILE
           python3 - <<'PY'
           import json, os, pathlib
@@ -84,13 +85,9 @@ jobs:
               return (root/'lean-toolchain').read_text().strip(), {p['name']: p for p in lock['packages']}
           toolchain, shared = pins(seed)
           actual, packages = pins(project)
-          if actual != toolchain or any(packages.get(k) != v for k,v in shared.items()):
+          if actual != toolchain or "mathlib" not in shared or any(packages.get(k) != v for k,v in shared.items()):
               raise SystemExit('Lean or Mathlib lock changed: review a new lean-base digest')
           PY
-          sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' \
-            server/bundled-games/local-content/compfiles-olympiad/Game/Levels/*/*.lean | LC_ALL=C sort -u > "$RUNNER_TEMP/required"
-          LC_ALL=C comm -23 "$RUNNER_TEMP/required" "$RUNNER_TEMP/parts/modules" > "$RUNNER_TEMP/missing"
-          if [[ -s "$RUNNER_TEMP/missing" ]]; then cat "$RUNNER_TEMP/missing"; exit 1; fi
       - name: Build ARM64 runtime to an unpacked OCI layout
         run: |
           set -euo pipefail
@@ -98,19 +95,37 @@ jobs:
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
             client server/package.json server/tsconfig.json server/lean server/src server/bundled-games \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
-            docker buildx build --platform linux/arm64 --provenance=false --target app \
+            docker buildx build --platform linux/arm64 --provenance=false --target runtime \
               --build-arg LEAN_BASE="$LEAN_BASE" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
-          du -sh "$RUNNER_TEMP/runtime"
+              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/core,compression=gzip,compression-level=1" -
+          du -sh "$RUNNER_TEMP/core"
           df -h "$RUNNER_TEMP"
       - if: always()
         run: docker logout ghcr.io
-      - name: Release builder space and load the OCI layout for testing
-        timeout-minutes: 15
+      - name: Discard the compiler cache before installing the community catalog
         run: |
           set -euo pipefail
           docker buildx rm lean-builder
+          df -h "$RUNNER_TEMP"
+          core="$RUNNER_TEMP/core"
+          digest=$(jq -er 'select(.manifests | length == 1) | .manifests[0].digest' "$core/index.json")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${digest#sha256:}  $core/blobs/sha256/${digest#sha256:}" | sha256sum -c -
+          docker buildx create --name catalog-builder --driver docker-container --use
+          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore server/bundled-games/catalog |
+            docker buildx build --platform linux/arm64 --provenance=false --target app \
+              --build-context "verified-runtime=oci-layout://$core@$digest" \
+              --build-arg APP_RUNTIME=verified-runtime \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
+          docker buildx rm catalog-builder
+          rm -rf "$core"
+          du -sh "$RUNNER_TEMP/runtime"
+      - name: Load the OCI layout for testing
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
           df -h "$RUNNER_TEMP"
           if ! command -v skopeo >/dev/null; then
             sudo apt-get update -qq

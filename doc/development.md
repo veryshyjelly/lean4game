@@ -191,7 +191,7 @@ git push gameserver "$(git subtree split --prefix=server/lean v4.35.0)":refs/tag
 ### ARM64 CI base and verification
 
 CI consumes `ghcr.io/veryshyjelly/lean-base@sha256:…` built independently by
-`veryshyjelly/lean-base`. The image provides `/opt/lean` and `/judge/.lake/packages`;
+`veryshyjelly/lean-base`. The full Mathlib variant provides `/opt/lean` and `/judge/.lake/packages`;
 the game adds i18n, GameServer and its sources. Local Docker builds still
 bootstrap without the CI seed. Only the dependency image lives on GHCR.
 
@@ -201,8 +201,10 @@ review the base build, pin its new digest in `LEAN_BASE` in `test.yml`, and
 update the workflow and Dockerfile approvals in infrastructure. No personal
 access token, mirrored assets or connection to Cantor is needed in CI.
 
-CI checks package locks and imports before building. BuildKit exports a
-compressed OCI **directory**, not a streamed tar. The job removes the builder,
-loads the layout and verifies rootfs layers, runs all 13 offline games, then
+CI checks the shared package lock and full Mathlib root before the game build.
+New Mathlib imports do not require a module inventory update. BuildKit exports a
+compressed OCI **directory**, not a streamed tar. The job removes the compiler
+builder before a second builder adds the catalog to the digest-pinned runtime.
+It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 13 offline games, then
 packages the verified blobs using host tar with progress and a size bound.
 Only main publishes the app archive. Cantor requires a successful complete run.
