@@ -18,3 +18,9 @@ This file lists all endpoints of the server's public API. See [the shared HTTP c
 | `/api/data/:owner/:game/doc/:kind/:name`     | GET    | game: an inventory entry, `:kind` is one of `tactic`, `theorem`, or `definition`                                         |
 | `/api/data/:owner/:game/images/*file`        | GET    | game: images, e.g. `images/cover.png`                                                                                    |
 | `/api/i18n/:owner/:game/:lang`               | GET    | game: translations                                                                                                       |
+
+Proof checks accept JSON up to 100 KiB (413 above that limit). Supply a nonempty
+world identifier, a positive integer level, difficulty 0, 1 or 2, and string arrays
+for inventory and tactics. `hovers` is an optional boolean. Malformed inputs return
+400 before instance lookup or scheduling. A valid request for an expired instance
+returns 404; superseded checks return 409 and timed-out checks return 504.

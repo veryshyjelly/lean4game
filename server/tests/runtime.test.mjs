@@ -50,6 +50,37 @@ test('the play server reads installed games without managing them', async t => {
     const response = await request(url, method)
     assert.equal(response.status, 404, `${method} ${url}`)
   }
+  // Invalid input must fail before instance lookup, let alone scheduling Lean.
+  const check = body =>
+    fetch('http://127.0.0.1:8000/api/lean/instances/absent/check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+  const valid = {
+    world: 'HelloWorld',
+    level: 1,
+    difficulty: 2,
+    inventory: [],
+    tactics: [],
+  }
+  assert.equal((await check(valid)).status, 404)
+  for (const patch of [
+    { world: '../other' },
+    { world: 'x"' },
+    { world: ' ' },
+    { level: 0 },
+    { level: 1.5 },
+    { difficulty: 3 },
+    { difficulty: '1' },
+    { tactics: [null] },
+    { inventory: [false] },
+    { hovers: 1 },
+  ]) {
+    assert.equal((await check({ ...valid, ...patch })).status, 400)
+  }
+  const oversized = { ...valid, tactics: ['x'.repeat(102400)] }
+  assert.equal((await check(oversized)).status, 413)
   const list = async () => (await request('/api/games')).json()
   assert.deepEqual(await list(), [])
   for (const id of ['owner/game', 'test/testgame', '.staging/private']) {
