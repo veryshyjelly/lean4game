@@ -32,6 +32,22 @@ while [ "$#" -gt 0 ] && [ "$1" != "--" ]; do
 done
 shift # remove the `--`
 
+# Bind only the reviewed packages for this bundled game. Never interpret
+# a manifest from the game or the writable imports volume as mount options.
+LIBRARY_OPTS=()
+SHARED=/app/server/shared-lean
+if [[ -d $SHARED && $GAME_DIR =~ ^/app/server/bundled-games/([a-z0-9-]+)/([a-z0-9-]+)$ ]]; then
+  bindings="$SHARED/bindings/${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
+  [[ -s $bindings ]] || exit 1
+  while IFS= read -r pkg; do
+    [[ $pkg =~ ^[A-Za-z0-9_-]+$ ]] || exit 1
+    src="$SHARED/packages/$pkg"
+    dst="$GAME_DIR/.lake/packages/$pkg"
+    [[ -d $src && -d $dst && $(realpath "$src") == "$src" && $(realpath "$dst") == "$dst" ]] || exit 1
+    LIBRARY_OPTS+=(--ro-bind "$src" "/game/.lake/packages/$pkg")
+  done < "$bindings"
+fi
+
 GAMESERVER_PATH="/game"
 
 # Docker forbids mounting a fresh procfs; BWRAP_BIND_PROC=true reuses the host's (read-only).
@@ -45,6 +61,7 @@ fi
 
 exec bwrap \
   --ro-bind "$GAME_DIR" /game \
+  "${LIBRARY_OPTS[@]}" \
   --ro-bind "$LEAN_ROOT" /toolchain \
   --ro-bind /usr /usr \
   --ro-bind /etc/localtime /etc/localtime \

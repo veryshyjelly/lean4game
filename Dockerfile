@@ -47,6 +47,7 @@ COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Gam
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i18n/ .i18n/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game.lean server/bundled-games/local-content/compfiles-olympiad/lakefile.lean server/bundled-games/local-content/compfiles-olympiad/lake-manifest.json server/bundled-games/local-content/compfiles-olympiad/lean-toolchain ./
 RUN --mount=type=bind,from=seed,target=/seed \
+    --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
     set -eu; \
     if [ -d /seed/judge/.lake/packages ]; then \
       test -s /seed/judge/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean; \
@@ -55,7 +56,8 @@ RUN --mount=type=bind,from=seed,target=/seed \
       sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
       lake exe cache get $(cat /tmp/modules); \
     fi; \
-    lake build
+    lake build; \
+    if [ -d /seed/judge/.lake/packages ]; then node /catalog/share.mjs pilot; fi
 
 FROM toolchain AS compfiles-extraction
 WORKDIR /app

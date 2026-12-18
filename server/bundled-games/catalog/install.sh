@@ -38,3 +38,7 @@ for (const id of games) {
   assert.ok(readdirSync(data).some(name => /^level__.+__1\.json$/.test(name)), id)
 }
 JS
+# Unseeded local developer builds retain the self-contained catalog.
+if [[ -d /app/server/shared-lean ]]; then
+  node /catalog/share.mjs catalog
+fi

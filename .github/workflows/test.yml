@@ -25,7 +25,7 @@ jobs:
       contents: read
       packages: read
     env:
-      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:619b021446145b6e1e8c35af6151f39989e1be8225072351fc74c36ccd974239
+      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:544f836dfa6477da1123e353a826e3577e05f533a1d5df877dec14d9865e0d72
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -64,7 +64,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Verify the full Mathlib base and shared dependency lock
+      - name: Verify the full Cslib base and shared Mathlib lock
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^ghcr\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
@@ -85,7 +85,7 @@ jobs:
               return (root/'lean-toolchain').read_text().strip(), {p['name']: p for p in lock['packages']}
           toolchain, shared = pins(seed)
           actual, packages = pins(project)
-          if actual != toolchain or "mathlib" not in shared or any(packages.get(k) != v for k,v in shared.items()):
+          if actual != toolchain or not {"cslib", "mathlib"} <= shared.keys() or any(packages.get(k) != v for k,v in shared.items() if k != "cslib"):
               raise SystemExit('Lean or Mathlib lock changed: review a new lean-base digest')
           PY
       - name: Build ARM64 runtime to an unpacked OCI layout
@@ -150,7 +150,7 @@ jobs:
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
-            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog
+            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog --shared
       - name: Package verified OCI blobs for Cantor
         timeout-minutes: 10
         run: |
