@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { addGameActivity, addImport, getGameActivity, getImportStats } from '../../../../dist/database/db.js'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -60,12 +60,44 @@ async function inPairs(items, run) {
   }
 }
 
+function verifySharedLibraries(ids) {
+  const verification = 'githubavailable/programverificationgame'
+  const wrapper = '/app/server/scripts/bubblewrap.sh'
+  for (const id of ids) {
+    const dir = `/app/server/bundled-games/${id}`
+    const packages = readFileSync(`/app/server/shared-lean/bindings/${id.replace('/', '+')}`, 'utf8').trim().split('\n')
+    assert(packages.includes('mathlib'), id)
+    assert.equal(packages.includes('cslib'), id === verification, id)
+    for (const name of packages) {
+      assert.deepEqual(readdirSync(`${dir}/.lake/packages/${name}`), [], `${id}: duplicate ${name}`)
+    }
+    const mounts = execFileSync(wrapper, [dir, '--', 'cat', '/proc/self/mountinfo'], { encoding: 'utf8' })
+      .trim().split('\n').map(line => line.split(' '))
+    for (const name of packages) {
+      const mount = mounts.find(row => row[4] === `/game/.lake/packages/${name}`)
+      assert(mount?.[5].split(',').includes('ro'), `${id}: missing read-only ${name}`)
+    }
+    if (id !== verification) {
+      execFileSync(wrapper, [dir, '--', 'test', '!', '-e', '.lake/packages/cslib'])
+    }
+  }
+  const modules = [
+    'Algorithms.Lean.Sort.Insertion', 'Algorithms.Lean.TimeM', 'Computability.Automata.DA.Basic',
+    ...['Basic', 'Bisimulation', 'Simulation', 'TraceEq'].map(name => `Foundations.Semantics.LTS.${name}`),
+  ]
+  execFileSync(wrapper, [`/app/server/bundled-games/${verification}`, '--', 'lake', 'env', 'lean', '--stdin'], {
+    input: modules.map(name => `import Cslib.${name}\n`).join(''), timeout: 120_000,
+  })
+  console.log('Read-only shared libraries and Program Verification Cslib imports passed')
+}
+
 async function verifyCommunity(catalog) {
   const root = 'server/bundled-games'
   const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
   assert.equal(new Set(ids).size, 12)
   assert.ok(ids.includes('leanprover-community/nng4'))
   assert.deepEqual(catalog.map(({ owner, repo }) => `${owner}/${repo}`).sort(), [game, ...ids].sort())
+  if (process.argv.includes('--shared')) verifySharedLibraries([game, ...ids])
   await inPairs(ids, async name => {
     const nng = name === 'leanprover-community/nng4'
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)

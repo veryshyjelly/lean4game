@@ -191,7 +191,7 @@ git push gameserver "$(git subtree split --prefix=server/lean v4.35.0)":refs/tag
 ### ARM64 CI base and verification
 
 CI consumes `ghcr.io/veryshyjelly/lean-base@sha256:…` built independently by
-`veryshyjelly/lean-base`. The full Mathlib variant provides `/opt/lean` and `/judge/.lake/packages`;
+`veryshyjelly/lean-base`. The full Cslib variant provides `/opt/lean` and `/judge/.lake/packages`;
 the game adds i18n, GameServer and its sources. Local Docker builds still
 bootstrap without the CI seed. Only the dependency image lives on GHCR.
 
@@ -201,7 +201,21 @@ review the base build, pin its new digest in `LEAN_BASE` in `test.yml`, and
 update the workflow and Dockerfile approvals in infrastructure. No personal
 access token, mirrored assets or connection to Cantor is needed in CI.
 
-CI checks the shared package lock and full Mathlib root before the game build.
+CI validates the shared Mathlib dependency lock, then verifies both compiled
+library roots. During assembly `catalog/share.mjs` moves the pinned libraries
+into `/app/server/shared-lean/packages` in the same layer as the game build.
+The catalog installer checks every game's toolchain and resolved Git package
+identity before removing redundant copies in the extraction layer. A version
+mismatch fails the build; review the affected game instead of bypassing it.
+Unseeded local builds and imported games keep their own dependencies.
+
+Only bundled games have a build-generated binding list outside the game tree.
+Bubblewrap mounts those packages read-only at `/game/.lake/packages/<name>`.
+All 13 use the same Mathlib tree and its eight dependencies. Only Introduction
+to Program Verification gets Cslib. GameServer, i18n and game files stay local.
+Run the seeded runtime fixture with `--catalog --shared` inside the offline
+container to verify the mounts, Cslib imports and real Lean RPC checks.
+
 New Mathlib imports do not require a module inventory update. The runtime
 inherits the toolchain and compiled game layers directly from `pilot`. Keep
 Node development dependencies in `build` and the test stages: copying the full
