@@ -20,8 +20,12 @@ jobs:
           persist-credentials: false
       - run: docker compose run --rm --build checks
   runtime:
-    needs: checks
     name: ARM64 runtime
+    permissions:
+      contents: read
+      packages: read
+    env:
+      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:619b021446145b6e1e8c35af6151f39989e1be8225072351fc74c36ccd974239
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -52,19 +56,93 @@ jobs:
             deny /proc/sys/** wklx,
           }
           PROFILE
-      - name: Build the tracked runtime on native ARM64
-        shell: bash
+      - name: Free hosted runner space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
+          df -h "$RUNNER_TEMP"
+      - name: Authenticate for the private Lean base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Verify the full Mathlib base and shared dependency lock
         run: |
           set -euo pipefail
-          test "$(uname -m)" = aarch64
-          # Reclaim space for Lean, Mathlib and the OCI archive on this hosted VM.
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+          [[ $LEAN_BASE =~ ^ghcr\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
+          docker buildx create --name lean-builder --driver docker-container --use
+          docker buildx build --platform linux/arm64 --build-arg LEAN_BASE="$LEAN_BASE" \
+            --output "type=local,dest=$RUNNER_TEMP/parts" - <<'DOCKERFILE'
+          ARG LEAN_BASE
+          FROM ${LEAN_BASE} AS seed
+          FROM scratch
+          COPY --from=seed /judge/lean-toolchain /judge/lake-manifest.json /
+          DOCKERFILE
+          python3 - <<'PY'
+          import json, os, pathlib
+          seed = pathlib.Path(os.environ['RUNNER_TEMP']) / 'parts'
+          project = pathlib.Path('server/bundled-games/local-content/compfiles-olympiad')
+          def pins(root):
+              lock = json.loads((root/'lake-manifest.json').read_text())
+              return (root/'lean-toolchain').read_text().strip(), {p['name']: p for p in lock['packages']}
+          toolchain, shared = pins(seed)
+          actual, packages = pins(project)
+          if actual != toolchain or "mathlib" not in shared or any(packages.get(k) != v for k,v in shared.items()):
+              raise SystemExit('Lean or Mathlib lock changed: review a new lean-base digest')
+          PY
+      - name: Build ARM64 runtime to an unpacked OCI layout
+        run: |
+          set -euo pipefail
           df -h "$RUNNER_TEMP"
+          # Preserve disk diagnostics even if export exhausts the runner's log volume.
+          (while sleep 45; do df -h "$RUNNER_TEMP"; done) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
             client server/package.json server/tsconfig.json server/lean server/src server/bundled-games \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
+            docker buildx build --platform linux/arm64 --provenance=false --target runtime \
+              --build-arg LEAN_BASE="$LEAN_BASE" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/core,compression=gzip,compression-level=1" -
+          du -sh "$RUNNER_TEMP/core"
+          df -h "$RUNNER_TEMP"
+      - if: always()
+        run: docker logout ghcr.io
+      - name: Discard the compiler cache before installing the community catalog
+        run: |
+          set -euo pipefail
+          docker buildx rm lean-builder
+          df -h "$RUNNER_TEMP"
+          core="$RUNNER_TEMP/core"
+          digest=$(jq -er 'select(.manifests | length == 1) | .manifests[0].digest' "$core/index.json")
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${digest#sha256:}  $core/blobs/sha256/${digest#sha256:}" | sha256sum -c -
+          docker buildx create --name catalog-builder --driver docker-container --use
+          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore server/bundled-games/catalog |
             docker buildx build --platform linux/arm64 --provenance=false --target app \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" --load -t lean4game:verify -
+              --build-context "verified-runtime=oci-layout://$core@$digest" \
+              --build-arg APP_RUNTIME=verified-runtime \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
+          docker buildx rm catalog-builder
+          rm -rf "$core"
+          du -sh "$RUNNER_TEMP/runtime"
+      - name: Load the OCI layout for testing
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          src="oci:$RUNNER_TEMP/runtime"
+          skopeo inspect --config "$src" > "$RUNNER_TEMP/config.json"
+          jq -e --arg sha "$GITHUB_SHA" '.os == "linux" and .architecture == "arm64" and
+            .config.Labels["org.opencontainers.image.revision"] == $sha' "$RUNNER_TEMP/config.json"
+          skopeo copy "$src" docker-daemon:lean4game:verify
+          docker image inspect lean4game:verify | jq -e --slurpfile src "$RUNNER_TEMP/config.json" '
+            .[0].RootFS.Layers == $src[0].rootfs.diff_ids and (.[0].RootFS.Layers | length) > 0'
+
       - name: Verify all 13 games offline with Bubblewrap and read-only app files
         run: |
           docker run --rm --init --network none --cap-drop ALL --read-only \
@@ -73,16 +151,18 @@ jobs:
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
             lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog
-      - name: Export the tested image on main
-        if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+      - name: Package verified OCI blobs for Cantor
+        timeout-minutes: 10
         run: |
-          # Drop intermediate Lake builds only on this disposable hosted runner.
-          docker builder prune -af
-          df -h "$RUNNER_TEMP"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends skopeo
-          skopeo copy docker-daemon:lean4game:verify "oci-archive:$RUNNER_TEMP/lean4game.tar"
-          test "$(stat -c %s "$RUNNER_TEMP/lean4game.tar")" -lt 12884901888
+          set -euo pipefail
+          docker image rm lean4game:verify
+          cd "$RUNNER_TEMP/runtime"
+          df -h .
+          for file in blobs/sha256/*; do echo "${file##*/}  $file" | sha256sum -c -; done
+          tar --checkpoint=50000 --checkpoint-action=echo='Wrote %u records' \
+            -cf ../lean4game.tar index.json oci-layout blobs
+          test "$(stat -c %s ../lean4game.tar)" -lt "$((12 * 1024**3 - 1024**2))"
+          skopeo inspect --config "oci-archive:$RUNNER_TEMP/lean4game.tar" | cmp - ../config.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
         with:
