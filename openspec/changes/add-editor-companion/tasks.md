@@ -1,0 +1,14 @@
+## 1. Workspace and terminal milestone
+- [ ] 1.1 After shared gameplay parity, add the companion workspace and separate Docker targets. Implement `open`, trusted manifests and non-destructive regeneration.
+- [ ] 1.2 Implement coordinator, atomic progress storage, session cleanup, save watching and `focus`. Test unrelated files, path escapes, renamed files and two-level isolation.
+- [ ] 1.3 Implement `tui` with goals, authored chat, hidden hints, inventory search, levels and offline/retry states.
+- [ ] 1.4 Verify a complete TestGame level and progress reload in Docker without the LSP or browser.
+
+## 2. Lightweight language server
+- [ ] 2.1 Implement stdio lifecycle, private coordinator connection, per-document revisions and live-buffer precedence. Test deduplication and stale responses.
+- [ ] 2.2 Add filtered inventory completions, template snippets, documentation and hypothesis hover, and diagnostic position mapping. Test difficulty modes and Unicode.
+- [ ] 2.3 Run Docker protocol fixtures with and without the TUI; verify last-client shutdown and expired-session recovery.
+
+## 3. Zed integration
+- [ ] 3.1 Add thin Zed extension with a tested tactic grammar and adapter launch. Document right docking and explicit focus via `$ZED_FILE`.
+- [ ] 3.2 Verify extension build, standalone tactic fixtures and `.lean` isolation in Docker. Document manual Zed acceptance steps and remaining limitations.
