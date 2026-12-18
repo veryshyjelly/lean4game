@@ -64,30 +64,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Verify the full Cslib base and shared Mathlib lock
+      - name: Select the pinned full Cslib base
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^ghcr\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
           docker buildx create --name lean-builder --driver docker-container --use
-          docker buildx build --platform linux/arm64 --build-arg LEAN_BASE="$LEAN_BASE" \
-            --output "type=local,dest=$RUNNER_TEMP/parts" - <<'DOCKERFILE'
-          ARG LEAN_BASE
-          FROM ${LEAN_BASE} AS seed
-          FROM scratch
-          COPY --from=seed /judge/lean-toolchain /judge/lake-manifest.json /
-          DOCKERFILE
-          python3 - <<'PY'
-          import json, os, pathlib
-          seed = pathlib.Path(os.environ['RUNNER_TEMP']) / 'parts'
-          project = pathlib.Path('server/bundled-games/local-content/compfiles-olympiad')
-          def pins(root):
-              lock = json.loads((root/'lake-manifest.json').read_text())
-              return (root/'lean-toolchain').read_text().strip(), {p['name']: p for p in lock['packages']}
-          toolchain, shared = pins(seed)
-          actual, packages = pins(project)
-          if actual != toolchain or not {"cslib", "mathlib"} <= shared.keys() or any(packages.get(k) != v for k,v in shared.items() if k != "cslib"):
-              raise SystemExit('Lean or Mathlib lock changed: review a new lean-base digest')
-          PY
       - name: Build ARM64 runtime to an unpacked OCI layout
         run: |
           set -euo pipefail
@@ -97,7 +78,7 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
-            client server/package.json server/tsconfig.json server/lean server/src server/bundled-games \
+            client server/package.json server/tsconfig.json server/lean server/src server/bundled-games/catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target runtime \
               --build-arg LEAN_BASE="$LEAN_BASE" \
@@ -143,14 +124,14 @@ jobs:
           docker image inspect lean4game:verify | jq -e --slurpfile src "$RUNNER_TEMP/config.json" '
             .[0].RootFS.Layers == $src[0].rootfs.diff_ids and (.[0].RootFS.Layers | length) > 0'
 
-      - name: Verify all 13 games offline with Bubblewrap and read-only app files
+      - name: Verify all 12 games offline with Bubblewrap and read-only app files
         run: |
           docker run --rm --init --network none --cap-drop ALL --read-only \
             --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
             -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
-            lean4game:verify node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs --catalog --shared
+            lean4game:verify node server/bundled-games/catalog/runtime.mjs
       - name: Package verified OCI blobs for Cantor
         timeout-minutes: 10
         run: |

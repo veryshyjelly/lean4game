@@ -46,18 +46,10 @@ WORKDIR /app/server/bundled-games/local-content/compfiles-olympiad
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game/ Game/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i18n/ .i18n/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game.lean server/bundled-games/local-content/compfiles-olympiad/lakefile.lean server/bundled-games/local-content/compfiles-olympiad/lake-manifest.json server/bundled-games/local-content/compfiles-olympiad/lean-toolchain ./
-RUN --mount=type=bind,from=seed,target=/seed \
-    --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
-    set -eu; \
-    if [ -d /seed/judge/.lake/packages ]; then \
-      test -s /seed/judge/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean; \
-      mkdir -p .lake; cp -a --no-preserve=ownership /seed/judge/.lake/packages .lake/; \
-    else \
-      sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
-      lake exe cache get $(cat /tmp/modules); \
-    fi; \
-    lake build; \
-    if [ -d /seed/judge/.lake/packages ]; then node /catalog/share.mjs pilot; fi
+RUN set -eu; \
+    sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
+    lake exe cache get $(cat /tmp/modules); \
+    lake build
 
 FROM toolchain AS compfiles-extraction
 WORKDIR /app
@@ -108,26 +100,32 @@ RUN npm ci --omit=dev --omit=optional --workspace server
 RUN test ! -e /app/node_modules/tsx
 RUN node -e 'require("express"); require("vscode-jsonrpc")'
 
-FROM pilot AS runtime
+FROM toolchain AS runtime
+RUN --mount=type=bind,from=seed,target=/seed \
+    --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
+    if [ -x /seed/opt/lean/bin/lean ]; then node /catalog/share.mjs seed; fi
 WORKDIR /app
 ENV NODE_ENV=production BWRAP_BIND_PROC=true PORT=8000
 COPY --from=production-dependencies /app/node_modules/ node_modules/
 COPY --from=build /app/client/dist/ client/dist/
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist/ server/dist/
-RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
-RUN test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
-COPY server/bundled-games/local-content/compfiles-olympiad/CREDITS.md server/bundled-games/local-content/compfiles-olympiad/LICENSE server/bundled-games/local-content/compfiles-olympiad/LICENSE-GameSkeleton server/bundled-games/local-content/compfiles-olympiad/
 EXPOSE 8000
 CMD ["node", "server/dist/index.js"]
 
 FROM runtime AS compfiles-runtime-checks
+COPY --from=pilot /app/server/lean/ server/lean/
+COPY --from=pilot /app/server/bundled-games/ server/bundled-games/
+RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
+RUN test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json
+COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
+COPY server/bundled-games/local-content/compfiles-olympiad/CREDITS.md server/bundled-games/local-content/compfiles-olympiad/LICENSE server/bundled-games/local-content/compfiles-olympiad/LICENSE-GameSkeleton server/bundled-games/local-content/compfiles-olympiad/
 CMD ["node", "server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs"]
 
 FROM ${APP_RUNTIME} AS app
 ARG TARGETARCH
+COPY server/bundled-games/catalog/runtime.mjs server/bundled-games/catalog/runtime.mjs
 RUN --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
     bash /catalog/install.sh "$TARGETARCH"

@@ -2,13 +2,12 @@
 // empty directories from the immutable shared tree when a game starts.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, cpSync, rmSync, statSync, writeFileSync } from 'node:fs'
 
 const bundled = '/app/server/bundled-games'
 const root = '/app/server/shared-lean'
-const pilot = 'local-content/compfiles-olympiad'
 const verification = 'githubavailable/programverificationgame'
-const initialize = process.argv[2] === 'pilot'
+const initialize = process.argv[2] === 'seed'
 const read = file => readFileSync(file, 'utf8').trim()
 
 function lock(dir) {
@@ -36,7 +35,16 @@ if (initialize) {
 }
 const shared = lock(root)
 assert(shared.has('mathlib') && shared.has('cslib'))
-const ids = initialize ? [pilot] : JSON.parse(read(`${bundled}/community.json`))
+for (const [name, pkg] of shared) {
+  assert.match(name, /^[A-Za-z0-9_-]+$/)
+  assert.equal(pkg.type, 'git')
+  if (initialize) {
+    const dir = `${root}/packages/${name}`
+    cpSync(`/seed/judge/.lake/packages/${name}`, dir, { recursive: true, verbatimSymlinks: true })
+    assert.equal(execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), pkg.rev)
+  }
+}
+const ids = initialize ? [] : JSON.parse(read(`${bundled}/community.json`))
 if (!initialize) assert(ids.includes(verification))
 for (const id of ids) {
   assert.match(id, /^[a-z0-9-]+\/[a-z0-9-]+$/)
@@ -47,24 +55,16 @@ for (const id of ids) {
   assert.equal(packages.has('cslib'), id === verification, `Review Cslib usage: ${id}`)
   const mounts = []
   for (const [name, pkg] of shared) {
-    assert.match(name, /^[A-Za-z0-9_-]+$/)
-    assert.equal(pkg.type, 'git')
     if (name === 'cslib' && id !== verification) continue
     assert.deepEqual(packages.get(name), pkg, `Incompatible ${name} in ${id}`)
     mounts.push(name)
   }
-  for (const name of initialize ? shared.keys() : mounts) {
+  for (const name of mounts) {
     const dir = `${game}/.lake/packages/${name}`
     assert.equal(realpathSync(dir), dir, `Unexpected package path in ${id}`)
-    if (initialize) {
-      assert.equal(execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), shared.get(name).rev)
-      renameSync(dir, `${root}/packages/${name}`)
-    } else {
-      // Executed in the same Docker RUN as catalog extraction: no duplicate
-      // package tree is committed to a lower image layer.
-      rmSync(dir, { recursive: true })
-    }
-    if (mounts.includes(name)) mkdirSync(dir)
+    // Same RUN as extraction: duplicates never enter a committed layer.
+    rmSync(dir, { recursive: true })
+    mkdirSync(dir)
   }
   writeFileSync(`${root}/bindings/${id.replace('/', '+')}`, mounts.join('\n') + '\n', { flag: 'wx' })
 }

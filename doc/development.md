@@ -11,7 +11,7 @@ docker compose up --build
 
 Open <http://localhost:8000>. To rebuild and restart automatically after source
 changes, use `docker compose up --build --watch`. This serves the production build,
-including Bubblewrap and the bundled Compfiles Olympiad pilot, rather than a Vite hot-reload server.
+including Bubblewrap, rather than a Vite hot-reload server.
 See [Hosting with Docker](../README.md#hosting-with-docker) for Bubblewrap host requirements.
 If port 8000 is already in use, run `LEAN4GAME_PORT=8001 docker compose up --build`
 and open <http://localhost:8001>.
@@ -22,7 +22,7 @@ unless you intend to delete that data.
 
 ### ARM64 community catalog
 
-The `app` target includes Compfiles and the twelve IDs in
+The `app` target includes only the twelve IDs in
 `server/bundled-games/catalog/community.json` on ARM64. The build downloads
 only two pinned data layers from `veryshyjelly/lean4game` on Docker Hub (about
 2.65 GB compressed), verifies both SHA-256 digests before extraction and keeps
@@ -32,20 +32,18 @@ remain available. To update it, review both data layers and update their pins
 and the source manifest reference in `catalog/install.sh` together. Update the
 ID list and tests if the set changes. Do not substitute a mutable tag.
 
-Catalog games live beside Compfiles, not in the writable `games` volume.
-Bundled IDs win over existing imports without overwriting them. Other architectures
-and the focused `compfiles-runtime-checks` target retain the pilot-only build.
-To exercise the production catalog use the standalone test below with
-`--catalog` after `"$smoke"` on a fresh ARM64 container. CI runs this with
-networking disabled and verifies all thirteen IDs, a level and proof request
-for every game, the Natural Number Game tutorial solution and Compfiles proofs.
+Catalog games live outside the writable `games` volume. Bundled IDs win over
+existing imports without overwriting them. Other architectures have no bundled
+games. CI runs `node server/bundled-games/catalog/runtime.mjs` in the offline
+seeded image to verify all twelve IDs, a level and proof request for each,
+the Natural Number Game tutorial solution and the retired game's absence.
 
 ### Compfiles Olympiad
 
-Play the bundled pilot at `/g/local-content/compfiles-olympiad`. Edit its
-levels, mapping, and attribution under `server/bundled-games/local-content/compfiles-olympiad/`;
-Compose watch rebuilds the image. The compiled pilot lives outside the `games`
-volume and takes precedence over any stale import at the same address.
+Retired from production. Only explicit development targets build the pilot.
+The source, mapping and attribution remain under
+`server/bundled-games/local-content/compfiles-olympiad/`. No progress or
+import data is deleted. The fixture takes precedence over stale imports.
 
 ```sh
 # Cross-check pinned upstream declarations against the manifest and MakeGame output.
@@ -74,7 +72,7 @@ It uses loopback only, with no network access or host mounts:
 
 ```sh
 smoke=server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
-docker build -t lean4game:local .
+docker build --target compfiles-runtime-checks -t lean4game:local .
 docker run --rm --init --network none --cap-drop=ALL \
   --security-opt no-new-privileges=true --security-opt seccomp=unconfined \
   lean4game:local node "$smoke"
@@ -87,9 +85,9 @@ that project's named volumes. Remove volumes only for the disposable project.
 ```sh
 smoke=server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
 project=compfiles-smoke-$(date +%s)
-docker compose -p "$project" run --rm --build app node "$smoke" --seed-fixtures
-docker compose -p "$project" run --rm app node "$smoke" --populated
-docker compose -p "$project" run --rm app node "$smoke" --populated
+docker compose -p "$project" run --rm --build compfiles-runtime-checks node "$smoke" --seed-fixtures
+docker compose -p "$project" run --rm compfiles-runtime-checks node "$smoke" --populated
+docker compose -p "$project" run --rm compfiles-runtime-checks node "$smoke" --populated
 docker compose -p "$project" down --volumes
 ```
 
@@ -202,8 +200,8 @@ update the workflow and Dockerfile approvals in infrastructure. No personal
 access token, mirrored assets or connection to Cantor is needed in CI.
 
 CI validates the shared Mathlib dependency lock, then verifies both compiled
-library roots. During assembly `catalog/share.mjs` moves the pinned libraries
-into `/app/server/shared-lean/packages` in the same layer as the game build.
+library roots. During assembly `catalog/share.mjs` copies the pinned libraries
+directly from the seed into `/app/server/shared-lean/packages`.
 The catalog installer checks every game's toolchain and resolved Git package
 identity before removing redundant copies in the extraction layer. A version
 mismatch fails the build; review the affected game instead of bypassing it.
@@ -211,17 +209,15 @@ Unseeded local builds and imported games keep their own dependencies.
 
 Only bundled games have a build-generated binding list outside the game tree.
 Bubblewrap mounts those packages read-only at `/game/.lake/packages/<name>`.
-All 13 use the same Mathlib tree and its eight dependencies. Only Introduction
+All 12 use the same Mathlib tree and its eight dependencies. Only Introduction
 to Program Verification gets Cslib. GameServer, i18n and game files stay local.
-Run the seeded runtime fixture with `--catalog --shared` inside the offline
+Run the seeded runtime fixture with `node server/bundled-games/catalog/runtime.mjs` inside the offline
 container to verify the mounts, Cslib imports and real Lean RPC checks.
 
-New Mathlib imports do not require a module inventory update. The runtime
-inherits the toolchain and compiled game layers directly from `pilot`. Keep
-Node development dependencies in `build` and the test stages: copying the full
-pilot tree into a fresh stage duplicates Mathlib during export. BuildKit exports a
+The production runtime never builds the pilot. Keep Node development
+dependencies in `build` and the test stages. BuildKit exports a
 compressed OCI **directory**, not a streamed tar. The job removes the compiler
 builder before a second builder adds the catalog to the digest-pinned runtime.
-It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 13 offline games, then
+It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 12 offline games, then
 packages the verified blobs using host tar with progress and a size bound.
 Only main publishes the app archive. Cantor requires a successful complete run.
