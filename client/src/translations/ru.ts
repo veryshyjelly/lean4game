@@ -207,14 +207,6 @@ export const ru: DeepPartialTranslation<typeof en> = {
       levels: 'Уровни',
       languages: 'Языки',
     },
-    capacity: {
-      title: 'Мощность сервера',
-      description:
-        'Поскольку этот сервер работает на наших университетских машинах, его мощность ограничена. По нашей оценке, он поддерживает около 50 одновременных игр с высокой производительностью и до 180 одновременных игр в более медленном темпе.',
-      players: 'Активные игроки: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> использовано.',
-      cpu: 'CPU: <strong>{{value}} %</strong> использовано.',
-    },
     development: {
       title: 'Заметки о разработке',
       description:

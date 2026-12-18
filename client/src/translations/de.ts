@@ -77,29 +77,6 @@ export const de: DeepPartialTranslation<typeof en> = {
     browserStorage: 'Browserspeicher',
     savePreferences: 'Einstellungen im Browser speichern',
   },
-  import: {
-    title: 'Spiel importieren',
-    description:
-      'Ein Spiel muss als öffentliches Github-Repo veröffentlicht sein und einen \
-      CI Workflow haben, welcher das Spiel baut und als Artifakt speichert. \
-      Das Spiel sollte den aktuellen Workflow von <skeletonLink>GameSkeleton</skeletonLink> \
-      kopieren.',
-    owner: 'Github Nutzer',
-    repo: 'Repository',
-    start: 'Import starten',
-    messages: 'Meldungen des Servers',
-    states: {
-      running: 'Wird importiert…',
-      done: 'Der Import ist abgeschlossen.',
-      failed: 'Der Import ist fehlgeschlagen.',
-    },
-    invalidName: 'Dies ist kein gültiger Besitzer- oder Repository-Name.',
-    rateLimited:
-      'Dieses Spiel wurde zu oft importiert. Versuche es in {{seconds}} s erneut.',
-    startError: 'Der Import konnte nicht gestartet werden: {{error}}',
-    statusError:
-      'Der Status des Imports konnte nicht geladen werden: {{error}}',
-  },
   masks: {
     select: 'Oberfläche wählen',
     proof: 'Beweis',
@@ -241,14 +218,6 @@ export const de: DeepPartialTranslation<typeof en> = {
       worlds: 'Welten',
       levels: 'Level',
       languages: 'Sprachen',
-    },
-    capacity: {
-      title: 'Server-Auslastung',
-      description:
-        'Dieser Server läuft auf universitärer Infrastruktur mit begrenzten Kapazitäten. Wir schätzen, dass unsere Konfiguration etwa 50 gleichzeitige Spiele mit hoher Leistung und bis zu 180 gleichzeitige Spiele mit geringerer Leistung unterstützt.',
-      players: 'Aktive Spieler:innen: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> belegt.',
-      cpu: 'CPU: <strong>{{value}} %</strong> ausgelastet.',
     },
     development: {
       title: 'Entwicklungsstand',

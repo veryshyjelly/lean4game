@@ -7,7 +7,6 @@ import type {
   ApiProofCheckResult,
   ApiProofStep,
 } from '../api'
-import i18n from '../i18n'
 import { inventoryAtom } from '../Inventory/inventory-atoms'
 import { HttpError, postJson, retryUnlessClientError } from '../utils/fetch'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'
@@ -111,7 +110,6 @@ export const proofCheckAtom = atomWithQuery<ApiProofCheckResult>(get => {
         inventory,
         tactics,
         hovers: true,
-        language: i18n.language,
       } satisfies ApiProofCheckInput),
     enabled:
       instanceId !== undefined && world !== undefined && level !== undefined,

@@ -9,7 +9,6 @@ import { Announcements } from './Announcements'
 import { GameTile } from './GameTile'
 import { featuredGamesAtom } from './landing-atoms'
 import { Section } from './Section'
-import { ServerCapacity } from './ServerCapacity'
 
 export function LandingPage() {
   const { t } = useTranslation()
@@ -51,7 +50,6 @@ export function LandingPage() {
       <div className="flex-col text-left [&>section:nth-of-type(odd)]:bg-(--section-bg)">
         <Announcements />
         <FeatureGamesList />
-        <ServerCapacity />
         <Section title={t('landing.development.title')}>
           <p>
             <Trans

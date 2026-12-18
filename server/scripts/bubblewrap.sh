@@ -8,7 +8,8 @@ ulimit -t 3600
 # Usage: bubblewrap.sh GAME_DIR [BWRAP_OPTIONS...] -- COMMAND...
 GAME_DIR="$(realpath "$1")"
 shift # remove $1 from the arguments
-if [[ ${LEAN4GAME_DISABLE_IMPORTS:-} == true ]]; then
+# Older read-only deployments used the importer flag for offline toolchain selection.
+if [[ ${LEAN4GAME_OFFLINE_TOOLCHAIN:-${LEAN4GAME_DISABLE_IMPORTS:-}} == true ]]; then
   # The Elan proxy writes settings even for --print-prefix. In the immutable
   # image, only allow an exact bundled release; never resolve or install one.
   toolchain="$(cat "$GAME_DIR/lean-toolchain")"

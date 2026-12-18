@@ -28,8 +28,6 @@ export interface ApiProofCheckInput {
   tactics: string[]
   /** include hover information for goals and hypotheses */
   hovers?: boolean
-  /** the player's language, e.g. `de`, for the anonymous play statistics */
-  language?: string
 }
 
 /** API result of a proof validation */
@@ -260,59 +258,4 @@ export interface ApiClientConfig {
     /** Country where the server is located */
     serverLocation?: ApiLocalised
   }
-}
-
-/** The status of the import of a game */
-export interface ApiImportStatus {
-  state: 'running' | 'done' | 'failed'
-  startedAt: string
-  /** output of the import steps */
-  log: string[]
-  /** problems which don't stop the import, e.g. an incompletely built game */
-  warnings: string[]
-  /** progress of the artifact download, updated while downloading */
-  download?: { receivedBytes: number; totalBytes: number }
-}
-
-/** Statistic about a game's import history */
-export interface ApiGameImportStats {
-  owner: string
-  repo: string
-  /** from `lean-toolchain`, e.g. `leanprover/lean4:v4.23.0` */
-  toolchain: string | null
-  /** e.g. `v4.23.0` */
-  leanVersion: string | null
-  /** `null` for games imported before the import history was recorded */
-  firstImportedAt: string | null
-  lastImportedAt: string | null
-  importCount: number
-  /** e.g. `"2026-10-18"` → 2 */
-  importsPerDay: Record<string, number>
-  /** whether the last import was fully built */
-  fullyBuilt: boolean | null
-}
-
-/** How busy the server is, as shares between `0.0` and `1.0` */
-export interface ApiServerLoad {
-  /** used memory, memory the system can reclaim counts as available */
-  memory: number
-  /** CPU usage over the last few seconds, over all cores */
-  cpu: number
-}
-
-/** Anonymous play statistics of a game in one 30-minute interval */
-export interface ApiGameActivityStats {
-  /** start of the interval, UTC, e.g. `"2026-10-22T14:30Z"` */
-  interval: string
-  owner: string
-  repo: string
-  /** the language the game is played in, e.g. `de`, or `unknown` */
-  language: string
-  /** first language of the browser's `Accept-Language`, e.g. `fr`, or `unknown` */
-  preferredLanguage: string
-  /** players whose first check fell into this interval */
-  sessions: number
-  checks: number
-  /** active play time, without breaks */
-  playSeconds: number
 }

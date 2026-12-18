@@ -206,14 +206,6 @@ export const uk: DeepPartialTranslation<typeof en> = {
       levels: 'Рівні',
       languages: 'Мови',
     },
-    capacity: {
-      title: 'Потужність сервера',
-      description:
-        'Оскільки цей сервер запускає Lean на машинах нашого університету, він має обмежену потужність. Ми оцінюємо, що наша конфігурація буде підтримувати близько 50 одночасних ігор з високою продуктивністю і до 180 одночасних ігор з меншою швидкістю.',
-      players: 'Активні гравці: <strong>{{count}}</strong>',
-      memory: 'ОЗП: <strong>{{value}} %</strong> використовується.',
-      cpu: 'ЦПУ: <strong>{{value}} %</strong> використовується.',
-    },
     development: {
       title: 'Нотатки щодо розробки',
       description:

@@ -1,11 +1,19 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 assert.notEqual(process.env.NO_BWRAP, 'true')
 assert.equal(process.env.NODE_ENV, 'production')
-const server = spawn(process.execPath, ['server/dist/index.js'], { stdio: 'inherit', env: { ...process.env, LEAN4GAME_METRICS: 'true' } })
+// A stale installation must neither duplicate nor override the bundled game.
+const games = await mkdtemp('/tmp/lean4game-catalog-')
+const collision = `${games}/leanprover-community/nng4/.lake/gamedata`
+await mkdir(collision, { recursive: true })
+await writeFile(`${collision}/game.json`, '{}')
+const server = spawn(process.execPath, ['server/dist/index.js'], {
+  stdio: 'inherit', env: { ...process.env, GAMES_DIR: games },
+})
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
 
 // Let the server return its own 504 before the test client gives up.
@@ -82,7 +90,6 @@ async function verifyCommunity(catalog) {
   assert.ok(ids.includes('leanprover-community/nng4'))
   assert.deepEqual(catalog.map(({ owner, repo }) => `${owner}/${repo}`).sort(), ids.sort())
   verifySharedLibraries(ids)
-  const instances = []
   await inPairs(ids, async name => {
     const nng = name === 'leanprover-community/nng4'
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)
@@ -92,12 +99,11 @@ async function verifyCommunity(catalog) {
     const level = await request(`/api/data/${name}/level/${encodeURIComponent(world)}/1`)
     assert.ok(level.module, `Missing Lean module: ${name}`)
     const { id } = await request(`/api/lean/start/${name}`, {})
-    instances.push(id)
     const instance = `/api/lean/instances/${id}`
     try {
       // Exercise the actual Lean RPC, not just the landing-page metadata.
       const result = await request(`${instance}/check`, {
-        world, level: 1, tactics: nng ? ['rfl'] : [], difficulty: 2, inventory: [], language: 'en',
+        world, level: 1, tactics: nng ? ['rfl'] : [], difficulty: 2, inventory: [],
       })
       assert.ok(Array.isArray(result.steps), name)
       if (nng) assert.equal(result.completed, true, name)
@@ -105,7 +111,6 @@ async function verifyCommunity(catalog) {
       await request(`${instance}/stop`, {})
     }
   })
-  return instances
 }
 
 try {
@@ -114,24 +119,15 @@ try {
     if (await fetch(base + '/api/games').then(r => r.ok).catch(() => false)) break
     await delay(100)
   }
-  if (process.env.LEAN4GAME_DISABLE_IMPORTS === 'true') {
-    const response = await fetch(`${base}/api/import/fixture/remote/trigger`, { method: 'POST' })
-    assert.equal(response.status, 403)
-  }
+  const removed = await fetch(`${base}/api/import/fixture/remote/trigger`, { method: 'POST' })
+  assert.equal(removed.status, 404)
   const catalog = await request('/api/games')
   const retired = 'local-content/compfiles-olympiad'
   assert(!existsSync(`server/bundled-games/${retired}`))
   assert.equal((await fetch(`${base}/api/data/${retired}/game`)).status, 404)
-  const instances = await verifyCommunity(catalog)
-  const metrics = await (await fetch('http://127.0.0.1:9091/metrics')).text()
-  assert.match(metrics, /^lean4game_checks_active 0$/m)
-  for (const result of ['completed', 'incomplete']) {
-    assert.ok(metrics.includes(`lean4game_checks_total{result="${result}"} `))
-    assert.ok(!metrics.includes(`lean4game_checks_total{result="${result}"} 0`))
-  }
-  assert.match(metrics, /^lean4game_check_duration_seconds_count [1-9]/m)
-  for (const id of instances) assert.ok(!metrics.includes(id))
+  await verifyCommunity(catalog)
   console.log('Community catalog, level loads and Bubblewrap proof checks passed')
 } finally {
   server.kill()
+  await rm(games, { recursive: true, force: true })
 }

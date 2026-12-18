@@ -74,27 +74,6 @@ export const en = {
     browserStorage: 'Browser Storage',
     savePreferences: 'Save my settings (in the browser storage)',
   },
-  import: {
-    title: 'Import a game',
-    description:
-      'A game needs to be published as public github repo and have a running CI workflow \
-      which builds the game and uploads a github artifact. Make sure your game has the \
-      worklow from <skeletonLink>GameSkeleton</skeletonLink>.',
-    owner: 'Github User',
-    repo: 'Repository',
-    start: 'Start import',
-    messages: 'Server messages',
-    states: {
-      running: 'Importing…',
-      done: 'The import has finished.',
-      failed: 'The import has failed.',
-    },
-    invalidName: 'This is not a valid owner or repository name.',
-    rateLimited:
-      'This game has been imported too often. Try again in {{seconds}} s.',
-    startError: 'The import could not be started: {{error}}',
-    statusError: 'The status of the import could not be loaded: {{error}}',
-  },
   masks: {
     select: 'Choose the interface',
     proof: 'Proof',
@@ -237,14 +216,6 @@ export const en = {
       worlds: 'Worlds',
       levels: 'Levels',
       languages: 'Languages',
-    },
-    capacity: {
-      title: 'Server capacity',
-      description:
-        'As this server runs Lean on our university machines, it has a limited capacity. We estimate that our setup will support around 50 simultaneous games at high performance, and up to 180 simultaneous games at a slower pace.',
-      players: 'Active players: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> used.',
-      cpu: 'CPU: <strong>{{value}} %</strong> used.',
     },
     development: {
       title: 'Development notes',

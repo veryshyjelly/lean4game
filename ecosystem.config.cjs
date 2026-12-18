@@ -17,8 +17,6 @@ module.exports = {
         PORT: 8000,
         // only reachable through nginx, see `deploy/nginx/leangame.conf`
         HOST: '127.0.0.1',
-        LEANGAME_GITHUB_TOKEN: '',
-        LEANGAME_GITHUB_USER: '',
       },
     },
   ],
