@@ -11,10 +11,6 @@ to `client/src/api.ts`.
 | `/api/lean/instances/:id/check`              | POST   | submit a proof to the Lean instance to validate                                                                          |
 | `/api/lean/instances/:id/keepalive`          | POST   | keep the instance running. Should be called about once per minute (see `LEAN_IDLE_MINUTES`) if no other request occurred |
 | `/api/lean/instances/:id/stop`               | POST   | delete the instance. Same as `DELETE` on `/api/lean/instances/:id`                                                       |
-| `/api/lean/instances/count`                  | GET    | number of active instances                                                                                               |
-| `/api/import/:owner/:repo/trigger`           | POST   | starts importing a game from Github                                                                                      |
-| `/api/import/:owner/:repo`                   | GET    | get the status of the Github-import                                                                                      |
-| `/api/load`                                  | GET    | server load: used `memory` and `cpu`, both between 0.0 and 1.0                                                           |
 | `/api/games`                                 | GET    | list of visible games                                                                                                    |
 | `/api/config`                                | GET    | the public part of the server config: announcements, contact information and legal texts                                 |
 | `/api/data/:owner/:game/game`                | GET    | game: game info                                                                                                          |

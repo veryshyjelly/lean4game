@@ -22,10 +22,10 @@ docker run --rm --init -p 8000:8000 \
 Open <http://localhost:8000>. The ARM64 image includes twelve community games,
 including [Natural Number Game](http://localhost:8000/g/leanprover-community/nng4).
 Other architectures have no preinstalled catalog. The runtime host does not need
-a checkout, Node.js, Lean, or a build cache. The games are separate from the
-writable import and SQLite volumes. See [Docker development](doc/development.md#arm64-community-catalog)
+a checkout, Node.js, Lean, or a build cache. Bundled games are separate from the
+read-only installed games volume. See [Docker development](doc/development.md#arm64-community-catalog)
 for the pinned catalog and offline proof checks.
-The build downloads dependencies; importing other games also needs network access.
+The image is prepared at build time; playing installed games does not require GitHub access.
 
 The container runs as a non-root user and keeps Bubblewrap enabled for Lean.
 Docker's default seccomp profile blocks namespace operations that Bubblewrap
@@ -34,8 +34,8 @@ custom seccomp profile that allows the required operations over `seccomp=unconfi
 The Docker host must also support unprivileged user namespaces. Do not use
 `--privileged` or disable Bubblewrap to work around host restrictions.
 
-To keep imports and statistics across container replacements, add named volumes
-with `-v lean4game-games:/app/server/games -v lean4game-data:/app/server/data`.
+To supply [additional prebuilt games](doc/server/setup.md#installing-prebuilt-games),
+mount a prepared named volume with `-v lean4game-games:/app/server/games:ro`.
 To customize the game list or other site settings, mount a read-only configuration
 file at `/app/server/config.json`; see [server setup](doc/server/setup.md).
 
@@ -65,7 +65,6 @@ Please follow the tutorial [Creating a Game](doc/game/create_game.md). In partic
 - [Server](doc/server/server.md)
   - [API](doc/server/api.md)
   - [Setup on a server](doc/server/setup.md)
-  - [Statistics](doc/server/stats.md)
 - [Client](doc/client/client.md)
   - [Translation of the game interface](doc/client/translation-interface.md)
 - [Development](doc/development.md)
