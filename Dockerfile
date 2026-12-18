@@ -16,11 +16,9 @@ RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-ini
     && sh /tmp/elan-init.sh -y --default-toolchain none --no-modify-path \
     && rm /tmp/elan-init.sh
 
-FROM base AS build
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node client/package.json client/
-COPY --chown=node:node server/package.json server/
-RUN CYPRESS_INSTALL_BINARY=0 npm ci
+# Keep the toolchain and compiled game on the runtime's own layer chain.
+# Neither the Node build tree nor a second copy of Mathlib belongs in it.
+FROM base AS toolchain
 COPY --chown=node:node server/lean/lean-toolchain server/lean/
 RUN --mount=type=bind,from=seed,target=/seed \
     if [ -x /seed/opt/lean/bin/lean ]; then \
@@ -29,12 +27,18 @@ RUN --mount=type=bind,from=seed,target=/seed \
       cp -a --no-preserve=ownership /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 server/lean/lean-toolchain)"; \
     else elan toolchain install "$(cat server/lean/lean-toolchain)"; fi
 COPY --chown=node:node server/lean/ server/lean/
+
+FROM toolchain AS build
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node client/package.json client/
+COPY --chown=node:node server/package.json server/
+RUN CYPRESS_INSTALL_BINARY=0 npm ci
 COPY --chown=node:node client/ client/
 COPY --chown=node:node server/src/ server/src/
 COPY --chown=node:node server/tsconfig.json server/
 RUN npm run build:client && npm run build:server
 
-FROM build AS pilot
+FROM toolchain AS pilot
 WORKDIR /app/server/bundled-games/local-content/compfiles-olympiad
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game/ Game/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i18n/ .i18n/
@@ -50,8 +54,7 @@ RUN --mount=type=bind,from=seed,target=/seed \
     fi; \
     lake build
 
-FROM base AS compfiles-extraction
-COPY --from=build --chown=node:node /home/node/.elan/toolchains/ /home/node/.elan/toolchains/
+FROM toolchain AS compfiles-extraction
 WORKDIR /app
 RUN mkdir compfiles-audit && cd compfiles-audit && git init \
     && git fetch --depth=1 https://github.com/dwrensha/compfiles.git d5377252e05b2a66b3d79974987dbe04e153f588 \
@@ -82,25 +85,28 @@ CMD ["npm", "test"]
 
 FROM pilot AS compfiles-smoke
 WORKDIR /app
+COPY --from=build /app/node_modules/ node_modules/
+COPY --from=build /app/package.json package.json
+COPY --from=build /app/server/package.json /app/server/tsconfig.json server/
+COPY --from=build /app/server/src/ server/src/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
 CMD ["sh", "-c", "NO_BWRAP=true node --import tsx server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts"]
 
 FROM build AS production-dependencies
 RUN npm ci --omit=dev --workspace server
 
-FROM base AS runtime
+FROM pilot AS runtime
+WORKDIR /app
 ENV NODE_ENV=production BWRAP_BIND_PROC=true PORT=8000
-COPY --from=pilot /home/node/.elan/toolchains/ /home/node/.elan/toolchains/
 COPY --from=production-dependencies /app/node_modules/ node_modules/
 COPY --from=build /app/client/dist/ client/dist/
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist/ server/dist/
-# The pilot's Lake build compiles the shared path dependency outside the game.
-COPY --from=pilot /app/server/lean/ server/lean/
-RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
+RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean \
+    && test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json \
+    && test ! -e /app/node_modules/tsx
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
-COPY --from=pilot --chown=node:node /app/server/bundled-games/local-content/compfiles-olympiad/ /app/server/bundled-games/local-content/compfiles-olympiad/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
 COPY server/bundled-games/local-content/compfiles-olympiad/CREDITS.md server/bundled-games/local-content/compfiles-olympiad/LICENSE server/bundled-games/local-content/compfiles-olympiad/LICENSE-GameSkeleton server/bundled-games/local-content/compfiles-olympiad/
 EXPOSE 8000

@@ -92,6 +92,10 @@ jobs:
         run: |
           set -euo pipefail
           df -h "$RUNNER_TEMP"
+          # Preserve disk diagnostics even if export exhausts the runner's log volume.
+          (while sleep 45; do df -h "$RUNNER_TEMP"; done) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
             client server/package.json server/tsconfig.json server/lean server/src server/bundled-games \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \

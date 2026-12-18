@@ -202,7 +202,10 @@ update the workflow and Dockerfile approvals in infrastructure. No personal
 access token, mirrored assets or connection to Cantor is needed in CI.
 
 CI checks the shared package lock and full Mathlib root before the game build.
-New Mathlib imports do not require a module inventory update. BuildKit exports a
+New Mathlib imports do not require a module inventory update. The runtime
+inherits the toolchain and compiled game layers directly from `pilot`. Keep
+Node development dependencies in `build` and the test stages: copying the full
+pilot tree into a fresh stage duplicates Mathlib during export. BuildKit exports a
 compressed OCI **directory**, not a streamed tar. The job removes the compiler
 builder before a second builder adds the catalog to the digest-pinned runtime.
 It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 13 offline games, then
