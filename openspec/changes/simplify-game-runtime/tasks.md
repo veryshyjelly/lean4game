@@ -10,11 +10,12 @@
 
 ## 3. Verify
 - [x] 3.1 Test removed endpoints, no analytics writes, offline sandboxed play and progress reload in isolated Docker fixtures.
-- [ ] 3.2 Run `docker compose run --rm --build checks` and verify fresh and populated catalog behavior before starting shared code.
+- [x] 3.2 Run `docker compose run --rm --build checks` and verify fresh and populated catalog behavior before starting shared code.
 
 ## Verification notes
 
 - Baseline: Docker checks passed (36 passing, three skipped statistics cases). The optional pilot inputs were already absent in this checkout; no pilot sources were restored or removed.
+- Clean Compose rebuild: Lean and all 42 Cypress cases passed, including the headless proof and progress migration suites.
 - Updated sources: Lean and all 36 Cypress tests passed in the cached Compose checks environment. The three obsolete skipped statistics cases were removed.
 - `quick-checks` passed offline with a read-only root filesystem, temporary empty and populated catalogs, a legacy database sentinel, and removed-route assertions.
 - An isolated production TestGame smoke passed without networking or writable application files: load metadata, start Lean through Bubblewrap, check the initial state and solve `HelloWorld/1` with `rw [g]`, `rw [h]`, keep alive and stop.
