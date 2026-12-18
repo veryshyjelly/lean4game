@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - run: docker compose run --rm --build quick-checks
       - run: docker compose run --rm --build checks
   runtime:
     name: ARM64 runtime
@@ -129,8 +130,7 @@ jobs:
           docker run --rm --init --network none --cap-drop ALL --read-only \
             --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
-            --tmpfs /tmp --tmpfs /data:uid=1000,gid=1000 \
-            -e DATABASE_PATH=/data/leangame.db -e LEAN4GAME_DISABLE_IMPORTS=true \
+            --tmpfs /tmp -e LEAN4GAME_OFFLINE_TOOLCHAIN=true \
             lean4game:verify node server/bundled-games/catalog/runtime.mjs
       - name: Package verified OCI blobs for Cantor
         timeout-minutes: 10

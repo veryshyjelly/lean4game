@@ -10,8 +10,7 @@ services:
       - no-new-privileges:true
       - seccomp:unconfined
     volumes:
-      - games:/app/server/games
-      - data:/app/server/data
+      - games:/app/server/games:ro
     develop:
       watch:
         - path: .
@@ -29,6 +28,16 @@ services:
             - server/package.json
             - server/tsconfig.json
             - deploy/docker/config.json
+
+  quick-checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: quick-checks
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
 
   checks:
     profiles: [checks]
@@ -68,6 +77,5 @@ services:
 
 volumes:
   games:
-  data:
   smoke-games:
   smoke-data:

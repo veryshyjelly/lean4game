@@ -12,7 +12,7 @@ FROM node-base AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bubblewrap ca-certificates curl git unzip zstd \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o node -g node /app/server /app/server/data /app/server/games /app/server/bundled-games
+    && install -d -o node -g node /app/server /app/server/games /app/server/bundled-games
 ENV PATH="/home/node/.elan/bin:${PATH}"
 USER node
 RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
@@ -31,11 +31,14 @@ RUN --mount=type=bind,from=seed,target=/seed \
     else elan toolchain install "$(cat server/lean/lean-toolchain)"; fi
 COPY --chown=node:node server/lean/ server/lean/
 
-FROM toolchain AS build
+FROM node-base AS dependencies
+USER node
 COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
 RUN CYPRESS_INSTALL_BINARY=0 npm ci
+
+FROM dependencies AS build
 COPY --chown=node:node client/ client/
 COPY --chown=node:node server/src/ server/src/
 COPY --chown=node:node server/tsconfig.json server/
@@ -67,17 +70,25 @@ COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/cov
 ENTRYPOINT ["node", "/app/server/bundled-games/local-content/compfiles-olympiad/tests/coverage.mjs", "/app/compfiles-audit"]
 CMD ["--report"]
 
-FROM build AS checks
+# No Lean toolchain, browser download, or game catalog needed for the fast loop.
+FROM build AS quick-checks
+COPY --chown=node:node server/tests/ server/tests/
+CMD ["sh", "-c", "npm run api:check && npm run i18n:check && node --test server/tests/*.test.mjs"]
+
+FROM toolchain AS checks
 WORKDIR /app
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libasound2t64 libgbm1 libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 xvfb xauth \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=dependencies --chown=node:node /app/ /app/
 USER node
 RUN npx cypress install
 COPY --chown=node:node cypress.config.js oxfmt.config.ts oxlint.config.ts ./
 COPY --chown=node:node cypress/ cypress/
 RUN npm run test:build-game
+COPY --from=build --chown=node:node /app/client/ client/
+COPY --from=build --chown=node:node /app/server/ server/
 CMD ["npm", "test"]
 
 FROM pilot AS compfiles-smoke
