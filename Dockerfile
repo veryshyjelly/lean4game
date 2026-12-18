@@ -4,12 +4,15 @@ ARG APP_RUNTIME=runtime
 FROM scratch AS no-seed
 FROM ${LEAN_BASE} AS seed
 
-FROM node:26-trixie-slim AS base
+FROM node:26-trixie-slim AS node-base
 WORKDIR /app
+RUN chown node:node /app
+
+FROM node-base AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bubblewrap ca-certificates curl git unzip zstd \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o node -g node /app /app/server /app/server/data /app/server/games /app/server/bundled-games
+    && install -d -o node -g node /app/server /app/server/data /app/server/games /app/server/bundled-games
 ENV PATH="/home/node/.elan/bin:${PATH}"
 USER node
 RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
@@ -92,8 +95,16 @@ COPY --from=build /app/server/src/ server/src/
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
 CMD ["sh", "-c", "NO_BWRAP=true node --import tsx server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts"]
 
-FROM build AS production-dependencies
-RUN npm ci --omit=dev --workspace server
+# The workspace lock marks tsx as devOptional (Vite peer). Omit both
+# classes in the server-only install; the client build needs its native peers.
+FROM node-base AS production-dependencies
+USER node
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node client/package.json client/
+COPY --chown=node:node server/package.json server/
+RUN npm ci --omit=dev --omit=optional --workspace server
+RUN test ! -e /app/node_modules/tsx
+RUN node -e 'require("express"); require("vscode-jsonrpc")'
 
 FROM pilot AS runtime
 WORKDIR /app
@@ -102,9 +113,8 @@ COPY --from=production-dependencies /app/node_modules/ node_modules/
 COPY --from=build /app/client/dist/ client/dist/
 COPY --from=build /app/server/package.json server/package.json
 COPY --from=build /app/server/dist/ server/dist/
-RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean \
-    && test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json \
-    && test ! -e /app/node_modules/tsx
+RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
+RUN test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
