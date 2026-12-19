@@ -219,24 +219,41 @@ export function plain(text: string) {
   return text.replace(/[^\P{Cc}\n\t]/gu, '')
 }
 
-export function transcript(checked: Checked) {
+/** A failed tactic leaves the preceding goals and their hints in scope. */
+export function proofView(checked: Checked) {
   const { file, proof, result, progress } = checked
-  const lines = [`${file.world} · Level ${file.level}`]
-  for (const step of result.steps)
-    for (const diagnostic of step.diagnostics) {
-      const pos = proof.sourcePosition(diagnostic.line, diagnostic.character)
-      const location = pos ? `:${pos.line + 1}:${pos.character + 1}` : ''
-      lines.push(`${file.path}${location}: ${diagnostic.message}`)
-    }
+  const diagnostics = result.steps.flatMap(step =>
+    step.diagnostics.map(diagnostic => ({
+      ...diagnostic,
+      position: proof.sourcePosition(diagnostic.line, diagnostic.character),
+    })),
+  )
   const index = hintStep(checked)
   const help = progress.data[file.world]?.[file.level]?.help ?? []
-  let revealed = help.filter(i => i === index).length
-  for (const goal of result.steps[index]?.goals ?? []) {
+  const revealed = help.filter(i => i === index).length
+  const goals = (result.steps[index]?.goals ?? []).map((goal, i) => {
+    let hidden = 0
+    const hints = goal.hints.filter(
+      hint => !hint.hidden || (i === 0 && ++hidden <= revealed),
+    )
+    return { ...goal, hints, remaining: Math.max(0, hidden - revealed) }
+  })
+  return { diagnostics, goals }
+}
+
+export function transcript(checked: Checked) {
+  const { file, result } = checked
+  const { diagnostics, goals } = proofView(checked)
+  const lines = [`${file.world} · Level ${file.level}`]
+  for (const { position: pos, message } of diagnostics) {
+    const location = pos ? `:${pos.line + 1}:${pos.character + 1}` : ''
+    lines.push(`${file.path}${location}: ${message}`)
+  }
+  for (const goal of goals) {
     for (const hyp of goal.hyps)
       lines.push(`${hyp.names.join(' ')} : ${hyp.type}`)
     lines.push(`⊢ ${goal.type}`)
-    for (const hint of goal.hints)
-      if (!hint.hidden || revealed-- > 0) lines.push(`Hint: ${hint.text}`)
+    for (const hint of goal.hints) lines.push(`Hint: ${hint.text}`)
   }
   lines.push(
     result.completed

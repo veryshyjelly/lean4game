@@ -51,6 +51,9 @@ saved proof, **not** every tab switch. Keep one terminal active per workspace.
 | `levels` | Show numbered files, current focus and completed levels. |
 | `focus 2` or `focus HelloWorld/02.leangame` | Change focus without editing. |
 | `inventory` or `inventory rw` | List or search available tactics, definitions and theorems. |
+| `help` or `?` | List commands. Press Enter to return to the proof. |
+| `intro` | Read the full introduction. |
+| `next` or `prev` | Move terminal focus in file order without changing editor tabs. |
 | `hint` | Reveal one more authored hint for this step, if available. |
 | `retry` | Recheck after a server or connection failure. |
 | `quit` | Stop watching; the last client closes the Lean session. |
