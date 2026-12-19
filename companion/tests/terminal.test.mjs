@@ -241,7 +241,8 @@ test('inventory Markdown renders Lean docstrings and wraps bullets without alter
     ).text
   const text = draw(false)
   assert.match(text, /x \* y \* z/)
-  assert.match(text, /\(lean docstring\)\r\n The have tactic/)
+  assert.doesNotMatch(text, /lean docstring/)
+  assert.match(text, /The have tactic/)
   assert.match(
     text,
     /• have h : t := e adds a hypothesis to\s+the local context/,
@@ -251,8 +252,11 @@ test('inventory Markdown renders Lean docstrings and wraps bullets without alter
 })
 
 test('guide renders Markdown without accepting encoded terminal escapes', () => {
-  const data = { ...checked.data, introduction: '**Try** `rw` &#27;[2J' }
+  const data = {
+    ...checked.data,
+    introduction: '**Try** `rw` on $x = y$ with `$x$` &#27;[2J',
+  }
   const text = render('a/b', { path, checked: { ...checked, data } })
-  assert.match(text, /Try rw/)
+  assert.match(text, /Try rw on x = y with \$x\$/)
   assert.doesNotMatch(text, /\x1b|\*\*|`/)
 })

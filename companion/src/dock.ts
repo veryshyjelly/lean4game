@@ -170,7 +170,12 @@ export function screen(
         : [
             paint(plain(detail.name), '1;36'),
             detail.statement && paint(plain(detail.statement), '95'),
-            detail.content && markdown(detail.content, width, color),
+            detail.content &&
+              markdown(
+                detail.content.replace(/^\*\(lean docstring\)\*\\?\r?\n/, ''),
+                width,
+                color,
+              ),
           ]
             .filter(Boolean)
             .join('\n\n')

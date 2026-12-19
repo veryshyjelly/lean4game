@@ -6,7 +6,7 @@ import { navigation } from '@lean4game/shared/navigation'
 
 import { screen, dockState } from '../src/dock.ts'
 import { checkFile } from '../src/play.ts'
-import { openWorkspace, materialize } from '../src/workspace.ts'
+import { openWorkspace, materialize, gameClient } from '../src/workspace.ts'
 const server = process.argv[2]
 const root = '/tmp/nng-test'
 const workspace = await openWorkspace(root, server, 'leanprover-community/nng4')
@@ -17,6 +17,18 @@ console.log(workspace.files.length, 'levels;', first.path)
 await appendFile(root + '/' + first.path, 'rfl\n')
 const checked = await checkFile(workspace, first.path)
 assert.ok(checked.result.completed)
+const doc = await gameClient(server).getDoc(workspace.game, 'tactic', 'rfl')
+const inventory = screen(
+  workspace,
+  { path: first.path, checked },
+  { ...dockState(), tab: 2, detail: doc },
+  52,
+  45,
+  false,
+)
+assert.match(inventory.text, /Summary[\s\S]*Example/)
+assert.doesNotMatch(inventory.text, /##|`|\(lean docstring\)|\$0\+x\$/)
+console.log(inventory.text.trim())
 const frame = screen(
   workspace,
   { path: first.path, checked },

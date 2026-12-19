@@ -30,7 +30,12 @@ export function markdown(source: string, width: number, color = false) {
     }
     switch (node.type) {
       case 'text':
-        return plain(node.value).replace(/\n\s*/g, ' ')
+        return plain(node.value)
+          .replace(
+            /(?<!\$)\$([^\s$](?:[^$\n]*[^\s$])?)\$(?!\$)/g,
+            (_, math: string) => style(math, '33'),
+          )
+          .replace(/\n\s*/g, ' ')
       case 'break':
         return '\n'
       case 'heading':
