@@ -34,6 +34,13 @@ assert.deepEqual(
     .map(([, text]) => text),
   ['intro', 'exact', 'simp'],
 )
+assert.deepEqual(
+  tokens('induction b\nrepeat rw [add_zero]\nnth_rewrite 2 [two_eq_succ_one]\nnth_rw 1 [h]')
+    .filter(([name]) => name === 'function')
+    .map(([, text]) => text),
+  ['induction', 'repeat', 'rw', 'nth_rewrite', 'nth_rw'],
+)
+assert.deepEqual(tokens('repeat_count -- repeat'), [['comment', '-- repeat']])
 assert.deepEqual(tokens('/- rw -/\nexact "simp"'), [
   ['comment', '/- rw -/'],
   ['function', 'exact'],

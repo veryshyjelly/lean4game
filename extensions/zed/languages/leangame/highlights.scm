@@ -9,6 +9,7 @@
 ((identifier) @function
  (#any-of? @function
    "intro" "intros" "apply" "exact" "assumption" "constructor" "cases" "induction"
+   "repeat" "nth_rewrite" "nth_rw"
    "rw" "rwa" "rewrite" "rfl" "simp" "simp_all" "simpa" "dsimp" "unfold" "change"
    "refine" "use" "obtain" "rcases" "rintro" "left" "right" "ext" "congr" "trivial"
    "linarith" "norm_num" "omega" "ring" "aesop" "contradiction" "decide" "sorry"))
