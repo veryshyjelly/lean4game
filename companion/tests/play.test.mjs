@@ -18,7 +18,7 @@ import {
   createPlayer,
   revealHint,
 } from '../src/play.ts'
-import { openWorkspace } from '../src/workspace.ts'
+import { materialize, openWorkspace } from '../src/workspace.ts'
 
 async function game(t, onCheck) {
   const dir = await mkdtemp(join(tmpdir(), 'play-'))
@@ -77,6 +77,7 @@ async function game(t, onCheck) {
     'a/b',
     join(dir, 'trust'),
   )
+  await materialize(workspace, second)
   return { workspace, requests, checks, root }
 }
 

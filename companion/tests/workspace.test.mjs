@@ -16,6 +16,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import {
+  materialize,
   levelFiles,
   loadWorkspace,
   openWorkspace,
@@ -49,14 +50,13 @@ async function fixture(t) {
   return { dir, root, trust, data, requests, server, open }
 }
 
-test('open creates one proof per level and only fetches questions for new paths', async t => {
+test('open materializes only the starting proof and preserves visited paths', async t => {
   const { root, trust, requests, open, data } = await fixture(t)
   const workspace = await open()
   assert.deepEqual(await loadWorkspace(root, trust), workspace)
   assert.deepEqual(requests.map(([, path]) => path).sort(), [
     '/api/data/test/testgame/game',
     '/api/data/test/testgame/level/HelloWorld/1',
-    '/api/data/test/testgame/level/HelloWorld/2',
   ])
   const first = 'HelloWorld/01.leangame'
   assert.deepEqual(await resolveLevel(workspace, first), {
@@ -64,6 +64,11 @@ test('open creates one proof per level and only fetches questions for new paths'
     level: 1,
     path: first,
   })
+  assert.equal(
+    await resolveLevel(workspace, 'HelloWorld/02.leangame'),
+    undefined,
+  )
+  await materialize(workspace, 'HelloWorld/02.leangame')
   assert.equal(
     (await resolveLevel(workspace, 'HelloWorld/02.leangame')).level,
     2,
@@ -80,14 +85,11 @@ test('open creates one proof per level and only fetches questions for new paths'
   const updated = await open()
   assert.deepEqual(
     requests.map(([, url]) => url),
-    [
-      '/api/data/test/testgame/game',
-      '/api/data/test/testgame/level/HelloWorld/3',
-    ],
+    ['/api/data/test/testgame/game'],
   )
   assert.equal(await readFile(join(root, first), 'utf8'), 'rw [g]\n')
   assert.equal(await readFile(save, 'utf8'), 'saved')
-  assert.equal((await resolveLevel(updated, 'HelloWorld/03.leangame')).level, 3)
+  assert.equal(await resolveLevel(updated, 'HelloWorld/03.leangame'), undefined)
 })
 
 test('refuse unrelated proofs even when they match a generated name', async t => {
@@ -120,7 +122,7 @@ test('rejects an identity switch or edited manifest before any new request', asy
   await writeFile(path, JSON.stringify(manifest))
   await assert.rejects(loadWorkspace(root, trust), /Untrusted/)
   await assert.rejects(open(), /Untrusted/)
-  assert.equal(requests.length, 3)
+  assert.equal(requests.length, 2)
 })
 
 test('unregistered and renamed files never resolve; links cannot escape the workspace', async t => {
@@ -165,4 +167,24 @@ test('rejects invalid metadata before generating files', () => {
     levelFiles({ worldSize: { 'Set theory': 1 } })[0].path,
     'Set%20theory/01.leangame',
   )
+})
+
+test('use a graph root, slug titles safely and retain old paths across metadata changes', async t => {
+  const { data, open, requests, root } = await fixture(t)
+  data.worldSize = { Last: 1, Start: 2 }
+  data.worlds = {
+    edges: [['Start', 'Last']],
+    nodes: {
+      Start: { levels: [{ title: 'The rfl tactic' }, { title: '../../rw' }] },
+    },
+  }
+  const w = await open()
+  assert.ok(requests.at(-1)[1].endsWith('Start/1'))
+  assert.equal(w.files[1].path, 'Start/01_the_rfl_tactic.leangame')
+  assert.equal(w.files[2].path, 'Start/02_rw.leangame')
+  await assert.rejects(materialize(w, '../outside'), /registered/)
+  await writeFile(join(root, w.files[1].path), 'rfl')
+  data.worlds.nodes.Start.levels[0].title = 'Changed'
+  assert.equal((await open()).files[1].path, w.files[1].path)
+  assert.equal(await readFile(join(root, w.files[1].path), 'utf8'), 'rfl')
 })

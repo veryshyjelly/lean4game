@@ -13,12 +13,14 @@ import { join, resolve } from 'node:path'
 
 import type { ApiGameData } from '@lean4game/shared/api'
 import { createGameClient } from '@lean4game/shared/client'
+import type { Edge } from '@lean4game/shared/navigation'
 
 import { question } from './question.ts'
 
 export interface LevelFile {
   path: string
   world: string
+  title?: string
   level: number
 }
 
@@ -26,6 +28,7 @@ interface Manifest {
   version: 1
   server: string
   game: string
+  edges?: Edge[]
   files: LevelFile[]
 }
 
@@ -79,8 +82,16 @@ export function levelFiles(data: ApiGameData): LevelFile[] {
     if (!Number.isSafeInteger(size) || size < 0 || files.length + size > 10000)
       throw new Error('Invalid level count')
     for (let level = 1; level <= size; level++) {
+      const title =
+        data.worlds?.nodes?.[world]?.levels?.[level - 1]?.title?.trim()
+      const slug = title
+        ?.toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 56)
+        .replace(/^_+|_+$/g, '')
       files.push({
-        path: `${folder}/${String(level).padStart(2, '0')}.leangame`,
+        ...(title ? { title } : {}),
+        path: `${folder}/${String(level).padStart(2, '0')}${slug ? '_' + slug : ''}.leangame`,
         world,
         level,
       })
@@ -157,6 +168,34 @@ export async function resolveLevel(workspace: Workspace, filename: string) {
   return entry
 }
 
+export function graphEdges(data: ApiGameData): Edge[] {
+  return (data.worlds?.edges ?? []).map(([from, to]) => [from, to])
+}
+export function firstLevel(workspace: Workspace) {
+  const dependent = new Set(workspace.edges?.map(([, id]) => id))
+  const first = workspace.files.find(file => !dependent.has(file.world))
+  if (!first) throw new Error('No starting world in game graph')
+  return first
+}
+
+/** Never construct a path from a focus request. Only create exact manifest entries. */
+export async function materialize(workspace: Workspace, filename: string) {
+  const file = workspace.files.find(f => f.path === filename)
+  if (!file) throw new Error('Not a registered proof')
+  if (await resolveLevel(workspace, filename)) return file
+  const data = await gameClient(workspace.server).getLevel(
+    workspace.game,
+    file.world,
+    file.level,
+  )
+  await directory(join(workspace.root, file.path.split('/')[0]))
+  await writeFile(join(workspace.root, file.path), question(file, data), {
+    flag: 'wx',
+    mode: 0o600,
+  })
+  return file
+}
+
 export async function openWorkspace(
   dir: string,
   url: string,
@@ -179,35 +218,32 @@ export async function openWorkspace(
       'This workspace belongs to another game or server; choose a new directory',
     )
   const client = gameClient(server)
-  const files = levelFiles(await client.getGame(game))
-  const registered = new Map(previous?.files.map(file => [file.path, file]))
-  const missing = []
+  const data = await client.getGame(game)
+  const files = levelFiles(data)
+  const edges = graphEdges(data)
+  const registered = new Map(
+    previous?.files.map(file => [
+      JSON.stringify([file.world, file.level]),
+      file,
+    ]),
+  )
   for (const file of files) {
+    const old = registered.get(JSON.stringify([file.world, file.level]))
+    if (old) file.path = old.path
     const folder = join(root, file.path.split('/')[0])
-    const old = registered.get(file.path)
-    if ((await exists(folder, true)) && (await exists(join(root, file.path)))) {
-      if (!old || file.world !== old.world || file.level !== old.level)
-        throw new Error(`Refusing to adopt an existing file: ${file.path}`)
-    } else missing.push(file)
-  }
-  // Fetch before creating any proofs, so a failed level request leaves a retryable workspace.
-  const headers = new Map<string, string>()
-  for (let start = 0; start < missing.length; start += 6) {
-    await Promise.all(
-      missing.slice(start, start + 6).map(async file => {
-        const data = await client.getLevel(game, file.world, file.level)
-        headers.set(file.path, question(file, data))
-      }),
+    if (
+      (await exists(folder, true)) &&
+      (await exists(join(root, file.path))) &&
+      !old
     )
+      throw new Error(`Refusing to adopt an existing file: ${file.path}`)
   }
-  const manifest: Manifest = { version: 1, server, game, files }
+  const manifest: Manifest = { version: 1, server, game, files, edges }
+  const workspace = { ...manifest, root }
+  await materialize(workspace, firstLevel(workspace).path)
   const raw = JSON.stringify(manifest, null, 2) + '\n'
   await directory(meta)
   await mkdir(trust, { recursive: true, mode: 0o700 })
-  for (const [file, header] of headers) {
-    await directory(join(root, file.split('/')[0]))
-    await writeFile(join(root, file), header, { flag: 'wx', mode: 0o600 })
-  }
   await atomicWrite(await pinPath(root, trust), raw)
   await atomicWrite(path, raw)
   return { ...manifest, root }

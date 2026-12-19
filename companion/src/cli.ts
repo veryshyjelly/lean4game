@@ -4,7 +4,7 @@ import { requestFocus } from './coordinator.ts'
 import { lsp } from './lsp.ts'
 import { checkFile, transcript } from './play.ts'
 import { terminal } from './terminal.ts'
-import { loadWorkspace, openWorkspace } from './workspace.ts'
+import { firstLevel, loadWorkspace, openWorkspace } from './workspace.ts'
 
 const usage =
   'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
@@ -50,7 +50,9 @@ async function main() {
     throw new Error(usage)
   const workspace = await openWorkspace(dir, values.server, game)
   console.log(`${workspace.game} at ${workspace.server}`)
-  for (const file of workspace.files) console.log(`  ${file.path}`)
+  console.log(
+    `Start: ${firstLevel(workspace).path} · ${workspace.files.length} levels`,
+  )
 }
 
 main().catch(error => {
