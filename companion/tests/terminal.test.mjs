@@ -97,9 +97,46 @@ test('level hit targets follow wrapped rows and scroll offsets', () => {
   }
   const state = { ...dockState(), tab: 3, followSelection: false, scroll: 4 }
   const frame = screen(workspace, { path: '0' }, state, 26, 15, true)
-  assert.deepEqual(frame.hit(4, 4), { item: 2 })
-  assert.deepEqual(frame.hit(4, 5), { item: 2 })
-  assert.deepEqual(frame.hit(4, 6), { item: 3 })
+  assert.deepEqual(frame.hit(4, 8), { item: 2 })
+  assert.deepEqual(frame.hit(4, 9), { item: 2 })
+  assert.deepEqual(frame.hit(4, 10), { item: 3 })
   assert.deepEqual(frame.hit(4, 2), { tab: 1 })
   assert.ok(!frame.hit(24, 14).item)
+})
+
+test('proof stays pinned across Chat, Inventory, docs and Levels while only the lower panel scrolls', () => {
+  const workspace = { game: 'a/b', files: [checked.file] }
+  const live = {
+    ...checked,
+    data: {
+      ...checked.data,
+      tactics: [{ name: 'rw' }],
+      theorems: [],
+      definitions: [],
+    },
+  }
+  const headers = []
+  for (const mode of [
+    { tab: 1 },
+    { tab: 2 },
+    { tab: 2, detail: 'Rewrite a goal' },
+    { tab: 3 },
+  ]) {
+    const state = { ...dockState(), ...mode, scroll: 5 }
+    const frame = screen(
+      workspace,
+      { path, checked: live },
+      state,
+      42,
+      24,
+      false,
+    )
+    const top = frame.text.split('┄')[0].split('\r\n').slice(3).join('\n')
+    assert.match(top, /BASICS \/ 01 · Equality/)
+    assert.match(top, /h : x = y/)
+    assert.match(top, /⊢ y = x/)
+    assert.doesNotMatch(frame.text, /secret/)
+    headers.push(top)
+  }
+  assert.equal(new Set(headers).size, 1)
 })

@@ -6,7 +6,7 @@ import wrap from 'wrap-ansi'
 import { coordinator, type View } from './coordinator.ts'
 import { items } from './language.ts'
 import { mouseInput, type Mouse } from './mouse.ts'
-import { render } from './panel.ts'
+import { panels } from './panel.ts'
 import { plain, proofView, revealHint } from './play.ts'
 import { gameClient, type Workspace } from './workspace.ts'
 
@@ -72,12 +72,13 @@ export function screen(
     .join(' ')
   const { checked } = view
   const current = workspace.files.findIndex(f => f.path === view.path)
-  let body = render(workspace.game, view, {
+  const proof = panels(workspace.game, view, {
     columns: width,
     color,
     compact: true,
     checking: state.checking,
   })
+  let body = proof.body
   let footer = '[?] Help   [q] Quit'
   const entries =
     state.tab === 2 && checked
@@ -153,6 +154,24 @@ export function screen(
     )
   const header = ['', ...fold(tabs), '']
   const bottom = fold(paint(footer, '94')).slice(-2)
+  // Keep the current proof independent of the active tab. If it is too tall,
+  // pin the first goal and make the full context scrollable in Chat.
+  const budget = Math.max(1, rows - header.length - bottom.length - 7)
+  const heading = fold(proof.heading)
+  const context = proof.context ? fold(proof.context) : []
+  const full = [...heading, ...context]
+  if (full.length <= budget) header.push(...full)
+  else {
+    const target = proof.target ? fold(proof.target) : []
+    const preview = target.slice(0, Math.max(1, budget - 2))
+    const titleRows = Math.max(0, budget - preview.length - 1)
+    header.push(...heading.slice(0, titleRows), ...preview)
+    if (budget > preview.length) header.push(paint('… full state in Chat', '2'))
+    if (state.tab === 1 && !state.help)
+      body = [proof.heading, proof.context, body].filter(Boolean).join('\n')
+  }
+  if (rows - header.length >= 7)
+    header.push('', paint('┄'.repeat(width), '2'), '')
   const height = Math.max(1, rows - header.length - bottom.length - 2)
   const lines = selectedLine < 0 ? fold(body) : body.split('\n')
   if (selectedLine >= 0 && state.followSelection)

@@ -31,12 +31,21 @@ type Display = {
 }
 
 export function render(game: string, view: View, display: Display = {}) {
+  const { heading, context, body } = panels(game, view, display)
+  return [heading, context, body].filter(Boolean).join('\n')
+}
+
+export function panels(game: string, view: View, display: Display = {}) {
   const { path, checked, error } = view
   const width = Math.min(64, Math.max(12, (display.columns ?? 44) - 1))
   // Color only trusted labels. Strip control sequences before styling any game text.
   const label = (text: string, code = '1;36') =>
     display.color ? `\x1b[${code}m${plain(text)}\x1b[0m` : plain(text)
-  const lines: string[] = display.compact ? [] : [label(game), plain(path)]
+  const heading: string[] = display.compact ? [] : [label(game), plain(path)]
+  const context: string[] = []
+  const body: string[] = []
+  let lines = heading
+  let target = ''
   const add = (...text: string[]) => lines.push(...text.map(plain))
   if (error) {
     lines.push(label('Check failed:', '1;31'))
@@ -67,6 +76,7 @@ export function render(game: string, view: View, display: Display = {}) {
     else if (result.completed) lines.push(label('✓ Completed', '1;32'))
     else if (result.completedWithWarnings)
       lines.push(label('Warnings · not completed', '33'))
+    lines = body
     const guide: string[] = []
     if (!result.completed && data.introduction)
       guide.push(data.introduction.trim())
@@ -79,6 +89,7 @@ export function render(game: string, view: View, display: Display = {}) {
       lines.push('', label(kind + where, severity === 1 ? '1;31' : '33'))
       add(message)
     }
+    lines = context
     for (const [i, goal] of goals.entries()) {
       const number = goals.length > 1 ? ` ${i + 1}/${goals.length}` : ''
       lines.push('')
@@ -90,7 +101,9 @@ export function render(game: string, view: View, display: Display = {}) {
         add(
           `  ${hyp.names.join(' ')} : ${hyp.type}${hyp.value ? ' := ' + hyp.value : ''}`,
         )
-      lines.push(label(`⊢ ${goal.type}`, '1;33'))
+      const goalLine = label(`⊢ ${goal.type}`, '1;33')
+      if (i === 0) target = goalLine
+      lines.push(goalLine)
       if (display.compact) {
         for (const hint of goal.hints)
           guide.push(number ? `Goal${number}: ${hint.text}` : hint.text)
@@ -109,10 +122,11 @@ export function render(game: string, view: View, display: Display = {}) {
           ),
         )
     }
+    lines = body
     if (guide.length) {
       lines.push(
         '',
-        label('┄'.repeat(width), '2'),
+        ...(display.compact ? [] : [label('┄'.repeat(width), '2')]),
         '',
         label('LEVEL GUIDE', '36'),
         '',
@@ -125,5 +139,10 @@ export function render(game: string, view: View, display: Display = {}) {
         lines.push('', label(`next → ${display.next}`, '32'))
     }
   }
-  return lines.join('\n')
+  return {
+    heading: heading.join('\n'),
+    context: context.join('\n'),
+    target,
+    body: display.compact ? body.join('\n').trimStart() : body.join('\n'),
+  }
 }
