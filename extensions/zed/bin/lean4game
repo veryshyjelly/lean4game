@@ -1,0 +1,14 @@
+#!/bin/sh
+# Launch from the workspace root or a world directory. Only the companion
+# validates the trusted manifest; never source files from the proof folder.
+set -eu
+root=$(pwd -P)
+while [ ! -f "$root/.lean4game/manifest.json" ]; do
+  if [ "$root" = / ]; then
+    echo 'Run lean4game inside a generated proof workspace.' >&2
+    exit 2
+  fi
+  root=$(dirname "$root")
+done
+if [ "$#" -eq 0 ]; then set -- tui; fi
+exec "$(dirname "$0")/run-companion" "$root" "$@"

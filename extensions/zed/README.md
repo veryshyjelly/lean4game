@@ -44,8 +44,8 @@ remove any proofs or progress.
    in TestGame. Check that the status bar says **LeanGame**. A normal `.lean`
    file beside it should keep its own language and server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
-   "right"}`). Open the terminal there. Define `play` from the companion guide
-   using an absolute `LEAN4GAME_COMPOSE` and run `play tui`. The terminal shows
+   "right"}`). Open the terminal there. Run `lean4game` from the proof folder
+   or a world subfolder. The terminal shows
    goals, chat and inventory; the editor shows the proof.
 3. Type `rw [g]`. Request completion and hover over `rw`. Try an invalid
    tactic to check diagnostics, then replace it with `rw [h]` on the next line.
@@ -55,8 +55,7 @@ remove any proofs or progress.
    `$ZED_WORKTREE_ROOT` are Zed **task** variables, not ordinary shell variables.
 
 ```sh
-cd /absolute/path/to/lean4game && docker compose run --rm -T \
-  -v "$ZED_WORKTREE_ROOT:/app/proofs" companion focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
+cd "$ZED_WORKTREE_ROOT" && lean4game focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
 ```
 
 The first client hosts the coordinator until the last client leaves. Close

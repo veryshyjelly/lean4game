@@ -44,6 +44,11 @@ The player polls registered paths about twice a second so saves also work on
 Docker bind mounts that don't forward filesystem events. It follows the last
 saved proof, **not** every tab switch. Keep one terminal active per workspace.
 
+With `extensions/zed/bin` on `PATH`, run **`lean4game`** from anywhere
+inside the generated workspace instead of the full Compose command. The
+launcher also accepts `lean4game focus HelloWorld/01.leangame` and
+`lean4game check HelloWorld/01.leangame`. Paths are workspace-relative.
+
 ### Terminal commands
 
 | Command | Effect |
