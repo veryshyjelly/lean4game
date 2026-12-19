@@ -86,6 +86,29 @@ test('mouse reports survive split reads without leaking coordinates to hotkeys',
   input.close()
 })
 
+test('switching tabs never moves labels or mouse targets', () => {
+  const workspace = { game: 'a/b', files: [checked.file] }
+  for (const [columns, labels] of [
+    [31, ['1 Chat', '2 Inventory', '3 Map']],
+    [25, ['1 Chat', '2 Inv', '3 Map']],
+    [12, ['1', '2', '3']],
+  ]) {
+    for (const color of [true, false]) {
+      for (const tab of [1, 2, 3]) {
+        const frame = screen(workspace, { path }, { ...dockState(), tab }, columns, 22, color)
+        const row = frame.text.split('\r\n')[1].replace(/\x1b\[[\d;]*m/g, '')
+        assert.equal(row.replace(/[\[\]]/g, ' '), `  ${labels.join('  ')} `)
+        let x = 2
+        for (const [i, label] of labels.entries()) {
+          for (let n = 0; n < label.length + 2; n++)
+            assert.equal(frame.hit(x++, 2).tab, i + 1)
+        }
+        assert.equal(frame.hit(x, 2).tab, undefined)
+      }
+    }
+  }
+})
+
 test('level hit targets follow wrapped rows and scroll offsets', () => {
   const workspace = {
     game: 'a/b',

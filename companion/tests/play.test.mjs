@@ -508,7 +508,7 @@ test(
     }
     const initial = await waitFor('✓ Completed')
     assert.ok(initial.startsWith('\x1b[?1049h'))
-    assert.match(initial, /\[1 Chat\] 2 Inventory 3 Map/)
+    assert.match(initial, /\[1 Chat\] 2 Inventory  3 Map/)
     assert.ok(initial.includes('\x1b[?1000h\x1b[?1006h'))
     const click = (x, y) =>
       child.stdin.write(`\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`)

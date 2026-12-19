@@ -75,27 +75,24 @@ export function screen(
   const paint = (s: string, code: string) =>
     color ? `\x1b[${code}m${s}\x1b[0m` : s
   const targets = new Map<number, number>()
+  // Reserve both edge cells even when a tab isn't selected. In plain terminals
+  // the selection brackets occupy those same cells.
   const tabs = (
-    width >= 31
+    width >= 28
       ? ['Chat', 'Inventory', 'Map']
-      : width >= 20
+      : width >= 22
         ? ['Chat', 'Inv', 'Map']
         : ['', '', '']
   )
     .map((name, i) => {
       const text = `${i + 1} ${name}`.trim()
+      const active = state.tab === i + 1
+      const label = active && !color ? `[${text}]` : ` ${text} `
       const start = targets.size + 2
-      for (
-        let x = start;
-        x < start + text.length + (state.tab === i + 1 ? 2 : 0) + 1;
-        x++
-      )
-        targets.set(x, i + 1)
-      return state.tab === i + 1
-        ? paint(color ? ` ${text} ` : `[${text}]`, '1;94;48;5;236')
-        : paint(text, '94')
+      for (let x = start; x < start + label.length; x++) targets.set(x, i + 1)
+      return paint(label, active ? '94;48;5;236' : '94')
     })
-    .join(' ')
+    .join('')
   const { checked } = view
   const current = workspace.files.findIndex(f => f.path === view.path)
   const progress = checked?.progress ??
