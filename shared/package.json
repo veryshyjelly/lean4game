@@ -8,6 +8,7 @@
     "./api": "./api.ts",
     "./check": "./check.ts",
     "./proof": "./proof.ts",
+    "./navigation": "./navigation.ts",
     "./progress": "./progress.ts",
     "./saves": "./saves.ts"
   },

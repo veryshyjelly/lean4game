@@ -1,3 +1,4 @@
+import { parents } from '@lean4game/shared/navigation'
 import { atom } from 'jotai'
 import { atomFamily } from 'jotai-family'
 
@@ -84,9 +85,9 @@ export const worldDependenciesCompletedAtomFamily = atomFamily(
   (worldId: string) =>
     atom<boolean>(get => {
       const { data: gameInfo } = get(gameInfoAtom)
-      return (gameInfo?.worlds?.edges ?? [])
-        .filter(([, target]) => target === worldId)
-        .every(([source]) => get(worldCompletedAtom(source)))
+      return parents(worldId, gameInfo?.worlds?.edges ?? []).every(source =>
+        get(worldCompletedAtom(source)),
+      )
     }),
 )
 
