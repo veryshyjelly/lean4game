@@ -4,6 +4,27 @@ import wrap from 'wrap-ansi'
 
 import { plain } from './play.ts'
 
+// Translate only known TeX commands in math spans, not arbitrary Lean aliases.
+const operators = new Map(Object.entries({
+  times: '×', cdot: '·', div: '÷', pm: '±',
+  le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠',
+  in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
+  to: '→', rightarrow: '→', Rightarrow: '⇒', iff: '↔', leftrightarrow: '↔',
+  land: '∧', lor: '∨', mid: '∣', equiv: '≡',
+}))
+
+function inlineMath(math: string) {
+  return math
+    .replace(/\\operatorname\{([a-zA-Z]+)\}/g, '$1')
+    .replace(/\\([a-zA-Z]+)/g, (raw, name: string) => {
+      const symbol = operators.get(name)
+      return symbol ? ` ${symbol} ` : raw
+    })
+    .replace(/(?<![<>=!:])=(?![=>])/g, ' = ')
+    .replace(/ +/g, ' ')
+    .trim()
+}
+
 /** Render authored prose only. Never interpret Lean statements as Markdown.
  * Sanitize after parsing too: character references can decode to terminal controls. */
 export function markdown(source: string, width: number, color = false) {
@@ -37,7 +58,7 @@ export function markdown(source: string, width: number, color = false) {
         return plain(node.value)
           .replace(
             /(?<!\$)\$([^\s$](?:[^$\n]*[^\s$])?)\$(?!\$)/g,
-            (_, math: string) => style(math, '33'),
+            (_, math: string) => style(inlineMath(math), '33'),
           )
           .replace(/\n\s*/g, ' ')
       case 'break':

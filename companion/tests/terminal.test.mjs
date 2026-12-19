@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { dockState, screen } from '../src/dock.ts'
+import { markdown } from '../src/markdown.ts'
 import { mouseInput } from '../src/mouse.ts'
 import { render } from '../src/panel.ts'
 import { parseDocument } from '../src/question.ts'
@@ -360,4 +361,14 @@ test('a failed step never appears solved and never injects terminal escapes', ()
   const output = render('a/b', { path, checked: { ...checked, result: { steps } } }, { compact: true })
   assert.match(output, /1\. bad\[2J\s+✗ Error/)
   assert.doesNotMatch(output, /No goals remaining|secret|\x1b/)
+})
+
+
+test('guide math renders TeX operators without changing code or unknown commands', () => {
+  const guide = 'You can prove $1\\times m=m$ in at least three ways.'
+  assert.equal(markdown(guide, 80), 'You can prove 1 × m = m in at least three ways.')
+  assert.ok(markdown(guide, 80, true).includes('\x1b[33m1 × m = m\x1b[0m'))
+  assert.equal(markdown('$\\operatorname{succ} a \\leq b$', 80), 'succ a ≤ b')
+  assert.equal(markdown('`$1\\times m=m$` and $\\timescale$', 80), '$1\\times m=m$ and \\timescale')
+  assert.equal(markdown('```lean\n-- $1\\times m=m$\n```', 80), '  -- $1\\times m=m$')
 })
