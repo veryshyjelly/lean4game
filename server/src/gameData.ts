@@ -4,13 +4,17 @@ import path from 'node:path'
 
 import type { Response } from 'express'
 
-import type { ApiGameData, ApiGameInfo } from './api.js'
+import type { ApiGameData, ApiGameInfo } from '@lean4game/shared/api'
 import { readConfig } from './config.js'
-import { importedGamePath, importedGames } from './import/imported.js'
 import { isDevMode } from './utils/devMode.js'
 import { subfolders } from './utils/fs.js'
 import { safeJoin } from './utils/path.js'
 
+const GAMES_DIR = path.resolve(
+  import.meta.dirname,
+  '..',
+  process.env.GAMES_DIR ?? 'games',
+)
 const TEST_GAME_PATH = path.resolve(
   import.meta.dirname,
   '..',
@@ -29,35 +33,33 @@ const communityFile = path.join(BUNDLED_DIR, 'community.json')
 const community: string[] = existsSync(communityFile)
   ? JSON.parse(readFileSync(communityFile, 'utf8'))
   : []
-// Only the opt-in development fixture builds the retired pilot.
-const pilotId = `${PILOT_OWNER}/${PILOT_REPO}`
-const pilotEnabled = existsSync(
-  path.join(BUNDLED_DIR, pilotId, '.lake/gamedata/game.json'),
-)
 const bundled = new Map(
   community.map(id => [id, path.join(BUNDLED_DIR, id)] as const),
 )
-if (pilotEnabled) bundled.set(pilotId, path.join(BUNDLED_DIR, pilotId))
 
 function bundledPath(owner: string, game: string) {
   return bundled.get(`${owner.toLowerCase()}/${game.toLowerCase()}`)
 }
 
 function isPilot(owner: string, game: string) {
-  return owner.toLowerCase() === PILOT_OWNER && game.toLowerCase() === PILOT_REPO
+  return (
+    owner.toLowerCase() === PILOT_OWNER && game.toLowerCase() === PILOT_REPO
+  )
 }
 
 export function sharedGameServerMount(owner: string, game: string) {
   if (isTestGame(owner, game) && TEST_GAME_ENABLED) return '/server/lean'
-  if (pilotEnabled && isPilot(owner, game)) return '/lean'
   return undefined
 }
 
 function gamePathForId(owner: string, game: string) {
   if (isTestGame(owner, game))
     return TEST_GAME_ENABLED ? TEST_GAME_PATH : undefined
-  if (!pilotEnabled && isPilot(owner, game)) return undefined
-  return bundledPath(owner, game) ?? importedGamePath(owner, game)
+  if (isPilot(owner, game)) return undefined
+  return (
+    bundledPath(owner, game) ??
+    safeJoin(GAMES_DIR, owner.toLowerCase(), game.toLowerCase())
+  )
 }
 
 /** The TestGame is only available as `test/testgame` */
@@ -87,9 +89,7 @@ export function requireGame(owner: string, game: string, res: Response) {
   }
 
   const gamePath = gamePathForId(owner, game)
-  const requiredPath = gamePath && bundledPath(owner, game)
-    ? gameDataFilePath(gamePath, 'game.json')
-    : gamePath
+  const requiredPath = gamePath && gameDataFilePath(gamePath, 'game.json')
   if (requiredPath && existsSync(requiredPath)) return gamePath
 
   res.status(404).json({ error: 'Game not found' })
@@ -107,7 +107,7 @@ export function i18nFilePath(gamePath: string, lang: string) {
 /**
  * The games for the landing page: the featured and bundled games, in dev mode the
  * opt-in Cypress fixture (`test/testgame`) and the local games next to this repository, and if
- * the config allows it all other imported games. Games without a `game.json` are skipped.
+ * the config allows it all other installed games. Games without a `game.json` are skipped.
  */
 export async function listGames(): Promise<ApiGameInfo[]> {
   const config = await readConfig()
@@ -146,10 +146,15 @@ export async function listGames(): Promise<ApiGameInfo[]> {
   }
 
   if (config.listImportedGames) {
-    for (const { owner, repo, gamePath } of await importedGames()) {
-      if (isPilot(owner, repo)) continue
-      if (featured.has(`${owner}/${repo}`) || bundledPath(owner, repo)) continue
-      add(await gameInfo(owner, repo, gamePath, false))
+    for (const owner of await subfolders(GAMES_DIR)) {
+      for (const repo of await subfolders(path.join(GAMES_DIR, owner))) {
+        if (isPilot(owner, repo) || isTestGame(owner, repo)) continue
+        if (featured.has(`${owner}/${repo}`) || bundledPath(owner, repo))
+          continue
+        add(
+          await gameInfo(owner, repo, path.join(GAMES_DIR, owner, repo), false),
+        )
+      }
     }
   }
   return games

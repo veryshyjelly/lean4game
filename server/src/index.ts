@@ -2,11 +2,8 @@ import path from 'node:path'
 
 import express from 'express'
 
-import type {
-  ApiClientConfig,
-  ApiLeanInstance,
-  ApiProofCheckInput,
-} from './api.js'
+import type { ApiClientConfig, ApiLeanInstance } from '@lean4game/shared/api'
+import { isProofCheckInput } from '@lean4game/shared/check'
 import { serveClient } from './client.js'
 import { readConfig } from './config.js'
 import {
@@ -17,12 +14,6 @@ import {
   sharedGameServerMount,
 } from './gameData.js'
 import {
-  getImportStatus,
-  isValidRepoName,
-  startImport,
-} from './import/gameImport.js'
-import {
-  countActiveInstances,
   getInstance,
   startInstance,
   stopInstance,
@@ -34,8 +25,6 @@ import {
 } from './lean/openDocuments.js'
 import { checkProof } from './lean/proofCheck.js'
 import { beginCheck, listenForMetrics } from './proofMetrics.js'
-import { getServerLoad } from './serverLoad.js'
-import { recordCheck } from './stats.js'
 import { isDevMode } from './utils/devMode.js'
 import { sendJsonFile } from './utils/response.js'
 
@@ -43,7 +32,7 @@ const PORT = Number(process.env.PORT) || 8000
 /** e.g. `127.0.0.1` to only accept connections from a reverse proxy on the same machine */
 const HOST = process.env.HOST
 const app = express()
-app.use(express.json())
+app.use(express.json({ limit: '100kb' }))
 
 app.post('/api/lean/start/:owner/:game', (req, res) => {
   const game = req.params.game
@@ -51,11 +40,7 @@ app.post('/api/lean/start/:owner/:game', (req, res) => {
   const gamePath = requireGame(owner, game, res)
   if (!gamePath) return
   try {
-    const instance = startInstance(
-      gamePath,
-      { owner: owner.toLowerCase(), repo: game.toLowerCase() },
-      sharedGameServerMount(owner, game),
-    )
+    const instance = startInstance(gamePath, sharedGameServerMount(owner, game))
     res.status(201).json({
       id: instance.id,
       status: instance.status,
@@ -67,24 +52,6 @@ app.post('/api/lean/start/:owner/:game', (req, res) => {
       error: `Failed to start Lean server: ${(error as Error).message}`,
     })
   }
-})
-
-// // TODO: this is for debugging only. We should remove it eventually
-// app.get('/api/lean/instances', (req, res) => {
-//   const instances = getAllInstances()
-//   res.json(
-//     instances.map(instance => ({
-//       id: instance.id,
-//       status: instance.status,
-//       startedAt: instance.startedAt,
-//       exitCode: instance.exitCode,
-//     })),
-//   )
-// })
-
-// must be registered before '/api/lean/instances/:id'
-app.get('/api/lean/instances/count', (_req, res) => {
-  res.json(countActiveInstances())
 })
 
 app.get('/api/lean/instances/:id', (req, res) => {
@@ -132,14 +99,16 @@ app.post('/api/lean/instances/:id/keepalive', (req, res) => {
 })
 
 app.post('/api/lean/instances/:id/check', async (req, res) => {
-  const input: ApiProofCheckInput = req.body
-  // TODO: validate input
+  const input: unknown = req.body
+  if (!isProofCheckInput(input)) {
+    res.status(400).json({ error: 'Invalid proof check input' })
+    return
+  }
   const instance = getInstance(req.params.id)
   if (!instance) {
     res.status(404).json({ error: 'Instance not found' })
     return
   }
-  recordCheck(instance, input.language, req.acceptsLanguages())
   touchInstance(instance.id)
   const finish = beginCheck()
   let outcome: Parameters<typeof finish>[0] = 'error'
@@ -185,40 +154,6 @@ app.get('/api/config', async (_req, res) => {
     impressum,
     privacy,
   } satisfies ApiClientConfig)
-})
-
-app.get('/api/load', (_req, res) => {
-  res.json(getServerLoad())
-})
-
-app.post('/api/import/:owner/:repo/trigger', (req, res) => {
-  if (process.env.LEAN4GAME_DISABLE_IMPORTS === 'true') {
-    res.status(403).json({ error: 'Game imports are disabled' })
-    return
-  }
-  const { owner, repo } = req.params
-  if (!isValidRepoName(owner, repo)) {
-    res.status(400).json({ error: 'Invalid repository name' })
-    return
-  }
-  const result = startImport(owner, repo)
-  if ('retryAfterSeconds' in result) {
-    res
-      .status(429)
-      .set('Retry-After', String(result.retryAfterSeconds))
-      .json({ error: `Rate limit of ${result.label} reached` })
-    return
-  }
-  res.status(202).json(result)
-})
-
-app.get('/api/import/:owner/:repo', (req, res) => {
-  const status = getImportStatus(req.params.owner, req.params.repo)
-  if (!status) {
-    res.status(404).json({ error: 'No import found' })
-    return
-  }
-  res.json(status)
 })
 
 app.get('/api/data/:owner/:game/game', (req, res) => {
@@ -279,21 +214,6 @@ app.get('/api/i18n/:owner/:game/:lang', (req, res) => {
   void sendJsonFile(res, i18nFilePath(gamePath, req.params.lang))
 })
 
-// // TODO: these endpoints need some sort of authentification
-// app.get('/stats/games', (req, res) => {
-//   const { from, to } = req.query
-//   res.json(
-//     listGameActivity(
-//       typeof from === 'string' ? from : undefined,
-//       typeof to === 'string' ? to : undefined,
-//     ),
-//   )
-// })
-//
-// app.get('/stats/imports', async (_req, res) => {
-//   res.json(await listImportStats())
-// })
-
 // in development, Vite serves the client
 if (!isDevMode()) serveClient(app)
 
@@ -308,5 +228,4 @@ const onListening = (error?: Error) => {
 // without a host, Node listens on all addresses (IPv4 and IPv6)
 if (HOST) app.listen(PORT, HOST, onListening)
 else app.listen(PORT, onListening)
-
 if (process.env.LEAN4GAME_METRICS === 'true') listenForMetrics()

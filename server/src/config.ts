@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 
-import type { ApiClientConfig } from './api.js'
+import type { ApiClientConfig } from '@lean4game/shared/api'
 
 /*
 The server's configuration file, by default `server/config.json`. It is read on every use,
@@ -17,10 +17,7 @@ const CONFIG_PATH = path.resolve(
 export interface ServerConfig extends ApiClientConfig {
   /** The games listed first on the landing page, in this order */
   featuredGames: { owner: string; repo: string }[]
-  /**
-   * Whether `/api/games` also lists the imported games which are not featured.
-   * `/stats/imports` always lists all imported games.
-   */
+  /** Legacy setting name: also list non-featured games installed in GAMES_DIR. */
   listImportedGames: boolean
 }
 

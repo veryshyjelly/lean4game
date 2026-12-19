@@ -1,12 +1,11 @@
-[![Lean](https://img.shields.io/badge/Lean-v4.35.0-blue)](https://github.com/leanprover-community/lean4game/blob/main/server/lean/lean-toolchain)
+[![Lean](https://img.shields.io/badge/Lean-v4.35.0-blue)](https://github.com/veryshyjelly/lean4game/blob/main/server/lean/lean-toolchain)
 [![Node](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![Live](https://img.shields.io/badge/live-adam.math.hhu.de-brightgreen)](https://adam.math.hhu.de)
-[![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/leanprover-community/lean4game/blob/main/LICENSE)
+[![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/veryshyjelly/lean4game/blob/main/LICENSE)
 [![ci status](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml/badge.svg)](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml)
 
-# Lean Games
+# Lean4Game
 
-This is the source code for the Lean Game Server hosted at [adam.math.hhu.de](https://adam.math.hhu.de).
+Learn Lean by solving proofs in the browser or with the [terminal and editor companion](companion/README.md). [Ayush Biswas](https://github.com/veryshyjelly) independently maintains this fork of the [Lean Game Server](https://github.com/leanprover-community/lean4game).
 
 ## Hosting with Docker
 
@@ -22,10 +21,10 @@ docker run --rm --init -p 8000:8000 \
 Open <http://localhost:8000>. The ARM64 image includes twelve community games,
 including [Natural Number Game](http://localhost:8000/g/leanprover-community/nng4).
 Other architectures have no preinstalled catalog. The runtime host does not need
-a checkout, Node.js, Lean, or a build cache. The games are separate from the
-writable import and SQLite volumes. See [Docker development](doc/development.md#arm64-community-catalog)
+a checkout, Node.js, Lean, or a build cache. Bundled games are separate from the
+read-only installed games volume. See [Docker development](doc/development.md#arm64-community-catalog)
 for the pinned catalog and offline proof checks.
-The build downloads dependencies; importing other games also needs network access.
+The image is prepared at build time; playing installed games does not require GitHub access.
 
 The container runs as a non-root user and keeps Bubblewrap enabled for Lean.
 Docker's default seccomp profile blocks namespace operations that Bubblewrap
@@ -34,8 +33,8 @@ custom seccomp profile that allows the required operations over `seccomp=unconfi
 The Docker host must also support unprivileged user namespaces. Do not use
 `--privileged` or disable Bubblewrap to work around host restrictions.
 
-To keep imports and statistics across container replacements, add named volumes
-with `-v lean4game-games:/app/server/games -v lean4game-data:/app/server/data`.
+To supply [additional prebuilt games](doc/server/setup.md#installing-prebuilt-games),
+mount a prepared named volume with `-v lean4game-games:/app/server/games:ro`.
 To customize the game list or other site settings, mount a read-only configuration
 file at `/app/server/config.json`; see [server setup](doc/server/setup.md).
 
@@ -65,7 +64,6 @@ Please follow the tutorial [Creating a Game](doc/game/create_game.md). In partic
 - [Server](doc/server/server.md)
   - [API](doc/server/api.md)
   - [Setup on a server](doc/server/setup.md)
-  - [Statistics](doc/server/stats.md)
 - [Client](doc/client/client.md)
   - [Translation of the game interface](doc/client/translation-interface.md)
 - [Development](doc/development.md)
@@ -84,7 +82,7 @@ Contributions to `lean4game` are always welcome!
 
 ### Translation
 
-We welcome translations of the game interface and of the various games hosted on the [Lean Game Server](https://adam.math.hhu.de) into different languages!
+We welcome translations of the game interface and individual games into different languages!
 
 - For translating the _interface_, please refer to [these instructions](doc/client/translation-interface.md).
 - For translating _individual games_, please contact the maintainers (see [table below](#contact)) and consult any game specific translation guidelines. Our [generic guidelines](doc/game/translation-guide-for-game-translators.md) may give a rough indication of the steps involved.
@@ -103,7 +101,7 @@ copyright information.
 
 ## Contact
 
-In case of a server outage at `adam.math.hhu.de` please open an [issue](issues) and/or contact us by <a href="mailto:adam@math.hhu.de?subject=Server Outage">email</a>. Bug reports and feature requests regarding the game interface should be filed on the [issues page](issues) of this repository. For specific games on the [Lean Game Server](https://adam.math.hhu.de), please refer to the github repositories linked to below or contact the maintainers.
+Report problems with this fork on [GitHub Issues](https://github.com/veryshyjelly/lean4game/issues). For questions about a specific game, contact its maintainers below.
 
 | Game/repository                                                                   | Maintainer                                              |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------- |

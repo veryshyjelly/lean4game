@@ -1,0 +1,6 @@
+schema: spec-driven
+context: |
+  Lean4Game is independently maintained. Prefer removing obsolete runtime responsibilities to adding flags.
+  Follow AGENTS.md: develop, build and test application code only in Docker, without writable checkout mounts.
+  Preserve existing games, sandbox boundaries, named volumes and portable player progress.
+  See openspec/README.md for the order of the initial changes.

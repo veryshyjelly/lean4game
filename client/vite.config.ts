@@ -12,7 +12,6 @@ export default defineConfig({
     port: Number(clientPort),
     proxy: {
       '/api': { target: `http://localhost:${serverPort}` },
-      '/stats': { target: `http://localhost:${serverPort}` },
     },
   },
 })

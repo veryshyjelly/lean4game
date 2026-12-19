@@ -3,7 +3,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-import type { ApiProofCheckInput, ApiProofCheckResult } from '../api.js'
+import type { ApiProofCheckInput, ApiProofCheckResult } from '@lean4game/shared/api'
 import { gameDataFilePath } from '../gameData.js'
 import type { LeanInstance } from './leanInstances.js'
 import {
@@ -13,6 +13,7 @@ import {
   scheduleCheck,
   syncDoc,
 } from './openDocuments.js'
+import { buildRunner } from './runner.js'
 
 /** Extend the API-input with the Lean instance */
 interface ProofCheck extends ApiProofCheckInput {
@@ -45,17 +46,10 @@ export function checkProof(input: ProofCheck): Promise<ApiProofCheckResult> {
 }
 
 async function checkProofAux(
-  {
-    difficulty,
-    hovers = false,
-    instance,
-    inventory,
-    level,
-    tactics,
-    world,
-  }: ProofCheck,
+  input: ProofCheck,
   current: CheckDoc,
 ): Promise<ApiProofCheckResult> {
+  const { instance, world, level, hovers = false } = input
   await instance.lspReady
 
   const levelDataPath = gameDataFilePath(
@@ -80,27 +74,11 @@ async function checkProofAux(
   const sourcePath = path.join(instance.gamePath, modulePath)
   const originalContent = await fs.readFile(sourcePath, 'utf-8')
 
-  // each tactic is a step of the proof, it may span several lines, e.g.
-  // `have h : P := by\n  simp`
-  const steps = tactics
-    .map(tactic => tactic.trimEnd().split('\n'))
-    .filter(lines => lines.some(line => line.trim().length > 0))
-  const tacticBlock = steps
-    .flat()
-    .map(line => '  ' + line)
-    .join('\n')
-  const inventoryFormatted =
-    '[' + inventory.map(name => JSON.stringify(name)).join(', ') + ']'
-  const header =
-    'import GameServer\n' +
-    `${originalContent}\n\n` +
-    `Runner "${gameData.name}" "${world}" ${level} ` +
-    `(difficulty := ${difficulty}) ` +
-    `(inventory := ${inventoryFormatted}) ` +
-    `:= by\n`
-  const content = `${header}${tacticBlock}\n`
-  // 0-based line of the first tactic
-  const proofStartLine = header.split('\n').length - 1
+  const { content, proofStartLine, stepLines } = buildRunner(
+    originalContent,
+    gameData.name,
+    input,
+  )
 
   const uri = pathToFileURL(
     path.posix.join(instance.gamePathBwrap, modulePath),
@@ -133,7 +111,7 @@ async function checkProofAux(
           worldId: world,
           levelId: level,
           proofStartLine,
-          stepLines: steps.map(lines => lines.length),
+          stepLines,
           hovers: hovers,
         },
       },

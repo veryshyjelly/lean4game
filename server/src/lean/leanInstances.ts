@@ -17,14 +17,10 @@ export interface LeanInstance {
   client: LspClient
   /** resolves once the LSP `initialize`/`initialized` handshake has completed */
   lspReady: Promise<void>
-  /** the game as requested by the player, lower case, for the play statistics */
-  game: { owner: string; repo: string }
   /** time in ms of the last start, check or keepalive, instances idle for too long are stopped */
   lastActivityAt: number
   /** time in ms when the process exited */
   exitedAt?: number
-  /** time of the last check in ms, for the play statistics */
-  lastCheckAt?: number
 }
 
 export type LeanInstanceStatus = 'starting' | 'running' | 'exited'
@@ -37,11 +33,13 @@ const CLEANUP_INTERVAL_MS = 30_000
 
 export function startInstance(
   gamePath: string,
-  /** the game as requested by the player, lower case, for the play statistics */
-  game: { owner: string; repo: string },
   sharedGameServerMount?: string,
 ): LeanInstance {
-  const child = spawnGame(gamePath, ['lake', 'serve', '--'], sharedGameServerMount)
+  const child = spawnGame(
+    gamePath,
+    ['lake', 'serve', '--'],
+    sharedGameServerMount,
+  )
 
   const client = createLspClient(child)
 
@@ -75,7 +73,6 @@ export function startInstance(
     lastActivityAt: Date.now(),
     client,
     lspReady,
-    game,
   }
 
   child.stderr.on('data', (chunk: Buffer) => {
@@ -107,20 +104,6 @@ export function getInstance(id: string): LeanInstance | undefined {
   return instances.get(id)
 }
 
-// TODO: this is for debugging only. We should remove it eventually
-export function getAllInstances(): LeanInstance[] {
-  return Array.from(instances.values())
-}
-
-/** The number of instances which have not exited */
-export function countActiveInstances(): number {
-  let count = 0
-  for (const instance of instances.values()) {
-    if (instance.status !== 'exited') count++
-  }
-  return count
-}
-
 /** Marks the instance as active, returns `false` if it doesn't exist or has exited */
 export function touchInstance(id: string): boolean {
   const instance = instances.get(id)
@@ -137,18 +120,6 @@ export function stopInstance(id: string): boolean {
     instance.process.kill('SIGTERM')
   }
   return true
-}
-
-/** Stops all running instances of a game, returns how many were stopped */
-export function stopGameInstances(gamePath: string): number {
-  let stopped = 0
-  for (const instance of instances.values()) {
-    if (instance.gamePath === gamePath && instance.status !== 'exited') {
-      instance.process.kill('SIGTERM')
-      stopped++
-    }
-  }
-  return stopped
 }
 
 // Stops the instances of players who have left without stopping their instance, e.g. by

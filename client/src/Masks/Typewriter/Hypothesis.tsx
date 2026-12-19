@@ -2,7 +2,7 @@ import { useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiHypothesis } from '../../api'
+import type { ApiHypothesis } from '@lean4game/shared/api'
 import { insertAtom } from '../mask-atoms'
 import { HoverCode, LeanText } from './HoverCode'
 

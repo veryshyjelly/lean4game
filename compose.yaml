@@ -10,8 +10,7 @@ services:
       - no-new-privileges:true
       - seccomp:unconfined
     volumes:
-      - games:/app/server/games
-      - data:/app/server/data
+      - games:/app/server/games:ro
     develop:
       watch:
         - path: .
@@ -22,6 +21,8 @@ services:
             - package.json
             - package-lock.json
             - client/**
+            - shared/**
+            - companion/package.json
             - server/src/**
             - server/lean/**
             - server/bundled-games/**
@@ -30,6 +31,35 @@ services:
             - server/tsconfig.json
             - deploy/docker/config.json
 
+  companion:
+    profiles: [play]
+    build:
+      context: .
+      target: companion
+    init: true
+    volumes:
+      - companion-trust:/home/node/.lean4game
+
+  companion-checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: companion-checks
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  quick-checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: quick-checks
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+
   checks:
     profiles: [checks]
     build:
@@ -37,37 +67,6 @@ services:
       target: checks
     init: true
 
-  compfiles-audit:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-audit
-    network_mode: none
-
-  compfiles-smoke:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-smoke
-    network_mode: none
-
-  compfiles-runtime-checks:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-runtime-checks
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-      - seccomp:unconfined
-    network_mode: none
-    volumes:
-      - smoke-games:/app/server/games
-      - smoke-data:/app/server/data
-
 volumes:
+  companion-trust:
   games:
-  data:
-  smoke-games:
-  smoke-data:

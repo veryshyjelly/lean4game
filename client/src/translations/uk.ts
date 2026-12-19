@@ -149,16 +149,6 @@ export const uk: DeepPartialTranslation<typeof en> = {
       description:
         'Якщо у вас виникли будь-які перешкоди з доступністю, зв’яжіться з нами! Ми докладаємо всіх зусиль, щоб усунути такі перешкоди.',
     },
-    development: {
-      title: 'Розробка',
-      description:
-        'Ігровий рушій розробили <strong>Александер Бенткамп</strong> і <strong>Йон Ойґстер</strong> під керівництвом <strong>Маркуса Цібровіуса</strong>. Вихідний код цього ігрового рушія на базі Lean <githubLink>доступний на GitHub</githubLink>. Якщо ви зіткнетеся з будь-якими проблемами, будь ласка, створіть <issueLink>запит (Issue) на GitHub</issueLink> або зв’яжіться з нами безпосередньо.',
-    },
-    funding: {
-      title: 'Фінансування',
-      description:
-        'Цей сервер розміщено в Heinrich Heine University Düsseldorf. Програмне забезпечення leangame було розроблено як частина проєкту <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, профінансованого програмою <i>Freiraum 2022</i> від <i>Stiftung Innovation in der Hochschullehre</i>. Поточна підтримка та розробка щедро підтримуються <i>Renaissance Philanthropy</i> через <i>AI for Math Fund</i>.',
-    },
   },
   progress: {
     eraseTitle: 'Видалити прогрес?',
@@ -188,6 +178,13 @@ export const uk: DeepPartialTranslation<typeof en> = {
     regular: 'звичайний',
     help: '<p>Правила гри визначають, чи можна пропускати рівні та чи перевіряються ігри, щоб дозволити лише розблоковані тактики та теореми в доказах.</p><p>Примітка. "Розблоковані" тактики (або теореми) визначаються двома речами: набором мінімальних тактик, необхідних для проходження рівня, плюс будь-які тактики, які ви розблокували на іншому рівні. Це означає, що якщо ви розблокуєте <code>simp</code> на рівні, ви зможете використовувати його на будь-якому рівні.</p>',
   },
+  project: {
+    title: 'Про Lean4Game',
+    maintenance:
+      'Цю версію <githubLink>Lean4Game</githubLink> незалежно підтримує Ayush Biswas. <issueLink>Повідомити про помилку або запропонувати ідею на GitHub</issueLink>.',
+    credits:
+      'Початковий рушій: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Ігровий сервер Lean',
     subtitle:
@@ -206,30 +203,10 @@ export const uk: DeepPartialTranslation<typeof en> = {
       levels: 'Рівні',
       languages: 'Мови',
     },
-    capacity: {
-      title: 'Потужність сервера',
-      description:
-        'Оскільки цей сервер запускає Lean на машинах нашого університету, він має обмежену потужність. Ми оцінюємо, що наша конфігурація буде підтримувати близько 50 одночасних ігор з високою продуктивністю і до 180 одночасних ігор з меншою швидкістю.',
-      players: 'Активні гравці: <strong>{{count}}</strong>',
-      memory: 'ОЗП: <strong>{{value}} %</strong> використовується.',
-      cpu: 'ЦПУ: <strong>{{value}} %</strong> використовується.',
-    },
-    development: {
-      title: 'Нотатки щодо розробки',
-      description:
-        'Більшість аспектів ігор та інфраструктури все ще знаходяться в розробці. Не соромтеся надсилати <issueLink>GitHub issue</issueLink> про будь-які проблеми, які виникають!',
-    },
     newGames: {
       title: 'Додавання нових ігор',
       template:
         'Якщо ви плануєте написати власну гру, вам слід використовувати <skeletonLink>репозиторій GameSkeleton на GitHub</skeletonLink> як шаблон і прочитати <docsLink>Як створити гру</docsLink>, де також пояснюється, як завантажити гру на сервер і грати в неї. Якщо у вас виникнуть запитання, зв’яжіться з нами.',
-      featured:
-        'Рекомендовані ігри на цій сторінці додаються вручну. Зв’яжіться з нами, і ми з радістю додамо ваші.',
-    },
-    funding: {
-      title: 'Фінансування',
-      description:
-        'Цей сервер розміщено в Heinrich Heine University Düsseldorf. Програмне забезпечення leangame було розроблено як частина проєкту <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, профінансованого програмою <i>Freiraum 2022</i> від <i>Stiftung Innovation in der Hochschullehre</i>. Поточна підтримка та розробка щедро підтримуються <i>Renaissance Philanthropy</i> через <i>AI for Math Fund</i>.',
     },
   },
 } as const

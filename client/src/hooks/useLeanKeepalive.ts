@@ -8,17 +8,14 @@ const KEEPALIVE_MS = 60_000
 
 /** Keeps the Lean instance of the game running, and restarts it if it is gone */
 export function useLeanKeepalive() {
-  const { data, refetch } = useAtomValue(leanInstanceAtom)
-  const id = data?.id
+  const session = useAtomValue(leanInstanceAtom).data
   useEffect(() => {
-    if (!id) return
+    if (!session) return
     const interval = setInterval(() => {
-      void fetch(`/api/lean/instances/${id}/keepalive`, {
-        method: 'POST',
-      }).then(res => {
-        if (res.status === 404) void refetch()
-      })
+      // A temporary network outage should not interrupt editing. The next
+      // proof check also recovers an expired instance.
+      void session.keepAlive().catch(() => {})
     }, KEEPALIVE_MS)
     return () => clearInterval(interval)
-  }, [id, refetch])
+  }, [session])
 }

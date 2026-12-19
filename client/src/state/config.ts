@@ -1,6 +1,6 @@
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiClientConfig, ApiLocalised } from '../api'
+import type { ApiClientConfig, ApiLocalised } from '@lean4game/shared/api'
 import { fetchJson } from '../utils/fetch'
 
 /** The public part of the server config */

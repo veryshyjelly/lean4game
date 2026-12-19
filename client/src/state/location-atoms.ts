@@ -33,7 +33,7 @@ const pathSegmentsAtom = atom(get => {
 })
 
 /** The pages which are not part of a game */
-const PAGES = ['impressum', 'privacy', 'preferences', 'import'] as const
+const PAGES = ['impressum', 'privacy', 'preferences'] as const
 
 /**
  * The page the URL points to. Game, world and level are lowercase, as they are

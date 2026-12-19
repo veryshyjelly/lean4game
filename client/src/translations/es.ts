@@ -149,16 +149,6 @@ export const es: DeepPartialTranslation<typeof en> = {
       description:
         'Si encuentras alguna barrera de accesibilidad, ¡ponte en contacto con nosotros! Nos comprometemos a eliminar esas barreras lo mejor que podamos.',
     },
-    development: {
-      title: 'Desarrollo',
-      description:
-        'El motor del juego ha sido creado por <strong>Alexander Bentkamp</strong>, <strong>Jon Eugster</strong>, bajo la dirección de <strong>Markus Zibrowius</strong>. El código fuente de este motor de juegos de Lean está <githubLink>disponible en GitHub</githubLink>. Si tienes algún problema, crea un <issueLink>issue en GitHub</issueLink> o ponte en contacto directamente.',
-    },
-    funding: {
-      title: 'Financiación',
-      description:
-        'Este servidor está alojado en la Universidad Heinrich Heine de Düsseldorf. El software leangame se desarrolló como parte del proyecto <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, financiado por el programa <i>Freiraum 2022</i> de la <i>Stiftung Innovation in der Hochschullehre</i>. El mantenimiento y el desarrollo continuos cuentan con el generoso apoyo de <i>Renaissance Philanthropy</i> a través del <i>AI for Math Fund</i>.',
-    },
   },
   progress: {
     eraseTitle: '¿Borrar Progreso?',
@@ -188,6 +178,13 @@ export const es: DeepPartialTranslation<typeof en> = {
     regular: 'normales',
     help: '<p>Las reglas del juego determinan si puedes saltarte niveles y si puedes usar tácticas y teoremas aún no desbloqueados.</p><p>Nota: las tácticas o teoremas "Desbloqueados" están determinados por dos cosas: el conjunto mínimo de tácticas necesarias para resolver un nivel, más cualquier táctica que hayas desbloqueado en otro nivel. Esto significa que si desbloqueas <code>simp</code> en un nivel, puedes usarlo en cualquier otro nivel a partir de entonces.</p>',
   },
+  project: {
+    title: 'Acerca de Lean4Game',
+    maintenance:
+      'Ayush Biswas mantiene esta versión de <githubLink>Lean4Game</githubLink> de forma independiente. <issueLink>Comunica errores o sugerencias en GitHub</issueLink>.',
+    credits:
+      'Motor original: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Servidor de Juegos de Lean',
     subtitle:
@@ -206,30 +203,10 @@ export const es: DeepPartialTranslation<typeof en> = {
       levels: 'Niveles',
       languages: 'Idiomas',
     },
-    capacity: {
-      title: 'Capacidad del servidor',
-      description:
-        'Como este servidor corre en máquinas de nuestra universidad, tiene una capacidad limitada. Estimamos que nuestra configuración admitirá alrededor de 50 partidas simultáneas con un alto rendimiento y hasta 180 partidas simultáneas a un ritmo más lento.',
-      players: 'Jugadores activos: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> usada.',
-      cpu: 'CPU: <strong>{{value}} %</strong> usada.',
-    },
-    development: {
-      title: 'Notas de desarrollo',
-      description:
-        'La mayoría de los aspectos de los juegos y la infraestructura siguen en desarrollo. Por favor, reporta cualquier problema que encuentres en <issueLink>GitHub</issueLink>.',
-    },
     newGames: {
       title: 'Cómo añadir juegos',
       template:
         'Si quieres escribir tu propio juego, utiliza el repositorio de GitHub <skeletonLink>GameSkeleton</skeletonLink> como plantilla y lee el tutorial sobre <docsLink>cómo crear un juego</docsLink>, que también explica cómo cargar tu juego en el servidor y jugarlo. Si tienes preguntas, puedes ponerte en contacto con nosotros.',
-      featured:
-        'Los juegos en esta página son añadidos manualmente. Por favor, contáctanos y añadiremos el tuyo con gusto.',
-    },
-    funding: {
-      title: 'Financiación',
-      description:
-        'Este servidor está alojado en la Universidad Heinrich Heine de Düsseldorf. El software leangame se desarrolló como parte del proyecto <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, financiado por el programa <i>Freiraum 2022</i> de la <i>Stiftung Innovation in der Hochschullehre</i>. El mantenimiento y el desarrollo continuos cuentan con el generoso apoyo de <i>Renaissance Philanthropy</i> a través del <i>AI for Math Fund</i>.',
     },
   },
 } as const

@@ -4,7 +4,7 @@ import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiInventoryTile } from '../api'
+import type { ApiInventoryTile } from '@lean4game/shared/api'
 import { insertAtom } from '../Masks/mask-atoms'
 import { levelIdAtom } from '../state/location-atoms'
 import { difficultyAtom } from '../state/progress-atoms'

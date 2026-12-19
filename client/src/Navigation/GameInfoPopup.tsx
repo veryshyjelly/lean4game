@@ -1,38 +1,14 @@
 import { useAtomValue } from 'jotai'
-import type { ReactNode } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 
 import { Markdown } from '../components/Markdown'
 import { Popup } from '../components/Popup'
-import { IssueLink } from '../ErrorPage/ErrorMessage'
+import { ProjectInfo } from '../components/ProjectInfo'
 import { gameIdAtom } from '../state/location-atoms'
 import { gameInfoAtom } from '../state/query-atoms'
 import { useGameTranslation } from '../utils/translation'
 
-const REPO = 'https://github.com/leanprover-community/lean4game'
-
-/** A link opening in a new tab, its text is passed by `<Trans>` */
-function ExternalLink({
-  href,
-  children,
-}: {
-  href: string
-  children?: ReactNode
-}) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  )
-}
-
-/** The sections about the server below the game's info */
-const SECTIONS = [
-  'progressSaving',
-  'accessibility',
-  'development',
-  'funding',
-] as const
+const SECTIONS = ['progressSaving', 'accessibility'] as const
 
 /** The info about the current game from its `game.json`, and about the server */
 export function GameInfoPopup({
@@ -67,16 +43,15 @@ export function GameInfoPopup({
                 i18nKey={`gameInfo.${section}.description`}
                 components={{
                   br: <br />,
-                  strong: <strong />,
-                  i: <i />,
-                  githubLink: <ExternalLink href={REPO} />,
-                  issueLink: <IssueLink />,
-                  adamLink: <ExternalLink href="https://hhu-adam.github.io" />,
                 }}
               />
             </p>
           </section>
         ))}
+        <section>
+          <h2>{t('project.title')}</h2>
+          <ProjectInfo />
+        </section>
       </div>
     </Popup>
   )

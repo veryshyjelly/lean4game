@@ -22,18 +22,11 @@ Install `pm2`, which keeps the Node server running:
 npm install pm2 -g
 ```
 
-Install `elan`, which manages the Lean versions. The import of a game installs the Lean
-version the game needs.
+Install `elan`, which manages the Lean versions. Install the pinned toolchains before starting the server.
 
 ```bash
 curl https://elan.lean-lang.org/elan-init.sh -sSf | sh
 source $HOME/.elan/env
-```
-
-Imports also need `unzip`:
-
-```bash
-sudo apt install unzip
 ```
 
 ## Install bubblewrap (bwrap)
@@ -112,8 +105,6 @@ Notes on the configuration:
   take (`LEAN_CHECK_TIMEOUT_MS`, 2 minutes by default).
 - **Other sites**: the file contains the HTTP→HTTPS redirect as `default_server` and the `map`
   for anonymized IPs. If the server hosts further sites in other files, keep these only once.
-- **Statistics**: to restrict `/stats` to certain addresses, uncomment the prepared `location`
-  block.
 
 The Node server should only be reachable through nginx, so `ecosystem.config.cjs` sets
 `HOST=127.0.0.1`.
@@ -135,7 +126,7 @@ npm run build
 ```
 
 Fill in the environment variables in `ecosystem.config.cjs`, see [server.md](server.md#environment-variables)
-and [importing games](#importing-games).
+and [installing prebuilt games](#installing-prebuilt-games).
 
 Moreover, adjust the configuration `server/config.json` to insert your server-specific details, see [server.md](server.md#configuration).
 
@@ -147,34 +138,28 @@ pm2 start ecosystem.config.cjs
 
 Then the instance is available under the domain configured in nginx.
 
-## Importing games
+## Installing prebuilt games
 
-Games are imported from GitHub: the GitHub action of a game builds it and uploads it as an
-artifact, which the server downloads.
+Games are prepared outside the running server. Use a trusted Linux build for the
+runtime architecture, toolchain and GameServer version. Supply the complete game
+under `GAMES_DIR/<owner>/<repo>/` (lowercase), including Lean sources, the pinned
+`lean-toolchain`, Lake dependencies, compiled modules, `.lake/gamedata/game.json`,
+level data and translations. A metadata-only export is not playable. Use the
+bundled ARM64 catalog or mount an already populated named volume read-only at
+`/app/server/games`. Do not mount your development checkout.
 
-For this, the server needs a
-[fine-grained GitHub access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
-with the following properties:
+Set `listImportedGames` to list all installed games or use `featuredGames` to
+select and order them. Bundled IDs take precedence. Verify `/api/games`, open
+`/g/<owner>/<repo>` and check a level after deployment. For read-only images set
+`LEAN4GAME_OFFLINE_TOOLCHAIN=true` and include each exact release ahead of time.
 
-- Expiration: choose "Custom" and select a day up to 365 days from today. (Note that you need
-  to renew the token after a year.)
-- Repository access: Public repositories (read-only)
-- No further permissions. It should say "0 permissions for none of your repositories" and
-  "0 account permissions".
+### Upgrading from a management-enabled release
 
-Save the token after its generation, as you can only see it once, and set it as
-`LEANGAME_GITHUB_TOKEN` together with your GitHub user name as `LEANGAME_GITHUB_USER` in
-`ecosystem.config.cjs`.
-
-Then a game can be imported on the page `https://{website}/import` by entering the owner
-and the name of its repository. Once the import reports that it is done, the game can be
-played at `https://{website}/g/{owner}/{repo}`. To list it on the landing page, add it to
-`featuredGames` in the [configuration](server.md#configuration).
-
-### Data management
-
-The imported games are in the folder `server/games/` (see `GAMES_DIR`), sorted by owner and
-repository. The subfolder `.import` contains the temporary files of running imports.
+Retire clients of `/import`, `/api/import/*`, `/api/load`, `/api/lean/instances/count`
+and the metrics listener. Remove importer credentials and monitoring jobs. The
+server no longer opens the analytics database. Browser progress is independent.
+Keep existing volumes intact: to roll back, redeploy the previous image with its
+original configuration and volume mounts. Do not prune volumes during migration.
 
 ## Deploying an update
 

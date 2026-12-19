@@ -1,15 +1,12 @@
+import type { ApiProofCheckResult, ApiProofStep } from '@lean4game/shared/api'
+import type { GameSession } from '@lean4game/shared/client'
+import { inventoryForCheck, earnsCompletion } from '@lean4game/shared/progress'
 import { atom } from 'jotai'
 import { atomEffect } from 'jotai-effect'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type {
-  ApiProofCheckInput,
-  ApiProofCheckResult,
-  ApiProofStep,
-} from '../api'
-import i18n from '../i18n'
 import { inventoryAtom } from '../Inventory/inventory-atoms'
-import { HttpError, postJson, retryUnlessClientError } from '../utils/fetch'
+import { games, retryUnlessClientError } from '../utils/fetch'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'
 import {
   completedAtom,
@@ -34,11 +31,11 @@ export const proofAtom = atom(
 /** Keep track of all opened Lean instances to close them when
  * the page is closed
  */
-const startedInstances = new Set<string>()
+const startedInstances = new Set<GameSession>()
 
 // stop Lean instance when the page is closed
 window.addEventListener('pagehide', () => {
-  for (const id of startedInstances) {
+  for (const { id } of startedInstances) {
     navigator.sendBeacon(`/api/lean/instances/${id}/stop`)
   }
   startedInstances.clear()
@@ -46,17 +43,15 @@ window.addEventListener('pagehide', () => {
 
 /**
  * The Lean instance of the current game on the server. It is started once per game and
- * kept alive by `useLeanKeepalive`; refetch the query to start a new one.
+ * kept alive by `useLeanKeepalive`. The session handles expired instances.
  */
-export const leanInstanceAtom = atomWithQuery<{ id: string }>(get => {
+export const leanInstanceAtom = atomWithQuery<GameSession>(get => {
   const gameId = get(gameIdAtom)
   return {
     queryKey: ['leanInstance', gameId],
     queryFn: async () => {
-      const instance = await postJson<{ id: string }>(
-        `/api/lean/start/${gameId!.replace(/^g\//, '')}`,
-      )
-      startedInstances.add(instance.id)
+      const instance = await games.openSession(gameId!)
+      startedInstances.add(instance)
       return instance
     },
     enabled: gameId !== undefined,
@@ -74,19 +69,13 @@ const inventoryForCheckAtom = atom(get => {
   const inventory = get(inventoryAtom) ?? []
   const level = get(levelInfoAtom).data
   if (!level) return []
-  return [...level.tactics, ...level.theorems, ...level.definitions]
-    .filter(
-      tile =>
-        tile.locked &&
-        tile.name !== level.statementName &&
-        inventory.includes(tile.name),
-    )
-    .map(tile => tile.name)
+  return inventoryForCheck(level, inventory)
 })
 
 /** The result of checking the current proof on the server */
 export const proofCheckAtom = atomWithQuery<ApiProofCheckResult>(get => {
-  const instanceId = get(leanInstanceAtom).data?.id
+  const session = get(leanInstanceAtom).data
+  const instanceId = session?.key
   const world = get(worldIdAtom)
   const level = get(levelIdAtom)
   const tactics = get(proofAtom)
@@ -103,16 +92,18 @@ export const proofCheckAtom = atomWithQuery<ApiProofCheckResult>(get => {
       inventoryForCheck,
       difficulty,
     ],
-    queryFn: () =>
-      postJson<ApiProofCheckResult>(`/api/lean/instances/${instanceId}/check`, {
-        world: world!,
-        level: level!,
-        difficulty,
-        inventory,
-        tactics,
-        hovers: true,
-        language: i18n.language,
-      } satisfies ApiProofCheckInput),
+    queryFn: ({ signal }) =>
+      session!.check(
+        {
+          world: world!,
+          level: level!,
+          difficulty,
+          inventory,
+          tactics,
+          hovers: true,
+        },
+        signal,
+      ),
     enabled:
       instanceId !== undefined && world !== undefined && level !== undefined,
     // keep showing the previous proof of this level while the new one is checked,
@@ -156,17 +147,7 @@ export const proofResultAtom = atom(get => get(proofCheckAtom).data)
 
 /** Marks the level as completed when a result says so */
 export const levelCompletedEffect = atomEffect((get, set) => {
-  const result = get(proofResultAtom)
-  if (result?.completed && !get.peek(completedAtom)) set(completedAtom, true)
-})
-
-/** The HTTP status of a failed proof check */
-const checkStatusAtom = atom(get => {
-  const { error } = get(proofCheckAtom)
-  return error instanceof HttpError ? error.status : undefined
-})
-
-/** Starts a new Lean instance if it is gone, e.g. stopped after being idle */
-export const restartInstanceEffect = atomEffect(get => {
-  if (get(checkStatusAtom) === 404) void get.peek(leanInstanceAtom).refetch()
+  const { data, isPlaceholderData } = get(proofCheckAtom)
+  if (earnsCompletion(data, !isPlaceholderData) && !get.peek(completedAtom))
+    set(completedAtom, true)
 })

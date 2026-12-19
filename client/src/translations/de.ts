@@ -77,29 +77,6 @@ export const de: DeepPartialTranslation<typeof en> = {
     browserStorage: 'Browserspeicher',
     savePreferences: 'Einstellungen im Browser speichern',
   },
-  import: {
-    title: 'Spiel importieren',
-    description:
-      'Ein Spiel muss als öffentliches Github-Repo veröffentlicht sein und einen \
-      CI Workflow haben, welcher das Spiel baut und als Artifakt speichert. \
-      Das Spiel sollte den aktuellen Workflow von <skeletonLink>GameSkeleton</skeletonLink> \
-      kopieren.',
-    owner: 'Github Nutzer',
-    repo: 'Repository',
-    start: 'Import starten',
-    messages: 'Meldungen des Servers',
-    states: {
-      running: 'Wird importiert…',
-      done: 'Der Import ist abgeschlossen.',
-      failed: 'Der Import ist fehlgeschlagen.',
-    },
-    invalidName: 'Dies ist kein gültiger Besitzer- oder Repository-Name.',
-    rateLimited:
-      'Dieses Spiel wurde zu oft importiert. Versuche es in {{seconds}} s erneut.',
-    startError: 'Der Import konnte nicht gestartet werden: {{error}}',
-    statusError:
-      'Der Status des Imports konnte nicht geladen werden: {{error}}',
-  },
   masks: {
     select: 'Oberfläche wählen',
     proof: 'Beweis',
@@ -185,16 +162,6 @@ export const de: DeepPartialTranslation<typeof en> = {
       description:
         'Sollten Sie auf Barrieren stoßen, die Ihnen den Zugang erschweren, wenden Sie sich bitte an uns! Wir sind bestrebt, solche Barrieren nach besten Kräften zu beseitigen.',
     },
-    development: {
-      title: 'Entwicklung',
-      description:
-        'Der Spieleserver wurde entwickelt von <strong>Alexander Bentkamp</strong>, <strong>Jon Eugster</strong>, unter der Leitung von <strong>Markus Zibrowius</strong>. Der Sourcecode dieses Lean-Game-Engine ist <githubLink>auf Github verfügbar</githubLink>. Bei Problemen, bitte einen <issueLink>Github-Issue</issueLink> ausfüllen oder direkt mit uns Kontakt aufnehmen.',
-    },
-    funding: {
-      title: 'Finanzierung',
-      description:
-        'Dieser Spiele-Server wird bereitgestellt vom Zentrum für Informations- und Medientechnologie der Heinrich-Heine-Universität Düsseldorf. Die leangame-Software wurde im Rahmen des Projekts <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> entwickelt, finanziert durch das Programm <i>Freiraum 2022</i> der <i>Stiftung Innovation in der Hochschullehre</i>. Der laufende Betrieb des Servers und die Weiterentwicklung der Software werden durch Mittel des <i>AI for Math Fund</i> der Stiftung <i>Renaissance Philanthropy</i> ermöglicht.',
-    },
   },
   progress: {
     eraseTitle: 'Spielstand löschen?',
@@ -224,6 +191,13 @@ export const de: DeepPartialTranslation<typeof en> = {
     regular: 'regulär',
     help: '<p>Die Spielregeln bestimmen, ob es erlaubt ist, Levels zu überspringen und ob das Spiel überprüft, welche Taktiken und Sätze freigeschaltet sind und nur diese im Beweis akzeptiert.</p><p>Bemerkung: "Freigeschaltete" Taktiken (und Sätze) werden durch zwei Faktoren bestimmt: Die Menge der Taktiken, die minimal notwendig sind, um den Level zu lösen, und dazu die Menge aller Taktiken, die in einem anderen Level freigeschaltet wurden. Das bedeutet, wenn <code>simp</code> in einem Level freigeschaltet wird, kann diese Taktik danach in jeglichen Levels verwendet werden.</p>',
   },
+  project: {
+    title: 'Über Lean4Game',
+    maintenance:
+      'Ayush Biswas pflegt diese Version von <githubLink>Lean4Game</githubLink> unabhängig. <issueLink>Fehler und Vorschläge auf GitHub melden</issueLink>.',
+    credits:
+      'Ursprüngliche Spielengine: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Lean-Lern-Spiel-Server',
     subtitle:
@@ -242,30 +216,10 @@ export const de: DeepPartialTranslation<typeof en> = {
       levels: 'Level',
       languages: 'Sprachen',
     },
-    capacity: {
-      title: 'Server-Auslastung',
-      description:
-        'Dieser Server läuft auf universitärer Infrastruktur mit begrenzten Kapazitäten. Wir schätzen, dass unsere Konfiguration etwa 50 gleichzeitige Spiele mit hoher Leistung und bis zu 180 gleichzeitige Spiele mit geringerer Leistung unterstützt.',
-      players: 'Aktive Spieler:innen: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> belegt.',
-      cpu: 'CPU: <strong>{{value}} %</strong> ausgelastet.',
-    },
-    development: {
-      title: 'Entwicklungsstand',
-      description:
-        'Der Spieleserver und alle Spiele befinden sich in fortlaufender Entwicklung. Wir bitten darum, Fehler und Ungereimtheiten als <issueLink>GitHub Issue</issueLink> zu melden.',
-    },
     newGames: {
       title: 'Neue Spiele hinzufügen',
       template:
         'Für alle, die selbst ein Spiel entwickeln möchten, gibt es das <skeletonLink>GameSkeleton GitHub Repo</skeletonLink> als Vorlage und die Anleitung <docsLink>How to Create a Game</docsLink>, die auch erklärt, wie ein Spiel auf den Server geladen und gespielt werden kann. Fragen dazu beantworten wir gern.',
-      featured:
-        'Auf dieser Seite ist nur eine kuratierte Auswahl an Spielen sichtbar. Wir erweitern diese Auswahl auf Anfrage sehr gerne.',
-    },
-    funding: {
-      title: 'Finanzierung',
-      description:
-        'Dieser Spiele-Server wird von der Heinrich-Heine-Universität Düsseldorf bereitgestellt. Die leangame-Software wurde im Rahmen des Projekts <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> entwickelt, finanziert durch das Programm <i>Freiraum 2022</i> der <i>Stiftung Innovation in der Hochschullehre</i>. Der laufende Betrieb des Servers und die Weiterentwicklung der Software werden durch Mittel des <i>AI for Math Fund</i> der Stiftung <i>Renaissance Philanthropy</i> ermöglicht.',
     },
   },
 } as const

@@ -148,16 +148,6 @@ export const ko: DeepPartialTranslation<typeof en> = {
       description:
         '접근성에 어려움을 겪으면 저희에게 연락해 주세요! 저희는 그런 어려움을 해결하기 위해 최선을 다하겠습니다.',
     },
-    development: {
-      title: '개발',
-      description:
-        '이 게임 엔진은 <strong>Markus Zibrowius</strong>의 지휘 아래 <strong>Alexander Bentkamp</strong>, <strong>Jon Eugster</strong>가 만들었습니다. 이 린 게임 엔진의 소스 코드는 <githubLink>깃허브에서 볼 수 있습니다</githubLink>. 문제를 겪으면 <issueLink>깃허브 이슈</issueLink>를 제출하거나 저희에게 직접 연락해 주세요.',
-    },
-    funding: {
-      title: '재정 지원',
-      description:
-        "이 서버는 뒤셀도르프의 하인리히-하이네 대학에서 호스팅합니다. leangame 소프트웨어는 <i>Stiftung Innovation in der Hochschullehre</i>의 <i>Freiraum 2022</i> 프로그램이 재정을 지원한 <adamLink>'아담(ADAM): 수학의 디지털 시대 준비하기'</adamLink> 프로젝트의 일환으로 개발됐습니다. 지속적인 유지 보수와 개발은 <i>AI for Math Fund</i>를 통해 <i>Renaissance Philanthropy</i>가 아낌없이 지원하고 있습니다.",
-    },
   },
   progress: {
     eraseTitle: '진도를 삭제하시겠습니까?',
@@ -187,6 +177,13 @@ export const ko: DeepPartialTranslation<typeof en> = {
     regular: '일반',
     help: "<p>게임 규칙에 따라, 단계들을 건너뛰어도 되는지 그리고 증명을 작성할 때 잠금 해제가 된 전략과 정리만 이용할 수 있는지가 정해집니다.</p><p>참고: '잠금 해제'가 된 전략이나 정리는 다음 두 부류로 정해집니다. (1) 해당 단계를 푸는 데 필요한 최소한의 전략이나 정리의 모임, (2) 다른 단계에서 잠금 해제를 한 전략이나 정리. 따라서 여러분이 <code>simp</code> 전략을 잠금 해제 하면, 그 뒤로 어느 단계에서든 이 전략을 이용할 수 있습니다.</p>",
   },
+  project: {
+    title: 'Lean4Game 소개',
+    maintenance:
+      'Ayush Biswas가 이 <githubLink>Lean4Game</githubLink> 버전을 독립적으로 관리합니다. <issueLink>GitHub에서 오류를 신고하거나 의견을 남겨 주세요</issueLink>.',
+    credits:
+      '원본 게임 엔진: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: '린 게임 서버',
     subtitle:
@@ -205,30 +202,10 @@ export const ko: DeepPartialTranslation<typeof en> = {
       levels: '단계',
       languages: '언어',
     },
-    capacity: {
-      title: '서버 이용량',
-      description:
-        '이 서버는 저희 대학의 여러 컴퓨터에서 린을 실행하므로 그 이용량이 제한돼 있습니다. 저희 구성은 고성능으로 약 50개의 동시 게임을 지원할 수 있으며, 속도를 낮출 경우 최대 180개의 동시 게임을 지원할 수 있을 것으로 예상됩니다.',
-      players: '활동 중인 플레이어: <strong>{{count}}</strong>',
-      memory: '램: <strong>{{value}} %</strong> 쓰임.',
-      cpu: 'CPU: <strong>{{value}} %</strong> 쓰임.',
-    },
-    development: {
-      title: '개발 노트',
-      description:
-        '게임과 그 기반 시설의 상당 부분은 여전히 개발 중입니다. 문제를 겪으면 거리낌 없이 <issueLink>깃허브 이슈</issueLink>를 제출해 주세요!',
-    },
     newGames: {
       title: '새 게임 추가하기',
       template:
         "여러분이 직접 게임을 작성할 생각이 있다면, <skeletonLink>GameSkeleton 깃허브 저장소</skeletonLink>를 양식[템플릿]으로 이용하고 <docsLink>'게임 만들기(Creating a Game)'</docsLink> 문서를 읽으십시오. 여러분의 게임을 서버에서 불러오고 그 게임을 하는 방법에 관한 세부 사항도 이 문서에 나와 있습니다. 궁금한 점이 있으면 저희에게 연락해 주십시오.",
-      featured:
-        '이 페이지에 실린 게임들은 수동으로 추가됐습니다. 저희에게 연락하시면 여러분의 게임을 기꺼이 추가하겠습니다.',
-    },
-    funding: {
-      title: '재정 지원',
-      description:
-        "이 서버는 뒤셀도르프의 하인리히-하이네 대학에서 호스팅합니다. leangame 소프트웨어는 <i>Stiftung Innovation in der Hochschullehre</i>의 <i>Freiraum 2022</i> 프로그램이 재정을 지원한 <adamLink>'아담(ADAM): 수학의 디지털 시대 준비하기'</adamLink> 프로젝트의 일환으로 개발됐습니다. 지속적인 유지 보수와 개발은 <i>AI for Math Fund</i>를 통해 <i>Renaissance Philanthropy</i>가 아낌없이 지원하고 있습니다.",
     },
   },
 } as const

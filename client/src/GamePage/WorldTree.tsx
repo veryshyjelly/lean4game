@@ -1,10 +1,11 @@
+import type { ApiGameData } from '@lean4game/shared/api'
+import { levelAvailable } from '@lean4game/shared/navigation'
 import cytoscape, { type LayoutOptions, type Position } from 'cytoscape'
 import klay from 'cytoscape-klay'
 import { useAtomValue } from 'jotai'
 import { type ReactNode, useEffect, useMemo, useRef } from 'react'
 import { twMerge } from 'tailwind-merge'
 
-import type { ApiGameData } from '../api'
 import { Link } from '../components/Link'
 import { gameIdAtom, gamePath } from '../state/location-atoms'
 import { difficultyAtom } from '../state/progress-atoms'
@@ -127,8 +128,13 @@ function LevelIcon({
     levelCompletedAtomFamily(levelKey(world, level)),
   )
 
-  const unlocked = level <= 1 ? worldUnlocked && levelUnlocked : levelUnlocked
-  const levelDisabled = difficulty >= 2 && !(unlocked || completed)
+  const unlocked = levelUnlocked && (level > 1 || worldUnlocked)
+  const levelDisabled = !levelAvailable(
+    difficulty,
+    completed,
+    levelUnlocked,
+    level > 1 || worldUnlocked,
+  )
 
   const N = useDrawnWorldSize(world)
 

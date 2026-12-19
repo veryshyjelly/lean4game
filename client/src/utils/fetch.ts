@@ -1,14 +1,7 @@
-/** An error answer of the server, e.g. `status` 404 */
-export class HttpError extends Error {
-  status: number
-  /** How long to wait after a `status` 429 */
-  retryAfterSeconds: number
-  constructor(url: string, res: Response) {
-    super(`${url}: ${res.status} ${res.statusText}`)
-    this.status = res.status
-    this.retryAfterSeconds = Number(res.headers.get('Retry-After'))
-  }
-}
+import { createGameClient, HttpError } from '@lean4game/shared/client'
+
+export { HttpError }
+export const games = createGameClient()
 
 /** The parsed json of `url`, throws an `HttpError` if the server answers with an error */
 export async function fetchJson<T>(url: string): Promise<T> {
@@ -27,15 +20,4 @@ export function retryUnlessClientError(failureCount: number, error: Error) {
   if (error instanceof HttpError && error.status >= 400 && error.status < 500)
     return false
   return failureCount < 3
-}
-
-/** POSTs `body` as json to `url`, throws an `HttpError` if the server answers with an error */
-export async function postJson<T>(url: string, body?: unknown): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
-  })
-  if (!res.ok) throw new HttpError(url, res)
-  return res.json() as Promise<T>
 }

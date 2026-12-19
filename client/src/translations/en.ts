@@ -74,27 +74,6 @@ export const en = {
     browserStorage: 'Browser Storage',
     savePreferences: 'Save my settings (in the browser storage)',
   },
-  import: {
-    title: 'Import a game',
-    description:
-      'A game needs to be published as public github repo and have a running CI workflow \
-      which builds the game and uploads a github artifact. Make sure your game has the \
-      worklow from <skeletonLink>GameSkeleton</skeletonLink>.',
-    owner: 'Github User',
-    repo: 'Repository',
-    start: 'Start import',
-    messages: 'Server messages',
-    states: {
-      running: 'Importing…',
-      done: 'The import has finished.',
-      failed: 'The import has failed.',
-    },
-    invalidName: 'This is not a valid owner or repository name.',
-    rateLimited:
-      'This game has been imported too often. Try again in {{seconds}} s.',
-    startError: 'The import could not be started: {{error}}',
-    statusError: 'The status of the import could not be loaded: {{error}}',
-  },
   masks: {
     select: 'Choose the interface',
     proof: 'Proof',
@@ -181,16 +160,6 @@ export const en = {
       description:
         'If you experience any accessibilty barriers, please get in contact with us! We are dedicated to address such barriers to the best of our abilities.',
     },
-    development: {
-      title: 'Development',
-      description:
-        'The game engine has been created by <strong>Alexander Bentkamp</strong>, <strong>Jon Eugster</strong>, under the lead of <strong>Markus Zibrowius</strong>. The source code of this Lean game engine is <githubLink>available on Github</githubLink>. If you experience any problems, please file an <issueLink>Issue on Github</issueLink> or get directly in contact.',
-    },
-    funding: {
-      title: 'Funding',
-      description:
-        'This server is hosted at Heinrich Heine University Düsseldorf. The leangame software was developed as part of the project <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, funded by the programme <i>Freiraum 2022</i> of the <i>Stiftung Innovation in der Hochschullehre</i>. Ongoing maintenance and development are generously supported by <i>Renaissance Philanthropy</i> through the <i>AI for Math Fund</i>.',
-    },
   },
   progress: {
     eraseTitle: 'Delete Progress?',
@@ -220,10 +189,17 @@ export const en = {
     regular: 'regular',
     help: '<p>Game rules determine if it is allowed to skip levels and if the games runs checks to only allow unlocked tactics and theorems in proofs.</p><p>Note: "Unlocked" tactics (or theorems) are determined by two things: The set of minimal tactics needed to solve a level, plus any tactics you unlocked in another level. That means if you unlock <code>simp</code> in a level, you can use it henceforth in any level.</p>',
   },
+  project: {
+    title: 'About Lean4Game',
+    maintenance:
+      'Ayush Biswas independently maintains this version of <githubLink>Lean4Game</githubLink>. Found a bug or have an idea? <issueLink>Open an issue on GitHub</issueLink>.',
+    credits:
+      'Alexander Bentkamp and Jon Eugster created the original <upstreamLink>Lean Game Server</upstreamLink> under the leadership of Markus Zibrowius as part of the <adamLink>ADAM project</adamLink>.',
+  },
   landing: {
     title: 'Lean Game Server',
     subtitle:
-      'A repository of learning games for the proof assistant <leanLink>Lean</leanLink> <i>(Lean 4)</i> and its mathematical library <mathlibLink>mathlib</mathlibLink>',
+      'Learn to write proofs in <leanLink>Lean 4</leanLink> and <mathlibLink>mathlib</mathlibLink>. Pick a game, solve one goal at a time, and unlock new tactics as you go.',
     games: {
       loading: 'Loading games…',
       error: 'The games could not be loaded.',
@@ -238,30 +214,10 @@ export const en = {
       levels: 'Levels',
       languages: 'Languages',
     },
-    capacity: {
-      title: 'Server capacity',
-      description:
-        'As this server runs Lean on our university machines, it has a limited capacity. We estimate that our setup will support around 50 simultaneous games at high performance, and up to 180 simultaneous games at a slower pace.',
-      players: 'Active players: <strong>{{count}}</strong>',
-      memory: 'RAM: <strong>{{value}} %</strong> used.',
-      cpu: 'CPU: <strong>{{value}} %</strong> used.',
-    },
-    development: {
-      title: 'Development notes',
-      description:
-        'Most aspects of the games and the infrastructure are still in development. Feel free to file a <issueLink>GitHub Issue</issueLink> about any problems you experience!',
-    },
     newGames: {
       title: 'Adding new games',
       template:
-        'If you are considering writing your own game, you should use the <skeletonLink>GameSkeleton GitHub Repo</skeletonLink> as a template and read <docsLink>How to Create a Game</docsLink>, which also explains how to load your game into the server and play it. We encourage you to contact us if you have any questions.',
-      featured:
-        "Featured games on this page are added manually. Please get in contact and we'll happily add yours.",
-    },
-    funding: {
-      title: 'Funding',
-      description:
-        'This server is hosted at Heinrich Heine University Düsseldorf. The leangame software was developed as part of the project <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, funded by the programme <i>Freiraum 2022</i> of the <i>Stiftung Innovation in der Hochschullehre</i>. Ongoing maintenance and development are generously supported by <i>Renaissance Philanthropy</i> through the <i>AI for Math Fund</i>.',
+        'Start with the <skeletonLink>GameSkeleton template</skeletonLink> and follow the <docsLink>game creation guide</docsLink> to build your first level.',
     },
   },
 } as const

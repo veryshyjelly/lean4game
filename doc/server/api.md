@@ -1,7 +1,6 @@
 # API
 
-This file lists all endpoints of the server's public API. For the API-interfaces, consult `server/src/api.ts` which is also copied
-to `client/src/api.ts`.
+This file lists all endpoints of the server's public API. See [the shared HTTP contracts](../../shared/api.ts) for request and response types.
 
 | Endpoint                                     | Kind   | Description                                                                                                              |
 | -------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
@@ -11,10 +10,6 @@ to `client/src/api.ts`.
 | `/api/lean/instances/:id/check`              | POST   | submit a proof to the Lean instance to validate                                                                          |
 | `/api/lean/instances/:id/keepalive`          | POST   | keep the instance running. Should be called about once per minute (see `LEAN_IDLE_MINUTES`) if no other request occurred |
 | `/api/lean/instances/:id/stop`               | POST   | delete the instance. Same as `DELETE` on `/api/lean/instances/:id`                                                       |
-| `/api/lean/instances/count`                  | GET    | number of active instances                                                                                               |
-| `/api/import/:owner/:repo/trigger`           | POST   | starts importing a game from Github                                                                                      |
-| `/api/import/:owner/:repo`                   | GET    | get the status of the Github-import                                                                                      |
-| `/api/load`                                  | GET    | server load: used `memory` and `cpu`, both between 0.0 and 1.0                                                           |
 | `/api/games`                                 | GET    | list of visible games                                                                                                    |
 | `/api/config`                                | GET    | the public part of the server config: announcements, contact information and legal texts                                 |
 | `/api/data/:owner/:game/game`                | GET    | game: game info                                                                                                          |
@@ -23,3 +18,9 @@ to `client/src/api.ts`.
 | `/api/data/:owner/:game/doc/:kind/:name`     | GET    | game: an inventory entry, `:kind` is one of `tactic`, `theorem`, or `definition`                                         |
 | `/api/data/:owner/:game/images/*file`        | GET    | game: images, e.g. `images/cover.png`                                                                                    |
 | `/api/i18n/:owner/:game/:lang`               | GET    | game: translations                                                                                                       |
+
+Proof checks accept JSON up to 100 KiB (413 above that limit). Supply a nonempty
+world identifier, a positive integer level, difficulty 0, 1 or 2, and string arrays
+for inventory and tactics. `hovers` is an optional boolean. Malformed inputs return
+400 before instance lookup or scheduling. A valid request for an expired instance
+returns 404; superseded checks return 409 and timed-out checks return 504.

@@ -16,9 +16,17 @@ See [Hosting with Docker](../README.md#hosting-with-docker) for Bubblewrap host 
 If port 8000 is already in use, run `LEAN4GAME_PORT=8001 docker compose up --build`
 and open <http://localhost:8001>.
 
-Build caches stay in Docker. The `games` and `data` named volumes store imported
-games and SQLite data; `docker compose down` keeps them. Do not add `--volumes`
-unless you intend to delete that data.
+For the fast loop, run `docker compose run --rm --build quick-checks`. It builds
+the client and server against the shared contracts, checks translations and tests
+the gameplay core and production HTTP router offline with temporary fixtures. It needs no Lean,
+Cypress or catalog downloads. Run the full `checks` suite before merging.
+
+See the [gameplay core](../shared/README.md) for shared client methods, proof
+positions and session recovery. The [companion guide](../companion/README.md)
+shows how to open and check proof files without the browser.
+
+Build caches stay in Docker. The app reads prebuilt installations in the `games`
+named volume. Do not delete old `data` or `games` volumes when upgrading.
 
 ### ARM64 community catalog
 
@@ -32,71 +40,18 @@ remain available. To update it, review both data layers and update their pins
 and the source manifest reference in `catalog/install.sh` together. Update the
 ID list and tests if the set changes. Do not substitute a mutable tag.
 
-Catalog games live outside the writable `games` volume. Bundled IDs win over
+Catalog games live outside the read-only `games` volume. Bundled IDs win over
 existing imports without overwriting them. Other architectures have no bundled
 games. CI runs `node server/bundled-games/catalog/runtime.mjs` in the offline
 seeded image to verify all twelve IDs, a level and proof request for each,
 the Natural Number Game tutorial solution and the retired game's absence.
-
-### Compfiles Olympiad
-
-Retired from production. Only explicit development targets build the pilot.
-The source, mapping and attribution remain under
-`server/bundled-games/local-content/compfiles-olympiad/`. No progress or
-import data is deleted. The fixture takes precedence over stale imports.
-
-```sh
-# Cross-check pinned upstream declarations against the manifest and MakeGame output.
-docker compose run --rm --build compfiles-audit
-# Strict coverage; expected to fail until all questions are mapped.
-docker compose run --rm compfiles-audit --strict
-# Regression: reject invalid formulation records and unusable levels.
-docker compose run --rm --build --entrypoint node compfiles-audit \
-  tests/coverage.test.mjs /app/compfiles-audit
-# Run the trusted game's proof fixtures and pilot inventory/progression tests.
-docker compose run --rm --build compfiles-smoke
-```
-
-At the pinned revision, the extractor and source agree on 552 questions in 522
-modules. The 259 `determine` declarations are not additional questions. Run the
-audit for current mapping counts; the two pilot warm-ups are always excluded.
-`formulations.json` records source reviews by declaration: ordinary questions,
-confirmed custom formulations with a reason, and implicitly unreviewed IDs.
-The upstream checkout and extraction output are only in the audit image; the
-first audit build compiles upstream Compfiles and can take significantly longer
-than the runtime build.
-
-The standalone runtime test checks the catalog and submits strict proofs for
-both pilot warm-ups and all registered challenge fixtures through Bubblewrap.
-It uses loopback only, with no network access or host mounts:
-
-```sh
-smoke=server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
-docker build --target compfiles-runtime-checks -t lean4game:local .
-docker run --rm --init --network none --cap-drop=ALL \
-  --security-opt no-new-privileges=true --security-opt seccomp=unconfined \
-  lean4game:local node "$smoke"
-```
-
-Use a **new, disposable Compose project name** for the collision, import, and
-SQLite persistence test. Each `run --rm` creates a new container while retaining
-that project's named volumes. Remove volumes only for the disposable project.
-
-```sh
-smoke=server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs
-project=compfiles-smoke-$(date +%s)
-docker compose -p "$project" run --rm --build compfiles-runtime-checks node "$smoke" --seed-fixtures
-docker compose -p "$project" run --rm compfiles-runtime-checks node "$smoke" --populated
-docker compose -p "$project" run --rm compfiles-runtime-checks node "$smoke" --populated
-docker compose -p "$project" down --volumes
-```
 
 ## Architecture
 
 The server consists of two parts:
 
 - `server/src`: the Node/Express server. It answers the [API](server/api.md), serves the built client in
-  production, imports games from GitHub, and starts a Lean server (`lake serve`)
+  production, reads prebuilt game data, and starts a Lean server (`lake serve`)
   in the game's folder to check the proofs (inside a bubblewrap sandbox).
 - `server/lean`: the Lean part, a lake package which games depend on. This is also released
   (via `git subtree`) as https://github.com/hhu-adam/gameserver
@@ -108,14 +63,6 @@ The server consists of two parts:
   - `GameServer` is the part of the Lean server which checks the proofs. Most notably, a `check` request writes
     a `Runner` command with all relevant request data into a virtual Lean file to be evaluated
     in the context of the right level of the game.
-
-### Database
-
-The server starts a SQLite database located `server/data/leangame.db` to collect some anonymised and aggregated information
-about the usage. This can best be introspected with the "SQLite Viewer" VSCode extension which is preinstalled in
-the devcontainer.
-
-It is important that the data stored to the database is anonymised and does not contain any personal data.
 
 ### Lean interaction
 
@@ -137,7 +84,7 @@ There are two future directions one could investigate:
 ## Running checks
 
 ```sh
-docker compose run --rm --build checks                    # Lean and Cypress
+docker compose run --rm --build checks                    # Headless TestGame, Lean and Cypress
 docker compose run --rm --build checks npm run test:lean   # Lean only
 docker compose run --rm --build checks npm run lint        # Lint
 ```
@@ -214,7 +161,7 @@ to Program Verification gets Cslib. GameServer, i18n and game files stay local.
 Run the seeded runtime fixture with `node server/bundled-games/catalog/runtime.mjs` inside the offline
 container to verify the mounts, Cslib imports and real Lean RPC checks.
 
-The production runtime never builds the pilot. Keep Node development
+Keep Node development
 dependencies in `build` and the test stages. BuildKit exports a
 compressed OCI **directory**, not a streamed tar. The job removes the compiler
 builder before a second builder adds the catalog to the digest-pinned runtime.
