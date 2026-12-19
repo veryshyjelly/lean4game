@@ -66,29 +66,38 @@ export function completions(
     })
   }
 
-  // A display name alone isn't evidence that a namespace is in scope. Prefer
-  // simple aliases in the level statement's namespace; retain the full option.
+  // Anonymous examples carry no namespace. Only infer one if the available
+  // theorems agree; still require each game-provided display name to match.
+  const prefix = (name: string) => name.slice(0, name.lastIndexOf('.') + 1)
   const statement = checked.data.statementName ?? ''
-  const namespace = statement.slice(0, statement.lastIndexOf('.') + 1)
+  let namespace = prefix(statement)
+  if (statement === '[anonymous]') {
+    const namespaces = new Set(
+      inventory.filter(item => item.kind === 'theorem').map(({ tile }) => prefix(tile.name)),
+    )
+    if (namespaces.size === 1) namespace = [...namespaces][0]
+  }
   const counts = new Map<string, number>()
   for (const { tile } of inventory) {
     const short = tile.name.slice(tile.name.lastIndexOf('.') + 1)
     counts.set(short, (counts.get(short) ?? 0) + 1)
   }
-  const aliases = inventory.flatMap(({ kind, tile }) => {
+  const aliases = new Map<string, string>()
+  for (const { kind, tile } of inventory) {
     const name = tile.displayName
     if (
       kind === 'tactic' || tile.insert != null || !namespace ||
       !/^[\p{L}_][\p{L}\p{M}\p{N}_'!?]*$/u.test(name) ||
       tile.name !== namespace + name || counts.get(name) !== 1 ||
       hypotheses.some(h => h.label === name)
-    ) return []
-    return [{ label: name, insertText: name, kind: 3, detail: tile.name }]
-  })
+    ) continue
+    aliases.set(tile.name, name)
+  }
   return [
     ...hypotheses,
-    ...aliases,
-    ...inventory.map(({ kind, tile }) => {
+    ...Array.from(aliases, ([detail, label]) => ({ label, insertText: label, kind: 3, detail })),
+    // Don't let editor ranking pick a duplicate qualified insertion.
+    ...inventory.filter(({ tile }) => !aliases.has(tile.name)).map(({ kind, tile }) => {
       const tactic = kind === 'tactic'
       const base = {
         label: tile.name,

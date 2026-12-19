@@ -94,7 +94,7 @@ test('prefer a same-namespace theorem alias but keep explicit qualification usab
   assert.equal(choices[0].label, 'add_succ')
   assert.equal(choices[0].insertText, 'add_succ')
   assert.equal(choices[0].detail, 'MyNat.add_succ')
-  assert.ok(choices.some(c => c.insertText === 'MyNat.add_succ'))
+  assert.ok(!choices.some(c => c.insertText === 'MyNat.add_succ'))
   const prefix = 'rw [MyNat.ad'
   const explicit = completions(addition, prefix + ']', 0, true, prefix.length)
   assert.deepEqual(explicit.map(c => c.insertText), ['add_succ'])
@@ -116,4 +116,16 @@ test('do not infer aliases across namespaces, ambiguous names, overrides or loca
   } }
   const names = completions(shadow, text, 1, true).filter(c => c.label === 'α')
   assert.deepEqual(names.map(c => c.kind), [6])
+})
+
+
+test('anonymous examples infer only a shared theorem namespace', () => {
+  const two = { name: 'MyNat.two_eq_succ_one', displayName: 'two_eq_succ_one' }
+  const suggest = theorems => completions({
+    ...addition,
+    data: { ...addition.data, statementName: '[anonymous]', tactics: [], theorems },
+  }, 'rw [two', 0, true).map(c => c.insertText)
+  assert.deepEqual(suggest([two, addSucc]), ['two_eq_succ_one', 'add_succ'])
+  assert.equal(suggest([two, { name: 'Other.foo', displayName: 'foo' }])[0], two.name)
+  assert.equal(suggest([two, { name: 'foo', displayName: 'foo' }])[0], two.name)
 })
