@@ -19,7 +19,12 @@ for (const mask of ['typewriter', 'raw']) {
     cy.wait('@ready', { requestTimeout: 30000 })
     if (mask === 'typewriter') {
       for (const step of proof.tactics) {
-        cy.get('textarea:enabled').last().type(`${step}{enter}`)
+        // Lean disables the input until the previous check settles. A request
+        // can be superseded, so wait for the editor rather than a specific POST.
+        cy.get('textarea:enabled', { timeout: Cypress.config('responseTimeout') })
+          .last()
+          .should('have.value', '')
+          .type(`${step}{enter}`)
       }
     } else {
       cy.get('textarea').type(proof.tactics.join('{enter}{enter}'))
