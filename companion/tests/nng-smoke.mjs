@@ -33,12 +33,13 @@ const frame = screen(
   workspace,
   { path: first.path, checked },
   { ...dockState(), tab: 3 },
-  45,
+  74,
   40,
   false,
 )
 console.log(frame.text.trim())
-assert.match(frame.text, /Needs Tutorial/)
+assert.ok(frame.diagram.full)
+assert.match(frame.text, /Multiplication.*Implication/)
 assert.equal(frame.next[0].level, 2)
 await materialize(workspace, frame.next[0].path)
 assert.equal((await readdir(root + '/Tutorial')).length, 2)

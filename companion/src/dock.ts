@@ -12,12 +12,14 @@ import { mouseInput, type Mouse } from './mouse.ts'
 import { panels } from './panel.ts'
 import { plain, proofView, revealHint, readProgress } from './play.ts'
 import { gameClient, type Workspace } from './workspace.ts'
+import { worldMap } from './world-map.ts'
 
 const help = `1  Chat        h  Show hint
 2  Inventory   /  Search items
 3  Map         ↵  Open selection
 
 ↑ ↓   Scroll or select
+← →   Move across map branches
 n p   Next / previous level
 r     Retry check
 Esc   Back
@@ -57,35 +59,6 @@ export function dockState() {
       | { name: string; statement?: string | null; content?: string | null },
     followSelection: true,
   }
-}
-
-/** Use a tree only when every dependency can be drawn without duplicating a world. */
-function worldTree<T extends { id: string; from: string[] }>(
-  worlds: T[],
-  width: number,
-) {
-  if (
-    worlds.length < 2 ||
-    worlds.length > 24 ||
-    worlds.some(w => w.from.length > 1)
-  )
-    return
-  const children = Map.groupBy(worlds, w => w.from[0])
-  const rows: { world: T; prefix: string }[] = []
-  function visit(world: T, indent: string, branch: string) {
-    rows.push({ world, prefix: indent + branch })
-    const nested = children.get(world.id) ?? []
-    const pad = branch === '├─ ' ? '│  ' : branch ? '   ' : ''
-    nested.forEach((child, i) =>
-      visit(child, indent + pad, i === nested.length - 1 ? '└─ ' : '├─ '),
-    )
-  }
-  for (const root of worlds.filter(w => !w.from.length)) visit(root, '', '')
-  if (
-    rows.length === worlds.length &&
-    rows.every(r => r.prefix.length + r.world.id.length + 12 <= width)
-  )
-    return rows
 }
 
 /** Fit a single screen. Wrap before slicing so a long Lean diagnostic never
@@ -139,10 +112,10 @@ export function screen(
     graph.worlds.length === 1
       ? graph.worlds[0]
       : graph.worlds.find(w => w.id === state.world)
-  const tree = worldTree(graph.worlds, width)
+  let diagram: ReturnType<typeof worldMap> | undefined
   const choices = state.branches
     ? graph.worlds.filter(w => next.some(f => f.world === w.id))
-    : (tree?.map(node => node.world) ?? graph.worlds)
+    : graph.worlds
   const proof = panels(workspace.game, view, {
     columns: width,
     color,
@@ -204,8 +177,16 @@ export function screen(
       row(paint(plain(title), '36'))
       row('')
     }
+    if (levels && !world && !state.branches) {
+      diagram = worldMap(choices, active?.world, state.selection, width, paint)
+      if (!diagram.full) lines[0] = paint('WORLD MAP · FOCUS', '36')
+      selectedLine = lines.length + diagram.selectedLine
+      lines.push(...diagram.lines)
+      if (diagram.full && width >= 41)
+        lines.push('', paint('✓ Done   ◉ Active   ◇ Open   ○ Locked', '2'))
+    }
     let lastGroup = ''
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; !diagram && i < count; i++) {
       const selected = i === state.selection
       if (!levels && entries[i].kind !== lastGroup) {
         if (lines.length) row('')
@@ -216,30 +197,13 @@ export function screen(
       if (selected) selectedLine = lines.length
       if (levels && !world) {
         const w = choices[i]
-        const icon = w.complete
-          ? '✓'
-          : w.locked
-            ? '○'
-            : w.id === active?.world
-              ? '◉'
-              : '◇'
-        const prefix = state.branches ? '' : (tree?.[i].prefix ?? '')
-        const status = `${selected ? '›' : ' '} ${prefix}${icon} ${plain(w.id)}  ${w.solved}/${w.levels.length}`
         row(
           paint(
-            status,
-            selected ? '1;94' : w.complete ? '32' : w.locked ? '2' : '94',
+            `${selected ? '›' : ' '} ${plain(w.id)}  ${w.solved}/${w.levels.length}`,
+            selected ? '1;94' : '94',
           ),
           i,
         )
-        if (w.from.length && !state.branches && !tree)
-          row(
-            paint(
-              `    ${w.locked ? 'Needs ' : '← '}${plain((w.locked ? w.missing : w.from).join(' + '))}`,
-              '2',
-            ),
-            i,
-          )
       } else if (levels && world) {
         const file = world.levels[i]
         const solved = graph.done(file)
@@ -375,11 +339,15 @@ export function screen(
     graph,
     world,
     choices,
-    order: tree?.map(node => node.world) ?? graph.worlds,
+    diagram,
     next,
     hit(x: number, y: number) {
       if (y === 2) return { tab: targets.get(x) }
       const row = y - header.length - 1
+      if (diagram && row >= 0 && row < height)
+        return {
+          item: diagram.hit(x - 2, state.scroll + row - rowIndex.length),
+        }
       if (row >= 0 && row < height)
         return { item: rowIndex[state.scroll + row] }
       if (
@@ -461,7 +429,7 @@ export async function dock(workspace: Workspace, initial?: string) {
       n === 3 && frame
         ? frame.graph.worlds.length === 1
           ? active.level - 1
-          : frame.order.findIndex(w => w.id === active.world)
+          : frame.graph.worlds.findIndex(w => w.id === active.world)
         : 0
   }
   async function focus(path: string) {
@@ -483,6 +451,8 @@ export async function dock(workspace: Workspace, initial?: string) {
       const choice = frame.choices[i]
       if (!choice) return
       if (choice.locked) {
+        state.selection = i
+        state.followSelection = true
         state.message = 'Needs ' + choice.missing.join(' + ')
         return
       }
@@ -557,7 +527,13 @@ export async function dock(workspace: Workspace, initial?: string) {
       tab(state.tab === 3 && (state.world || state.branches) ? 3 : 1)
     else if (/^[123]$/.test(text)) tab(Number(text))
     else if (key.name === 'tab') tab((state.tab % 3) + 1)
-    else if (key.name === 'up' || key.name === 'down') {
+    else if (
+      frame?.diagram &&
+      ['up', 'down', 'left', 'right'].includes(key.name ?? '')
+    ) {
+      state.followSelection = true
+      state.selection = frame.diagram.move(key.name!)
+    } else if (key.name === 'up' || key.name === 'down') {
       const change = key.name === 'up' ? -1 : 1
       if (state.tab !== 1 && !state.detail && !state.help) {
         state.followSelection = true

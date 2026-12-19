@@ -203,15 +203,19 @@ test('map draws forks, filters branches and keeps a join locked until both paren
     },
   }
   const draw = () => screen(workspace, view, state, 48, 32, false)
-  assert.match(draw().text, /├─ ◇ Left/)
+  assert.match(draw().text, /├─+┐/)
   workspace.edges.push(['Left', 'Join'], ['Right', 'Join'])
   const frame = draw()
-  assert.match(frame.text, /Needs Left \+ Right/)
+  assert.match(frame.text, /└─+┬─+┘|└─+┐/)
   assert.match(frame.text, /⊢ y = x/)
   assert.doesNotMatch(frame.text, /Left exercise/)
-  const row =
-    frame.text.split('\r\n').findIndex(line => line.includes('Needs Left')) + 1
-  assert.deepEqual(frame.hit(5, row), { item: 3 })
+  const lines = frame.text.split('\r\n')
+  for (const [i, id] of ['Left', 'Right', 'Join'].entries()) {
+    const y = lines.findIndex(line => line.includes(id))
+    assert.deepEqual(frame.hit(lines[y].indexOf(id) + 1, y + 1), {
+      item: i + 1,
+    })
+  }
   state.branches = true
   assert.deepEqual(
     draw().choices.map(w => w.id),

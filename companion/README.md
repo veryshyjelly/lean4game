@@ -55,8 +55,10 @@ Click **Chat**, **Inventory**, or **Map**, or press `1`, `2`, or `3`.
 The current proof stays above the tabs’ content. Scroll with the wheel or
 arrow keys; click a row or press Enter to open it. Esc goes back one step.
 
-- **Map** shows a tree for small forks or lists prerequisites for larger graphs
-  and joins. Choose a world to see only its levels. Single-world games skip
+- **Map** draws world dependencies from top to bottom. Click a name or its
+  progress count, or move with the arrow keys and press Enter. For dense
+  graphs or narrow panes, **Focus** shows the selected world's prerequisites
+  and successors, with other worlds below. Choose a world to see only its levels. Single-world games skip
   the world picker. Strict mode dims locked entries. `✓` marks completions.
 - **Inventory**: click **Search** or press `/` to filter. Enter accepts the
   filter; Esc cancels it. Open an item for the game's documentation.
