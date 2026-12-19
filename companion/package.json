@@ -5,7 +5,8 @@
   "type": "module",
   "dependencies": {
     "@lean4game/shared": "3.0.0",
-    "vscode-jsonrpc": "^10.0.0"
+    "vscode-jsonrpc": "^10.0.0",
+    "wrap-ansi": "^9.0.2"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

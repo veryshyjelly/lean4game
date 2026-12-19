@@ -458,3 +458,58 @@ for (const withTerminal of [false, true])
       assert.equal(requests.filter(u => u.endsWith('/stop')).length, 1)
     },
   )
+
+test(
+  'interactive dock changes tabs and level, reveals hints and restores the terminal',
+  { timeout: 9000 },
+  async t => {
+    const { root } = await game(t)
+    const home = join(root, '..')
+    await rename(join(home, 'trust'), join(home, '.lean4game'))
+    const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
+    const child = spawn(
+      'script',
+      ['-qec', `stty rows 22 cols 40; exec node '${cli}' tui`, '/dev/null'],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          HOME: home,
+          TERM: 'xterm-256color',
+          NO_COLOR: '1',
+        },
+      },
+    )
+    t.after(() => child.kill())
+    const exited = once(child, 'exit')
+    child.stdout.setEncoding('utf8')
+    const stream = child.stdout[Symbol.asyncIterator]()
+    async function waitFor(message) {
+      let output = ''
+      while (!output.includes(message)) {
+        const { done, value } = await stream.next()
+        assert.ok(!done, `Missing ${message}: ${output}`)
+        output += value
+      }
+      return output
+    }
+    const initial = await waitFor('✓ Completed')
+    assert.ok(initial.startsWith('\x1b[?1049h'))
+    assert.match(initial, /\[1 Chat\] 2 Inventory 3 Levels/)
+    child.stdin.write('2')
+    await waitFor('Tactics: rw')
+    child.stdin.write('/zzz')
+    await waitFor('/ zzz▏')
+    child.stdin.write('\r3')
+    await waitFor('[3 Levels]')
+    child.stdin.write('\x1b[B\r')
+    const chat = await waitFor('[h] Show hint')
+    assert.match(chat, /WORLD \/ 02/)
+    assert.doesNotMatch(chat, /secret/)
+    child.stdin.write('h')
+    await waitFor('secret')
+    child.stdin.write('q')
+    await waitFor('\x1b[?25h\x1b[?1049l')
+    assert.equal((await exited)[0], 0)
+  },
+)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { parseDocument } from '../src/question.ts'
-import { render } from '../src/terminal.ts'
+import { render } from '../src/panel.ts'
 
 const path = 'Basics/01.leangame'
 const checked = {
