@@ -2,8 +2,8 @@
 
 The companion opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation,
-a browser session or a particular editor. Automatic checking on save, the
-interactive terminal and LSP are not implemented yet.
+a browser session or a particular editor. `tui` follows saves in a persistent
+terminal. It does not yet provide an LSP or syntax highlighting.
 
 ## Try it with Docker
 
@@ -14,11 +14,13 @@ Mac's port 8000. TestGame is a fixture, not part of every game catalog.
 ```sh
 docker compose build companion
 mkdir -p "$HOME/Lean4GameProofs/testgame"
+LEAN4GAME_COMPOSE="$PWD/compose.yaml"
 play() {
-  docker compose run --rm -v "$HOME/Lean4GameProofs/testgame:/app/proofs" companion "$@"
+  docker compose -f "$LEAN4GAME_COMPOSE" run --rm \
+    -v "$HOME/Lean4GameProofs/testgame:/app/proofs" companion "$@"
 }
 play open test/testgame --server http://host.docker.internal:8000
-play check HelloWorld/01.leangame
+play tui HelloWorld/01.leangame
 ```
 
 The empty proof shows the hypotheses, goal and public hint. Open
@@ -30,17 +32,38 @@ rw [g]
 rw [h]
 ```
 
-Run `play check HelloWorld/01.leangame` again. A solved proof prints
-`Completed`. Exit codes: 0 for success, 1 for an incomplete or warning-only
-proof and 2 for command, workspace or transport errors. Each invocation opens
-and closes its own Lean session. Use `play check HelloWorld/02.leangame` to
-switch to the second level.
+Save the file. The terminal should show `Completed` and the level conclusion.
+The player polls registered paths about twice a second so saves also work on
+Docker bind mounts that don't forward filesystem events. It follows the last
+saved proof, **not** every tab switch. Keep one terminal active per workspace.
+
+### Terminal commands
+
+| Command | Effect |
+| --- | --- |
+| `levels` | Show numbered files, current focus and completed levels. |
+| `focus 2` or `focus HelloWorld/02.leangame` | Change focus without editing. |
+| `inventory` or `inventory rw` | List or search available tactics, definitions and theorems. |
+| `hint` | Reveal one more authored hint for this step, if available. |
+| `retry` | Recheck after a server or connection failure. |
+| `quit` | Close the session and stop watching. |
+
+From a second shell with the same `play` function, `play focus HelloWorld/02.leangame`
+asks the running terminal to switch through a private Unix socket. The path is
+relative to the **proof workspace** inside Docker, not the repository. For a
+terminal opened in Zed, set `LEAN4GAME_COMPOSE` to the absolute checkout path
+of `compose.yaml` when defining the function. No Zed extension is required.
+
+For a single check instead of a persistent terminal, use
+`play check HelloWorld/01.leangame`. Exit codes: 0 for success, 1 for an
+incomplete or warning-only proof and 2 for command, workspace or transport
+errors. Each one-shot invocation opens and closes its own Lean session.
 
 ## Files and trust
 
 - Choose the server explicitly. For another deployment, substitute its HTTPS
   server root and `owner/repository`, and use a different proof directory.
-  `open` only requests metadata. `check` sends the selected proof, its level,
+  `open` only requests metadata. `check` and `tui` send the selected proof, its level,
   inventory and difficulty, not the rest of the folder.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
   Repeating it adds missing files without replacing solutions. Unrelated files

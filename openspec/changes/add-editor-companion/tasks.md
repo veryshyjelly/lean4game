@@ -1,8 +1,8 @@
 ## 1. Workspace and terminal milestone
 - [x] 1.1 After shared gameplay parity, add the companion workspace and separate Docker targets. Implement `open`, trusted manifests and non-destructive regeneration.
-- [ ] 1.2 Implement coordinator, atomic progress storage, session cleanup, save watching and `focus`. Test unrelated files, path escapes, renamed files and two-level isolation.
-- [ ] 1.3 Implement `tui` with goals, authored chat, hidden hints, inventory search, levels and offline/retry states.
-- [ ] 1.4 Verify a complete TestGame level and progress reload in Docker without the LSP or browser.
+- [x] 1.2 Implement coordinator, atomic progress storage, session cleanup, save watching and `focus`. Test unrelated files, path escapes, renamed files and two-level isolation.
+- [x] 1.3 Implement `tui` with goals, authored chat, hidden hints, inventory search, levels and offline/retry states.
+- [x] 1.4 Verify a complete TestGame level and progress reload in Docker without the LSP or browser.
 
 ## 2. Lightweight language server
 - [ ] 2.1 Implement stdio lifecycle, private coordinator connection, per-document revisions and live-buffer precedence. Test deduplication and stale responses.
@@ -17,4 +17,6 @@
 
 - `open` and the interim one-shot `check` command are available in the [companion guide](../../../companion/README.md). The CLI uses the shared gameplay client and has no Lean or browser dependency.
 - Docker `companion-checks`: type check and eight offline tests passed, including two-level isolation, modified manifests, link rejection, edits during a check, timeout cleanup and invalid saves.
-- A separate Compose project opened the live TestGame preview and solved `HelloWorld/1` from an external proof directory. A separate Docker smoke confirmed the initial goal, public hint, completed save, unlocks and unchanged proof after reopening. This checks the one-shot path, not the pending coordinator or TUI.
+- A separate Compose project opened the live TestGame preview and solved `HelloWorld/1` from an external proof directory. A separate Docker smoke confirmed the initial goal, public hint, completed save, unlocks and unchanged proof after reopening. This checked the one-shot path.
+- Terminal milestone: `docker compose run --rm --build companion-checks` passed type checking and 12 offline tests, including focus across the private socket, retry, hidden hints and cancellation on level switches.
+- Against the live Docker TestGame preview, an external proof folder was edited from the host. The terminal displayed the initial goal, filtered inventory, revealed only the first hidden hint on request, checked an atomic save, recorded the completion and rewards, followed a second-container focus command and reloaded progress after restart. Native change events were missed on the host bind mount; polling registered paths passed the same exercise.
