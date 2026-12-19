@@ -1,5 +1,5 @@
 import { once } from 'node:events'
-import { watch, type FSWatcher } from 'node:fs'
+import { watchFile, unwatchFile } from 'node:fs'
 import { lstat, unlink } from 'node:fs/promises'
 import { createConnection, createServer, type Server } from 'node:net'
 import { join } from 'node:path'
@@ -15,8 +15,7 @@ export function coordinator(
   publish: (view: View) => void,
 ) {
   const player = createPlayer(workspace)
-  const registered = new Set(workspace.files.map(f => f.path))
-  const watchers: FSWatcher[] = []
+  const unwatch: (() => void)[] = []
   let revision = 0
   let closed = false
   let timeout: NodeJS.Timeout | undefined
@@ -52,21 +51,13 @@ export function coordinator(
 
   async function start(path: string, trust?: string) {
     server = await listen(await socketPath(workspace, trust), focus)
-    // Watch directories, not file descriptors: editors commonly rename a new file over the old one.
-    for (const folder of new Set(
-      workspace.files.map(f => f.path.split('/')[0]),
-    )) {
-      const dir = join(workspace.root, folder)
-      if (!(await lstat(dir)).isDirectory())
-        throw new Error(`Not a world directory: ${folder}`)
-      const watcher = watch(dir, (_, name) => {
-        const path = `${folder}/${name}`
-        if (name && registered.has(path)) select(path, 140)
-      })
-      watcher.on('error', error =>
-        publish({ path: folder, error: error.message }),
-      )
-      watchers.push(watcher)
+    // Docker Desktop and OrbStack bind mounts can drop native change events.
+    // Poll only manifest paths, including after an editor replaces a file by rename.
+    for (const file of workspace.files) {
+      const path = join(workspace.root, file.path)
+      const changed = () => select(file.path, 120)
+      watchFile(path, { interval: 450 }, changed)
+      unwatch.push(() => unwatchFile(path, changed))
     }
     keepalive = setInterval(() => {
       void player.keepAlive().catch(() => {})
@@ -79,7 +70,7 @@ export function coordinator(
     revision++
     clearTimeout(timeout)
     clearInterval(keepalive)
-    for (const watcher of watchers) watcher.close()
+    for (const stop of unwatch) stop()
     server?.close()
     await player.close()
   }
