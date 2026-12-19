@@ -1,5 +1,6 @@
 import type { View } from './coordinator.ts'
 import { available } from './language.ts'
+import { markdown } from './markdown.ts'
 import { plain, proofView, type Checked } from './play.ts'
 
 export function inventory(checked: Checked, query: string) {
@@ -39,6 +40,7 @@ export function panels(game: string, view: View, display: Display = {}) {
   const { path, checked, error } = view
   const width = Math.min(64, Math.max(12, (display.columns ?? 44) - 1))
   // Color only trusted labels. Strip control sequences before styling any game text.
+  const prose = (text: string) => markdown(text, width, display.color)
   const label = (text: string, code = '1;36') =>
     display.color ? `\x1b[${code}m${plain(text)}\x1b[0m` : plain(text)
   const heading: string[] = display.compact ? [] : [label(game), plain(path)]
@@ -111,7 +113,7 @@ export function panels(game: string, view: View, display: Display = {}) {
       }
       if (goal.hints.length || goal.remaining) lines.push('')
       for (const hint of goal.hints)
-        lines.push(`${label('Hint:', '1;35')} ${plain(hint.text)}`)
+        lines.push(`${label('Hint:', '1;35')} ${prose(hint.text)}`)
       if (goal.remaining)
         lines.push(
           label(
@@ -131,10 +133,10 @@ export function panels(game: string, view: View, display: Display = {}) {
         label('LEVEL GUIDE', '36'),
         '',
       )
-      add(guide.join('\n\n'))
+      lines.push(guide.map(prose).join('\n\n'))
     }
     if (result.completed && !checked.unsaved && !display.checking) {
-      if (data.conclusion) add('', data.conclusion)
+      if (data.conclusion) lines.push('', prose(data.conclusion))
       if (display.next && !display.compact)
         lines.push('', label(`next → ${display.next}`, '32'))
     }

@@ -222,3 +222,37 @@ test('map draws forks, filters branches and keeps a join locked until both paren
   assert.match(draw().text, /Left exercise/)
   assert.doesNotMatch(draw().text, /Right exercise/)
 })
+
+test('inventory Markdown renders Lean docstrings and wraps bullets without altering statements', () => {
+  const detail = {
+    name: 'have',
+    statement: 'x * y * z',
+    content:
+      '*(lean docstring)*\\\nThe `have` tactic.\n\n## Properties and relations\n\n* `have h : t := e` adds a hypothesis to the local context.\n* **Next**\n\n```lean\n  exact h\n```',
+  }
+  const draw = color =>
+    screen(
+      { game: 'a/b', files: [checked.file] },
+      { path, checked },
+      { ...dockState(), tab: 2, detail },
+      42,
+      40,
+      color,
+    ).text
+  const text = draw(false)
+  assert.match(text, /x \* y \* z/)
+  assert.match(text, /\(lean docstring\)\r\n The have tactic/)
+  assert.match(
+    text,
+    /• have h : t := e adds a hypothesis to\s+the local context/,
+  )
+  assert.doesNotMatch(text, /##|`|\*\*|\\|\x1b/)
+  assert.match(draw(true), /\x1b\[95mhave h : t := e/)
+})
+
+test('guide renders Markdown without accepting encoded terminal escapes', () => {
+  const data = { ...checked.data, introduction: '**Try** `rw` &#27;[2J' }
+  const text = render('a/b', { path, checked: { ...checked, data } })
+  assert.match(text, /Try rw/)
+  assert.doesNotMatch(text, /\x1b|\*\*|`/)
+})

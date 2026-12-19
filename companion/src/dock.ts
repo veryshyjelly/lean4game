@@ -7,6 +7,7 @@ import wrap from 'wrap-ansi'
 
 import { coordinator, type View } from './coordinator.ts'
 import { items } from './language.ts'
+import { markdown } from './markdown.ts'
 import { mouseInput, type Mouse } from './mouse.ts'
 import { panels } from './panel.ts'
 import { plain, proofView, revealHint, readProgress } from './play.ts'
@@ -51,7 +52,9 @@ export function dockState() {
     message: '',
     help: false,
     checking: false,
-    detail: '',
+    detail: '' as
+      | string
+      | { name: string; statement?: string | null; content?: string | null },
     followSelection: true,
   }
 }
@@ -149,7 +152,7 @@ export function screen(
   let body = proof.body
   let footer = '[?] Help   [q] Quit'
   const entries =
-    state.tab === 2 && checked
+    state.tab === 2 && !state.detail && checked
       ? items(checked).filter(({ tile }) =>
           tile.name.toLowerCase().includes(state.query.toLowerCase()),
         )
@@ -160,7 +163,17 @@ export function screen(
     body = help
     footer = '[Esc] Back'
   } else if (state.tab === 2 && state.detail) {
-    body = state.detail
+    const detail = state.detail
+    body =
+      typeof detail === 'string'
+        ? markdown(detail, width, color)
+        : [
+            paint(plain(detail.name), '1;36'),
+            detail.statement && paint(plain(detail.statement), '95'),
+            detail.content && markdown(detail.content, width, color),
+          ]
+            .filter(Boolean)
+            .join('\n\n')
     footer = '[Esc] Back to inventory'
   } else if (state.tab === 3 || state.tab === 2) {
     const levels = state.tab === 3
@@ -490,9 +503,11 @@ export async function dock(workspace: Workspace, initial?: string) {
       item.tile.name,
     )
     if (view.path !== path) return
-    state.detail = plain(
-      [item.tile.name, doc.statement, doc.content].filter(Boolean).join('\n\n'),
-    )
+    state.detail = {
+      name: item.tile.displayName || item.tile.name,
+      statement: doc.statement,
+      content: doc.content,
+    }
     state.scroll = 0
   }
   async function mouse({ button, x, y }: Mouse) {
