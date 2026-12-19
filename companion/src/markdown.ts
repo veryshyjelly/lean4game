@@ -29,6 +29,10 @@ export function markdown(source: string, width: number, color = false) {
       )
     }
     switch (node.type) {
+      case 'paragraph':
+        // A space after a full row belongs to neither line. Keep indentation
+        // handling for code blocks, list markers and quotes separate.
+        return wrap(children(), columns, { hard: true, trim: true })
       case 'text':
         return plain(node.value)
           .replace(

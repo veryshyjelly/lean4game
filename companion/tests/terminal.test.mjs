@@ -287,3 +287,24 @@ test('guide renders Markdown without accepting encoded terminal escapes', () => 
   assert.match(text, /Try rw on x = y with \$x\$/)
   assert.doesNotMatch(text, /\x1b|\*\*|`/)
 })
+
+test('guide continuations align with the left margin after an exact-width row', () => {
+  const data = {
+    ...checked.data,
+    introduction: 'On the way to `add_comm` this is proof that `b = 0` works.',
+  }
+  const width = 'On the way to add_comm this is proof'.length
+  for (const color of [true, false]) {
+    const frame = screen(
+      { game: 'a/b', files: [checked.file] },
+      { path, checked: { ...checked, data } },
+      dockState(), width + 3, 40, color,
+    )
+    const rows = frame.text.replace(/\x1b\[[\d;]*m/g, '').split('\r\n')
+    const start = rows.indexOf(' LEVEL GUIDE') + 2
+    assert.deepEqual(rows.slice(start, start + 2), [
+      ' On the way to add_comm this is proof',
+      ' that b = 0 works.',
+    ])
+  }
+})

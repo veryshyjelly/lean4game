@@ -38,7 +38,9 @@ export function render(game: string, view: View, display: Display = {}) {
 
 export function panels(game: string, view: View, display: Display = {}) {
   const { path, checked, error } = view
-  const width = Math.min(64, Math.max(12, (display.columns ?? 44) - 1))
+  const width = display.compact && display.columns
+    ? display.columns
+    : Math.min(64, Math.max(12, (display.columns ?? 44) - 1))
   // Color only trusted labels. Strip control sequences before styling any game text.
   const prose = (text: string) => markdown(text, width, display.color)
   const label = (text: string, code = '1;36') =>
