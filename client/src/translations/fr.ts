@@ -150,16 +150,6 @@ export const fr: DeepPartialTranslation<typeof en> = {
       description:
         "Si vous rencontrez des obstacles d'accessibilité, contactez-nous ! Nous nous engageons à les éliminer du mieux que nous pouvons.",
     },
-    development: {
-      title: 'Développement',
-      description:
-        'Le moteur de jeu a été créé par <strong>Alexander Bentkamp</strong>, <strong>Jon Eugster</strong>, sous la direction de <strong>Markus Zibrowius</strong>. Le code source de ce moteur de jeux Lean est <githubLink>disponible sur GitHub</githubLink>. Si vous rencontrez un problème, veuillez créer un <issueLink>issue sur GitHub</issueLink> ou nous contacter directement.',
-    },
-    funding: {
-      title: 'Financement',
-      description:
-        "Ce serveur est hébergé à l'Université Heinrich Heine de Düsseldorf. Le logiciel leangame a été développé dans le cadre du projet <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, financé par le programme <i>Freiraum 2022</i> de la <i>Stiftung Innovation in der Hochschullehre</i>. La maintenance et le développement continus sont généreusement soutenus par <i>Renaissance Philanthropy</i> via l'<i>AI for Math Fund</i>.",
-    },
   },
   progress: {
     eraseTitle: 'Supprimer la progression ?',
@@ -190,6 +180,13 @@ export const fr: DeepPartialTranslation<typeof en> = {
     regular: 'régulier',
     help: "<p>Les règles du jeu déterminent s'il est autorisé de passer des niveaux et si le jeu effectue des vérifications pour n'autoriser que les tactiques et théorèmes déverrouillés dans les preuves.</p><p>Remarque : Les tactiques (ou théorèmes) \"déverrouillées\" sont déterminées par deux choses : L'ensemble des tactiques minimales nécessaires pour résoudre un niveau, plus toutes les tactiques que vous avez déverrouillées dans un autre niveau. Cela signifie que si vous déverrouillez <code>simp</code> dans un niveau, vous pouvez l'utiliser désormais dans n'importe quel niveau.</p>",
   },
+  project: {
+    title: 'À propos de Lean4Game',
+    maintenance:
+      'Ayush Biswas maintient cette version de <githubLink>Lean4Game</githubLink> de façon indépendante. <issueLink>Signaler un problème ou proposer une idée sur GitHub</issueLink>.',
+    credits:
+      'Moteur original: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Serveur de jeux Lean',
     subtitle:
@@ -208,22 +205,10 @@ export const fr: DeepPartialTranslation<typeof en> = {
       levels: 'Niveaux',
       languages: 'Langues',
     },
-    development: {
-      title: 'Notes de développement',
-      description:
-        "La plupart des aspects des jeux et de l'infrastructure sont encore en développement. N'hésitez pas à créer un <issueLink>GitHub Issue</issueLink> pour tout problème que vous rencontrez !",
-    },
     newGames: {
       title: 'Ajouter de nouveaux jeux',
       template:
         "Si vous envisagez d'écrire votre propre jeu, vous devriez utiliser le <skeletonLink>GameSkeleton GitHub Repo</skeletonLink> comme modèle et lire <docsLink>Comment créer un jeu</docsLink>, qui explique également comment charger votre jeu sur le serveur et y jouer. Nous vous encourageons à nous contacter si vous avez des questions.",
-      featured:
-        'Les jeux en vedette sur cette page sont ajoutés manuellement. Contactez-nous et nous ajouterons volontiers le vôtre.',
-    },
-    funding: {
-      title: 'Financement',
-      description:
-        "Ce serveur est hébergé à l'Université Heinrich Heine de Düsseldorf. Le logiciel leangame a été développé dans le cadre du projet <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink>, financé par le programme <i>Freiraum 2022</i> de la <i>Stiftung Innovation in der Hochschullehre</i>. La maintenance et le développement continus sont généreusement soutenus par <i>Renaissance Philanthropy</i> via l'<i>AI for Math Fund</i>.",
     },
   },
 } as const

@@ -1,9 +1,11 @@
-// the links get their content from the translations via `<Trans components={...}>`
-/* oxlint-disable jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label */
 import { useAtomValue } from 'jotai'
 import { Trans, useTranslation } from 'react-i18next'
 import { twMerge } from 'tailwind-merge'
 
+// the links get their content from the translations via `<Trans components={...}>`
+/* oxlint-disable jsx-a11y/anchor-has-content, jsx-a11y/control-has-associated-label */
+import { ProjectInfo } from '../components/ProjectInfo'
+import { repository } from '../project'
 import { mobileAtom } from '../state/preferences-atoms'
 import { Announcements } from './Announcements'
 import { GameTile } from './GameTile'
@@ -50,21 +52,8 @@ export function LandingPage() {
       <div className="flex-col text-left [&>section:nth-of-type(odd)]:bg-(--section-bg)">
         <Announcements />
         <FeatureGamesList />
-        <Section title={t('landing.development.title')}>
-          <p>
-            <Trans
-              i18nKey="landing.development.description"
-              components={{
-                issueLink: (
-                  <a
-                    href="https://github.com/leanprover-community/lean4game/issues"
-                    target="_blank"
-                    rel="noreferrer"
-                  />
-                ),
-              }}
-            />
-          </p>
+        <Section title={t('project.title')}>
+          <ProjectInfo />
         </Section>
         <Section title={t('landing.newGames.title')}>
           <p>
@@ -80,24 +69,7 @@ export function LandingPage() {
                 ),
                 docsLink: (
                   <a
-                    href="https://github.com/leanprover-community/lean4game/"
-                    target="_blank"
-                    rel="noreferrer"
-                  />
-                ),
-              }}
-            />
-          </p>
-          <p>{t('landing.newGames.featured')}</p>
-        </Section>
-        <Section title={t('landing.funding.title')}>
-          <p>
-            <Trans
-              i18nKey="landing.funding.description"
-              components={{
-                adamLink: (
-                  <a
-                    href="https://hhu-adam.github.io"
+                    href={`${repository}/blob/main/doc/game/create_game.md`}
                     target="_blank"
                     rel="noreferrer"
                   />

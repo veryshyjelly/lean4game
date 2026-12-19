@@ -149,16 +149,6 @@ export const ru: DeepPartialTranslation<typeof en> = {
       description:
         'Если у вас возникли проблемы с доступностью интерфейса, свяжитесь с нами! Мы делаем всё возможное, чтобы наша платформа была удобна для всех.',
     },
-    development: {
-      title: 'Разработка',
-      description:
-        'Игровой движок создан <strong>Александром Бенткампом</strong> и <strong>Йон Ойґстер</strong> под руководством <strong>Маркуса Цибровиуса</strong>. Исходный код этого игрового движка Lean <githubLink>доступен на GitHub</githubLink>. Если у вас возникнут какие-либо проблемы, создайте <issueLink>issue на GitHub</issueLink> или свяжитесь с нами напрямую.',
-    },
-    funding: {
-      title: 'Финансирование',
-      description:
-        'Этот сервер размещён в Дюссельдорфском университете имени Генриха Гейне. Программное обеспечение leangame было разработано в рамках проекта <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> при финансовой поддержке программы <i>Freiraum 2022</i> фонда <i>Stiftung Innovation in der Hochschullehre</i>. Дальнейшая поддержка и разработка щедро финансируются организацией <i>Renaissance Philanthropy</i> в рамках фонда <i>AI for Math Fund</i>.',
-    },
   },
   progress: {
     eraseTitle: 'Удалить прогресс?',
@@ -189,6 +179,13 @@ export const ru: DeepPartialTranslation<typeof en> = {
     regular: 'обычные',
     help: '<p>Правила игры определяют, можно ли пропускать уровни, и следит ли игра за тем, чтобы в доказательствах использовались только разблокированные тактики и теоремы.</p><p>Примечание: «разблокированные» тактики (или теоремы) определяются двумя факторами: набором минимальных тактик, необходимых для решения уровня, а также любыми тактиками, которые вы разблокировали на других уровнях. Это значит, что если вы разблокируете <code>simp</code> на одном уровне, то сможете использовать её в дальнейшем на любом уровне.</p>',
   },
+  project: {
+    title: 'О Lean4Game',
+    maintenance:
+      'Эту версию <githubLink>Lean4Game</githubLink> независимо поддерживает Ayush Biswas. <issueLink>Сообщить об ошибке или предложить идею на GitHub</issueLink>.',
+    credits:
+      'Исходный движок: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Игровой сервер Lean',
     subtitle:
@@ -207,22 +204,10 @@ export const ru: DeepPartialTranslation<typeof en> = {
       levels: 'Уровни',
       languages: 'Языки',
     },
-    development: {
-      title: 'Заметки о разработке',
-      description:
-        'Большинство аспектов игр и инфраструктуры пока находятся в разработке. Не стесняйтесь открывать <issueLink>issue на GitHub</issueLink>, если столкнётесь с какими-либо проблемами!',
-    },
     newGames: {
       title: 'Добавление новых игр',
       template:
         'Если вы планируете написать собственную игру, используйте <skeletonLink>репозиторий GameSkeleton на GitHub</skeletonLink> в качестве шаблона и прочитайте руководство «<docsLink>Как создать игру</docsLink>», в котором также объясняется, как загрузить игру на сервер и играть в неё. Будем рады, если вы свяжетесь с нами при возникновении вопросов.',
-      featured:
-        'Игры, представленные на этой странице, добавляются вручную. Свяжитесь с нами, и мы с радостью добавим вашу игру.',
-    },
-    funding: {
-      title: 'Финансирование',
-      description:
-        'Этот сервер размещён в Дюссельдорфском университете имени Генриха Гейне. Программное обеспечение leangame было разработано в рамках проекта <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> при финансовой поддержке программы <i>Freiraum 2022</i> фонда <i>Stiftung Innovation in der Hochschullehre</i>. Дальнейшая поддержка и разработка щедро финансируются организацией <i>Renaissance Philanthropy</i> в рамках фонда <i>AI for Math Fund</i>.',
     },
   },
 } as const

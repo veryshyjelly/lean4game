@@ -148,16 +148,6 @@ export const zh: DeepPartialTranslation<typeof en> = {
       description:
         '如果你遇到任何无障碍方面的困难，请与我们联系！我们将尽最大努力解决这些问题。',
     },
-    development: {
-      title: '开发',
-      description:
-        '游戏引擎由 <strong>Alexander Bentkamp</strong>、<strong>Jon Eugster</strong> 在 <strong>Markus Zibrowius</strong> 的领导下创建。此 Lean 游戏引擎的源代码<githubLink>可在 GitHub 上获取</githubLink>。如果你遇到任何问题，请<issueLink>在 GitHub 上提交 issue</issueLink>或直接与我们联系。',
-    },
-    funding: {
-      title: '资助',
-      description:
-        '本服务器托管于杜塞尔多夫海因里希·海涅大学。leangame 软件是 <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> 项目的一部分，该项目由 <i>Stiftung Innovation in der Hochschullehre</i> 的 <i>Freiraum 2022</i> 计划资助。后续的维护和开发由 <i>Renaissance Philanthropy</i> 通过 <i>AI for Math Fund</i> 慷慨支持。',
-    },
   },
   progress: {
     eraseTitle: '删除进度？',
@@ -187,6 +177,13 @@ export const zh: DeepPartialTranslation<typeof en> = {
     regular: '标准',
     help: '<p>游戏规则决定是否允许跳过关卡，以及游戏是否只允许在证明中使用已解锁的策略和定理。</p><p>注意：“解锁”的策略（或定理）由两个因素决定：解决关卡所需的最小策略集合，加上你在其他关卡中解锁的任何策略。这意味着，如果你在某个关卡中解锁了<code>simp</code>，你可以在任何关卡中使用它。</p>',
   },
+  project: {
+    title: '关于 Lean4Game',
+    maintenance:
+      '此版本的 <githubLink>Lean4Game</githubLink> 由 Ayush Biswas 独立维护。欢迎<issueLink>在 GitHub 上报告问题或提出建议</issueLink>。',
+    credits:
+      '原版游戏引擎: <upstreamLink>Lean Game Server</upstreamLink> — Alexander Bentkamp, Jon Eugster, Markus Zibrowius (<adamLink>ADAM</adamLink>).',
+  },
   landing: {
     title: 'Lean 游戏服务器',
     subtitle:
@@ -205,22 +202,10 @@ export const zh: DeepPartialTranslation<typeof en> = {
       levels: '关卡',
       languages: '语言',
     },
-    development: {
-      title: '开发笔记',
-      description:
-        '游戏和基础设施的大部分内容仍在开发中。如果遇到任何问题，欢迎提交 <issueLink>GitHub Issue</issueLink>！',
-    },
     newGames: {
       title: '添加新游戏',
       template:
         '如果你打算编写自己的游戏，可以使用 <skeletonLink>GameSkeleton GitHub Repo</skeletonLink> 作为模板，并参阅 <docsLink>如何创建游戏</docsLink>，其中也详细介绍了如何将游戏加载到服务器并进行游戏。如果你有任何疑问，请随时联系我们。',
-      featured:
-        '本页上的精选游戏都是手动添加的。如果你想添加你的游戏，请与我们联系，我们非常欢迎。',
-    },
-    funding: {
-      title: '资助',
-      description:
-        '本服务器托管于杜塞尔多夫海因里希·海涅大学。leangame 软件是 <adamLink>ADAM: Anticipating the Digital Age of Mathematics</adamLink> 项目的一部分，该项目由 <i>Stiftung Innovation in der Hochschullehre</i> 的 <i>Freiraum 2022</i> 计划资助。后续的维护和开发由 <i>Renaissance Philanthropy</i> 通过 <i>AI for Math Fund</i> 慷慨支持。',
     },
   },
 } as const

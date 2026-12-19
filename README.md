@@ -1,12 +1,11 @@
-[![Lean](https://img.shields.io/badge/Lean-v4.35.0-blue)](https://github.com/leanprover-community/lean4game/blob/main/server/lean/lean-toolchain)
+[![Lean](https://img.shields.io/badge/Lean-v4.35.0-blue)](https://github.com/veryshyjelly/lean4game/blob/main/server/lean/lean-toolchain)
 [![Node](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
-[![Live](https://img.shields.io/badge/live-adam.math.hhu.de-brightgreen)](https://adam.math.hhu.de)
-[![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/leanprover-community/lean4game/blob/main/LICENSE)
+[![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/veryshyjelly/lean4game/blob/main/LICENSE)
 [![ci status](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml/badge.svg)](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml)
 
-# Lean Games
+# Lean4Game
 
-This is the source code for the Lean Game Server hosted at [adam.math.hhu.de](https://adam.math.hhu.de).
+Learn Lean by solving proofs in the browser or with the [terminal and editor companion](companion/README.md). [Ayush Biswas](https://github.com/veryshyjelly) independently maintains this fork of the [Lean Game Server](https://github.com/leanprover-community/lean4game).
 
 ## Hosting with Docker
 
@@ -83,7 +82,7 @@ Contributions to `lean4game` are always welcome!
 
 ### Translation
 
-We welcome translations of the game interface and of the various games hosted on the [Lean Game Server](https://adam.math.hhu.de) into different languages!
+We welcome translations of the game interface and individual games into different languages!
 
 - For translating the _interface_, please refer to [these instructions](doc/client/translation-interface.md).
 - For translating _individual games_, please contact the maintainers (see [table below](#contact)) and consult any game specific translation guidelines. Our [generic guidelines](doc/game/translation-guide-for-game-translators.md) may give a rough indication of the steps involved.
@@ -102,7 +101,7 @@ copyright information.
 
 ## Contact
 
-In case of a server outage at `adam.math.hhu.de` please open an [issue](issues) and/or contact us by <a href="mailto:adam@math.hhu.de?subject=Server Outage">email</a>. Bug reports and feature requests regarding the game interface should be filed on the [issues page](issues) of this repository. For specific games on the [Lean Game Server](https://adam.math.hhu.de), please refer to the github repositories linked to below or contact the maintainers.
+Report problems with this fork on [GitHub Issues](https://github.com/veryshyjelly/lean4game/issues). For questions about a specific game, contact its maintainers below.
 
 | Game/repository                                                                   | Maintainer                                              |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------- |
