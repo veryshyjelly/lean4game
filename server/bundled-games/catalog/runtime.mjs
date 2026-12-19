@@ -12,7 +12,7 @@ const collision = `${games}/leanprover-community/nng4/.lake/gamedata`
 await mkdir(collision, { recursive: true })
 await writeFile(`${collision}/game.json`, '{}')
 const server = spawn(process.execPath, ['server/dist/index.js'], {
-  stdio: 'inherit', env: { ...process.env, GAMES_DIR: games },
+  stdio: 'inherit', env: { ...process.env, GAMES_DIR: games, LEAN4GAME_METRICS: 'true' },
 })
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`
 
@@ -126,6 +126,13 @@ try {
   assert(!existsSync(`server/bundled-games/${retired}`))
   assert.equal((await fetch(`${base}/api/data/${retired}/game`)).status, 404)
   await verifyCommunity(catalog)
+  const metrics = await (await fetch('http://127.0.0.1:9091/metrics')).text()
+  assert.match(metrics, /^lean4game_checks_active 0$/m)
+  for (const result of ['completed', 'incomplete']) {
+    assert.ok(metrics.includes(`lean4game_checks_total{result="${result}"} `))
+    assert.ok(!metrics.includes(`lean4game_checks_total{result="${result}"} 0`))
+  }
+  assert.match(metrics, /^lean4game_check_duration_seconds_count [1-9]/m)
   console.log('Community catalog, level loads and Bubblewrap proof checks passed')
 } finally {
   server.kill()

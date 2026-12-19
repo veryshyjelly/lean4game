@@ -24,6 +24,7 @@ import {
   CheckTimeoutError,
 } from './lean/openDocuments.js'
 import { checkProof } from './lean/proofCheck.js'
+import { beginCheck, listenForMetrics } from './proofMetrics.js'
 import { isDevMode } from './utils/devMode.js'
 import { sendJsonFile } from './utils/response.js'
 
@@ -109,15 +110,24 @@ app.post('/api/lean/instances/:id/check', async (req, res) => {
     return
   }
   touchInstance(instance.id)
+  const finish = beginCheck()
+  let outcome: Parameters<typeof finish>[0] = 'error'
   try {
     const result = await checkProof({ ...input, instance })
+    outcome = result.completed
+      ? 'completed'
+      : result.completedWithWarnings
+        ? 'warnings'
+        : 'incomplete'
     res.json(result)
   } catch (error) {
     if (error instanceof CheckSupersededError) {
+      outcome = 'superseded'
       res.status(409).json({ error: error.message })
       return
     }
     if (error instanceof CheckTimeoutError) {
+      outcome = 'timeout'
       res.status(504).json({ error: error.message })
       return
     }
@@ -126,6 +136,7 @@ app.post('/api/lean/instances/:id/check', async (req, res) => {
       .status(500)
       .json({ error: `Failed to check proof: ${(error as Error).message}` })
   } finally {
+    finish(outcome)
     // a long check must not count as idle time
     touchInstance(instance.id)
   }
@@ -217,3 +228,4 @@ const onListening = (error?: Error) => {
 // without a host, Node listens on all addresses (IPv4 and IPv6)
 if (HOST) app.listen(PORT, HOST, onListening)
 else app.listen(PORT, onListening)
+if (process.env.LEAN4GAME_METRICS === 'true') listenForMetrics()
