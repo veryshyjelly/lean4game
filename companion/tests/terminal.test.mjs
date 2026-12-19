@@ -381,3 +381,19 @@ test('math uses Lean symbols for number sets, Greek letters and quantifiers only
   assert.equal(markdown(String.raw`$\frac{a}{b}$`, 80), String.raw`\frac{a}{b}`)
   assert.equal(markdown('`\\forall` and \\alpha', 80), '\\forall and \\alpha')
 })
+
+test('unlocked rewards use short names unless ambiguous and retain their IDs', () => {
+  const theorem = { name: 'MyNat.one_mul', displayName: 'one_mul', new: true }
+  const data = {
+    statementName: theorem.name, tactics: [], theorems: [theorem], definitions: [],
+  }
+  const draw = () => screen(
+    { game: 'a/b', files: [checked.file] },
+    { path, checked: { ...checked, data, result: { completed: true, steps: [] } } },
+    dockState(), 60, 24, false,
+  ).text
+  assert.match(draw(), /UNLOCKED\s+one_mul\r\n/)
+  assert.equal(theorem.name, 'MyNat.one_mul')
+  data.theorems.push({ ...theorem, name: 'Other.one_mul' })
+  assert.match(draw(), /UNLOCKED\s+MyNat\.one_mul · Other\.one_mul/)
+})

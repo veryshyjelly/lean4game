@@ -266,7 +266,8 @@ export function screen(
       const rewards = [...new Set(levelRewards(checked.data))]
       if (rewards.length)
         body +=
-          '\n\n' + paint('UNLOCKED', '36') + '\n' + plain(rewards.join(' · '))
+          '\n\n' + paint('UNLOCKED', '36') + '\n' +
+          statementFormatter(checked)(plain(rewards.join(' · ')))
       if (next.length > 1) {
         body +=
           '\n\n' +
