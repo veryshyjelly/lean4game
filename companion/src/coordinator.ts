@@ -4,13 +4,13 @@ import { lstat, unlink } from 'node:fs/promises'
 import { createConnection, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
 
-import { parseProof } from '@lean4game/shared/proof'
 import {
   createMessageConnection,
   type MessageConnection,
 } from 'vscode-jsonrpc/node'
 
 import { createPlayer, type Checked } from './play.ts'
+import { parseDocument } from './question.ts'
 import { resolveLevel, socketPath, type Workspace } from './workspace.ts'
 
 export type View = {
@@ -193,7 +193,7 @@ export function coordinator(
     rpc = createMessageConnection(socket, socket)
     rpc.onNotification('view', (view: View) => {
       // Source maps contain functions, so rebuild them on the receiving side.
-      if (view.checked) view.checked.proof = parseProof(view.checked.text)
+      if (view.checked) view.checked.proof = parseDocument(view.checked.text)
       publish(view)
     })
     rpc.listen()

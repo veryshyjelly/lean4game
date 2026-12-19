@@ -9,9 +9,9 @@ import {
   mergeInventory,
   type GameProgress,
 } from '@lean4game/shared/progress'
-import { parseProof } from '@lean4game/shared/proof'
 import { parseGameProgress } from '@lean4game/shared/saves'
 
+import { parseDocument } from './question.ts'
 import {
   atomicWrite,
   gameClient,
@@ -89,7 +89,7 @@ export function createPlayer(workspace: Workspace) {
     if (Buffer.byteLength(text) > 102400)
       throw new Error('Oversized proof buffer')
     const { world, level } = file
-    const proof = parseProof(text)
+    const proof = parseDocument(text)
     const snapshot = await readProgress(workspace)
     const { inventory, difficulty } = snapshot
     const data = await client.getLevel(workspace.game, world, level)

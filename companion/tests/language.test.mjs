@@ -4,6 +4,7 @@ import test from 'node:test'
 import { parseProof } from '@lean4game/shared/proof'
 
 import { completions, hover } from '../src/language.ts'
+import { question, parseDocument } from '../src/question.ts'
 
 const text = 'intro α\nexact α'
 const checked = {
@@ -52,4 +53,32 @@ test('local suggestions and Unicode hover require a matching preceding step', as
     'α : True',
   )
   assert.equal(await hover({}, checked, 'intro β\nexact α', 1, 6), null)
+})
+
+test('question comments stay out of proof steps without shifting UTF-16 positions', () => {
+  const header = question(
+    { world: 'World', level: 1 },
+    {
+      title: 'Equality\r\n-- title',
+      descrText: 'Prove it.\nexact secret',
+      descrFormat: 'example : True := by',
+      conclusion: 'spoiler',
+    },
+  )
+  assert.ok(
+    header
+      .trim()
+      .split('\n')
+      .every(line => line.startsWith('--')),
+  )
+  assert.doesNotMatch(header, /spoiler/)
+  assert.deepEqual(parseDocument(header).steps, [])
+  const proof = parseDocument(
+    (header + '  intro α\n  exact α').replaceAll('\n', '\r\n'),
+  )
+  assert.deepEqual(proof.steps, ['intro α', 'exact α'])
+  assert.deepEqual(proof.sourcePosition(1, 8), {
+    line: header.split('\n').length,
+    character: 8,
+  })
 })

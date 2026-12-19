@@ -1,7 +1,7 @@
 import type { ApiInventoryTile } from '@lean4game/shared/api'
-import { parseProof } from '@lean4game/shared/proof'
 
 import type { Checked } from './play.ts'
+import { parseDocument } from './question.ts'
 import { gameClient, type Workspace } from './workspace.ts'
 
 export function available(tile: ApiInventoryTile, { progress }: Checked) {
@@ -24,7 +24,7 @@ function items(checked: Checked) {
 
 // Use only fully preceding steps that still match the checked text while typing.
 function locals(checked: Checked, text: string, line: number) {
-  const prefix = parseProof(text.split('\n').slice(0, line).join('\n')).steps
+  const prefix = parseDocument(text.split('\n').slice(0, line).join('\n')).steps
   let i = 0
   while (
     i < prefix.length &&

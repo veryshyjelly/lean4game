@@ -90,7 +90,7 @@ test('check submits only the selected proof and keeps each level separate across
     checkFile(workspace, 'unregistered.leangame'),
     /Unregistered/,
   )
-  assert.equal(requests.length, 1)
+  assert.equal(requests.length, 3)
   const solved = await checkFile(workspace, first)
   assert.match(transcript(solved), /Completed/)
   const other = await checkFile(workspace, second)

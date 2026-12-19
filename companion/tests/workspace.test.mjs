@@ -30,6 +30,13 @@ async function fixture(t) {
   const requests = []
   const api = createServer((req, res) => {
     requests.push([req.method, req.url])
+    if (req.url.includes('/level/'))
+      return res.end(
+        JSON.stringify({
+          title: 'Equality',
+          descrFormat: 'example (h : x = y) : x = y := by',
+        }),
+      )
     res.end(JSON.stringify(data))
   }).listen(0, '127.0.0.1')
   await once(api, 'listening')
@@ -42,11 +49,15 @@ async function fixture(t) {
   return { dir, root, trust, data, requests, server, open }
 }
 
-test('open creates one proof per level and only fetches game metadata', async t => {
+test('open creates one proof per level and only fetches questions for new paths', async t => {
   const { root, trust, requests, open, data } = await fixture(t)
   const workspace = await open()
   assert.deepEqual(await loadWorkspace(root, trust), workspace)
-  assert.deepEqual(requests, [['GET', '/api/data/test/testgame/game']])
+  assert.deepEqual(requests.map(([, path]) => path).sort(), [
+    '/api/data/test/testgame/game',
+    '/api/data/test/testgame/level/HelloWorld/1',
+    '/api/data/test/testgame/level/HelloWorld/2',
+  ])
   const first = 'HelloWorld/01.leangame'
   assert.deepEqual(await resolveLevel(workspace, first), {
     world: 'HelloWorld',
@@ -57,11 +68,23 @@ test('open creates one proof per level and only fetches game metadata', async t 
     (await resolveLevel(workspace, 'HelloWorld/02.leangame')).level,
     2,
   )
+  assert.equal(
+    await readFile(join(root, first), 'utf8'),
+    '-- Level 1 · HelloWorld — Equality\n--\n-- example (h : x = y) : x = y := by\n\n',
+  )
   const save = join(root, '.lean4game/progress.json')
   await writeFile(save, 'saved')
   await writeFile(join(root, first), 'rw [g]\n')
   data.worldSize.HelloWorld = 3
+  requests.length = 0
   const updated = await open()
+  assert.deepEqual(
+    requests.map(([, url]) => url),
+    [
+      '/api/data/test/testgame/game',
+      '/api/data/test/testgame/level/HelloWorld/3',
+    ],
+  )
   assert.equal(await readFile(join(root, first), 'utf8'), 'rw [g]\n')
   assert.equal(await readFile(save, 'utf8'), 'saved')
   assert.equal((await resolveLevel(updated, 'HelloWorld/03.leangame')).level, 3)
@@ -97,7 +120,7 @@ test('rejects an identity switch or edited manifest before any new request', asy
   await writeFile(path, JSON.stringify(manifest))
   await assert.rejects(loadWorkspace(root, trust), /Untrusted/)
   await assert.rejects(open(), /Untrusted/)
-  assert.equal(requests.length, 1)
+  assert.equal(requests.length, 3)
 })
 
 test('unregistered and renamed files never resolve; links cannot escape the workspace', async t => {

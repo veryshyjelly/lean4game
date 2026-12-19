@@ -14,6 +14,8 @@ import { join, resolve } from 'node:path'
 import type { ApiGameData } from '@lean4game/shared/api'
 import { createGameClient } from '@lean4game/shared/client'
 
+import { question } from './question.ts'
+
 export interface LevelFile {
   path: string
   world: string
@@ -176,7 +178,8 @@ export async function openWorkspace(
     throw new Error(
       'This workspace belongs to another game or server; choose a new directory',
     )
-  const files = levelFiles(await gameClient(server).getGame(game))
+  const client = gameClient(server)
+  const files = levelFiles(await client.getGame(game))
   const registered = new Map(previous?.files.map(file => [file.path, file]))
   const missing = []
   for (const file of files) {
@@ -185,15 +188,25 @@ export async function openWorkspace(
     if ((await exists(folder, true)) && (await exists(join(root, file.path)))) {
       if (!old || file.world !== old.world || file.level !== old.level)
         throw new Error(`Refusing to adopt an existing file: ${file.path}`)
-    } else missing.push(file.path)
+    } else missing.push(file)
+  }
+  // Fetch before creating any proofs, so a failed level request leaves a retryable workspace.
+  const headers = new Map<string, string>()
+  for (let start = 0; start < missing.length; start += 6) {
+    await Promise.all(
+      missing.slice(start, start + 6).map(async file => {
+        const data = await client.getLevel(game, file.world, file.level)
+        headers.set(file.path, question(file, data))
+      }),
+    )
   }
   const manifest: Manifest = { version: 1, server, game, files }
   const raw = JSON.stringify(manifest, null, 2) + '\n'
   await directory(meta)
   await mkdir(trust, { recursive: true, mode: 0o700 })
-  for (const file of missing) {
+  for (const [file, header] of headers) {
     await directory(join(root, file.split('/')[0]))
-    await writeFile(join(root, file), '', { flag: 'wx', mode: 0o600 })
+    await writeFile(join(root, file), header, { flag: 'wx', mode: 0o600 })
   }
   await atomicWrite(await pinPath(root, trust), raw)
   await atomicWrite(path, raw)
