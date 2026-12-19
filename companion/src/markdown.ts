@@ -11,6 +11,8 @@ const operators = new Map(Object.entries({
   le: '≤', leq: '≤', ge: '≥', geq: '≥', ne: '≠', neq: '≠',
   in: '∈', notin: '∉', subset: '⊂', subseteq: '⊆', cup: '∪', cap: '∩',
   to: '→', rightarrow: '→', Rightarrow: '⇒', iff: '↔', leftrightarrow: '↔',
+  implies: '⇒', impliedby: '⇐', Leftarrow: '⇐', Leftrightarrow: '⇔',
+  Longrightarrow: '⇒', Longleftarrow: '⇐', Longleftrightarrow: '⇔',
   land: '∧', lor: '∨', mid: '∣', equiv: '≡',
 }))
 
@@ -122,4 +124,9 @@ export function markdown(source: string, width: number, color = false) {
     .children.map(node => block(node, width))
     .filter(Boolean)
     .join('\n\n')
+}
+
+// The surrounding panel supplies the color and wraps the whole heading.
+export function levelTitle(title: string) {
+  return markdown(title, Math.max(4, title.length * 4)).replace(/\s+/g, ' ').trim()
 }

@@ -1,6 +1,6 @@
 import type { View } from './coordinator.ts'
 import { available } from './language.ts'
-import { markdown } from './markdown.ts'
+import { levelTitle, markdown } from './markdown.ts'
 import { plain, proofView, type Checked } from './play.ts'
 
 export function inventory(checked: Checked, query: string) {
@@ -62,7 +62,7 @@ export function panels(game: string, view: View, display: Display = {}) {
     const { data, result } = checked
     const { diagnostics, goals } = proofView(checked)
     const { world, level } = checked.file
-    const name = data.title ? ` · ${data.title}` : ''
+    const name = data.title ? ` · ${levelTitle(data.title)}` : ''
     lines.push(
       label(
         `${world.toUpperCase()} / ${String(level).padStart(2, '0')}${name}`,

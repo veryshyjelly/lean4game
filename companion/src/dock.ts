@@ -8,7 +8,7 @@ import wrap from 'wrap-ansi'
 import { dockKeys } from './commands.ts'
 import { coordinator, type View } from './coordinator.ts'
 import { items, statementFormatter } from './language.ts'
-import { markdown } from './markdown.ts'
+import { levelTitle, markdown } from './markdown.ts'
 import { mouseInput, type Mouse } from './mouse.ts'
 import { panels } from './panel.ts'
 import { plain, proofView, revealHint, readProgress } from './play.ts'
@@ -223,7 +223,7 @@ export function screen(
         const number = String(file.level).padStart(2, '0')
         row(
           paint(
-            `${marker} ${number} ${plain(name)}${selected && solved ? '  ✓' : ''}`,
+            `${marker} ${number} ${levelTitle(name)}${selected && solved ? '  ✓' : ''}`,
             selected ? '1;94' : solved ? '32' : locked ? '2' : '94',
           ),
           i,
@@ -276,7 +276,7 @@ export function screen(
           plain(next.map(f => f.world).join(' · '))
         footer = '[n] Choose world'
       } else if (next.length)
-        footer = '[n] Next → ' + plain(next[0].title || next[0].path)
+        footer = '[n] Next → ' + (next[0].title ? levelTitle(next[0].title) : plain(next[0].path))
       else if (graph.worlds.every(w => w.complete))
         footer = '✓ Game complete   [3] Map'
       else footer = '[3] World map'

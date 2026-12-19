@@ -397,3 +397,15 @@ test('unlocked rewards use short names unless ambiguous and retain their IDs', (
   data.theorems.push({ ...theorem, name: 'Other.one_mul' })
   assert.match(draw(), /UNLOCKED\s+MyNat\.one_mul · Other\.one_mul/)
 })
+
+test('Implication guide renders the arrow and removes Markdown from the title', () => {
+  const data = {
+    ...checked.data,
+    title: 'The `exact` tactic',
+    introduction: 'Prove theorems of the form $P\\implies Q$.',
+  }
+  const output = render('a/b', { path, checked: { ...checked, data } }, { compact: true })
+  assert.match(output, /The exact tactic/)
+  assert.match(output, /Prove theorems of the form P ⇒ Q\./)
+  assert.doesNotMatch(output, /`|\\implies/)
+})
