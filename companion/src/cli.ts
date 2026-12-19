@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util'
 
 import { catalog, resolveGame } from './catalog.ts'
-import { requestFocus, resumeLevel } from './coordinator.ts'
+import { requestCommand, requestFocus, resumeLevel } from './coordinator.ts'
 import { lsp } from './lsp.ts'
 import { checkFile, transcript } from './play.ts'
 import { terminal } from './terminal.ts'
@@ -16,7 +16,7 @@ import {
 } from './workspace.ts'
 
 const usage =
-  'Usage: lean4game ls --server URL\n       lean4game open [OWNER/]GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
+  'Usage: lean4game ls --server URL\n       lean4game open [OWNER/]GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game send COMMAND\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -37,6 +37,10 @@ async function main() {
   if (values.help) return console.log(usage)
   if (positionals[0] === 'tui' && positionals.length <= 2 && !values.server)
     return terminal(await loadWorkspace('.'), positionals[1])
+  if (positionals[0] === 'send' && positionals.length === 2 && !values.server) {
+    await requestCommand(await loadWorkspace('.'), positionals[1])
+    return
+  }
   if (
     positionals[0] === 'focus' &&
     positionals.length === 2 &&

@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createMessageConnection } from 'vscode-jsonrpc/node'
 
+import { dockCommand, dockKeys } from './commands.ts'
 import { coordinator, type View } from './coordinator.ts'
 import { completions, hover } from './language.ts'
 import type { Checked } from './play.ts'
@@ -115,11 +116,19 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
     return {
       capabilities: {
         codeActionProvider: { codeActionKinds: ['refactor.rewrite'] },
+        executeCommandProvider: {
+          commands: Object.keys(dockKeys).map(name => `lean4game.${name}`),
+        },
         completionProvider: {},
         hoverProvider: true,
         textDocumentSync: { openClose: true, change: 1, save: true },
       },
     }
+  })
+  rpc.onRequest('workspace/executeCommand', async ({ command }: { command: string }) => {
+    if (!command.startsWith('lean4game.')) throw new Error('Unknown command')
+    await pending
+    return service.command(dockCommand(command.slice('lean4game.'.length)))
   })
   rpc.onRequest(
     'textDocument/codeAction',

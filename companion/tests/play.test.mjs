@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 import { createMessageConnection } from 'vscode-jsonrpc/node'
 
-import { coordinator, requestFocus } from '../src/coordinator.ts'
+import { coordinator, requestCommand, requestFocus } from '../src/coordinator.ts'
 import {
   checkFile,
   readProgress,
@@ -356,7 +356,10 @@ for (const withTerminal of [false, true])
       const home = join(root, '..')
       const trust = join(home, '.lean4game')
       await rename(join(home, 'trust'), trust)
-      const terminal = coordinator(workspace, () => {})
+      const commands = []
+      const terminal = coordinator(workspace, () => {}, 'terminal', undefined, async name => {
+        commands.push(name)
+      })
       if (withTerminal) await terminal.start(second, trust)
       const child = spawn(
         process.execPath,
@@ -405,6 +408,14 @@ for (const withTerminal of [false, true])
         })
       const p = await result.promise
       assert.equal(p.version, 3)
+      assert.ok(capabilities.executeCommandProvider.commands.includes('lean4game.next'))
+      const execute = command => rpc.sendRequest('workspace/executeCommand', { command })
+      await assert.rejects(execute('lean4game.quit'), /Expected a dock command/)
+      if (withTerminal) {
+        await execute('lean4game.inventory')
+        await execute('lean4game.next')
+        assert.deepEqual(commands, ['inventory', 'next'])
+      } else await assert.rejects(execute('lean4game.next'), /Start lean4game/)
       const at = { textDocument: { uri }, position: { line: 1, character: 8 } }
       assert.equal(
         (await rpc.sendRequest('textDocument/completion', at))[0].label,
@@ -476,9 +487,10 @@ test(
   'interactive dock changes tabs and level, reveals hints and restores the terminal',
   { timeout: 9000 },
   async t => {
-    const { root } = await game(t)
+    const { root, workspace } = await game(t)
     const home = join(root, '..')
-    await rename(join(home, 'trust'), join(home, '.lean4game'))
+    const trust = join(home, '.lean4game')
+    await rename(join(home, 'trust'), trust)
     const cli = fileURLToPath(new URL('../src/cli.ts', import.meta.url))
     const child = spawn(
       'script',
@@ -512,6 +524,17 @@ test(
     assert.ok(initial.includes('\x1b[?1000h\x1b[?1006h'))
     const click = (x, y) =>
       child.stdin.write(`\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`)
+    const send = name => requestCommand(workspace, name, trust)
+    await send('inventory')
+    await waitFor('[2 Inventory]')
+    await send('cycle')
+    await waitFor('[3 Map]')
+    await send('chat')
+    await waitFor('[1 Chat]')
+    await send('next')
+    await waitFor('WORLD / 02')
+    await send('previous')
+    await waitFor('✓ Completed')
     click(15, 2)
     const inventory = await waitFor('rw  Rewrite using an equality')
     assert.match(inventory, /WORLD \/ 01/)

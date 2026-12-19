@@ -5,6 +5,7 @@ import { navigation } from '@lean4game/shared/navigation'
 import { levelRewards, type GameProgress } from '@lean4game/shared/progress'
 import wrap from 'wrap-ansi'
 
+import { dockKeys } from './commands.ts'
 import { coordinator, type View } from './coordinator.ts'
 import { items } from './language.ts'
 import { markdown } from './markdown.ts'
@@ -411,7 +412,12 @@ export async function dock(workspace: Workspace, initial?: string) {
     if (!state.checking) view = next
     state.message = ''
     draw()
-  })
+  }, 'terminal', undefined, command => queue(async () => {
+    const key = dockKeys[command]
+    if (state.search && command !== 'back') state.search = false
+    if (command !== 'help' && command !== 'back') state.help = false
+    await press(key.length === 1 ? key : '', { name: key })
+  }))
   function tab(n: number) {
     state.tab = n
     state.scroll = 0
@@ -583,6 +589,7 @@ export async function dock(workspace: Workspace, initial?: string) {
         state.message = e.message
       })
       .then(draw)
+    return pending
   }
   const input = mouseInput(event => queue(() => mouse(event)))
   try {

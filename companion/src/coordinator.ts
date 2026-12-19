@@ -10,6 +10,7 @@ import {
   type MessageConnection,
 } from 'vscode-jsonrpc/node'
 
+import { dockCommand, type DockCommand } from './commands.ts'
 import { createPlayer, readProgress, type Checked } from './play.ts'
 import { parseDocument } from './question.ts'
 import {
@@ -202,6 +203,12 @@ function host(workspace: Workspace, sessionPath: string) {
       focus((await resumeLevel(workspace, sessionPath)).path),
     )
     rpc.onRequest('focus', ({ path }: { path: string }) => focus(path))
+    rpc.onRequest('command', async ({ name }: { name: string }) => {
+      const command = dockCommand(name)
+      const terminal = clients.get('terminal')
+      if (!terminal) throw new Error('Start lean4game in the project terminal first')
+      return terminal.sendRequest('dockCommand', { name: command })
+    })
     rpc.onNotification('edit', (event: Edit) => {
       if (role === 'editor') edit(event)
     })
@@ -250,6 +257,7 @@ export function coordinator(
   publish: (view: View) => void,
   role: Role = 'terminal',
   show?: (path: string) => Promise<boolean>,
+  onCommand?: (name: DockCommand) => Promise<void>,
 ) {
   let socket: Socket | undefined
   let rpc: MessageConnection | undefined
@@ -269,6 +277,11 @@ export function coordinator(
       if (view.checked) view.checked.proof = parseDocument(view.checked.text)
       publish(view)
     })
+    if (onCommand)
+      rpc.onRequest('dockCommand', async ({ name }: { name: string }) => {
+        await onCommand(dockCommand(name))
+        return null
+      })
     if (show)
       rpc.onNotification('show', async ({ path }: { path: string }) => {
         if (!(await show(path)))
@@ -293,20 +306,32 @@ export function coordinator(
       socket?.destroy()
     }
   }
-  return { start, focus, edit, close }
+  function command(name: DockCommand) {
+    return rpc!.sendRequest('command', { name })
+  }
+  return { start, focus, edit, command, close }
 }
 
-export async function requestFocus(
+export function requestFocus(workspace: Workspace, path: string, trust?: string) {
+  return request<string>(workspace, 'focus', { path }, trust)
+}
+
+export function requestCommand(workspace: Workspace, name: string, trust?: string) {
+  return request<null>(workspace, 'command', { name: dockCommand(name) }, trust)
+}
+
+async function request<T>(
   workspace: Workspace,
-  file: string,
+  method: string,
+  params: object,
   trust?: string,
 ) {
   const socket = await connect(await socketPath(workspace, trust))
   const rpc = createMessageConnection(socket, socket)
-  socket.setTimeout(5000, () => socket.destroy(new Error('Focus timed out')))
+  socket.setTimeout(5000, () => socket.destroy(new Error('Companion request timed out')))
   rpc.listen()
   try {
-    return await rpc.sendRequest<string>('focus', { path: file })
+    return await rpc.sendRequest<T>(method, params)
   } finally {
     rpc.dispose()
     socket.destroy()
