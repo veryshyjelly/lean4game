@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import { parseProof } from '@lean4game/shared/proof'
 
-import { completions, hover } from '../src/language.ts'
+import { completions, hover, items } from '../src/language.ts'
 import { question, parseDocument } from '../src/question.ts'
 
 const text = 'intro α\nexact α'
@@ -13,7 +13,6 @@ const checked = {
     tactics: [
       { name: 'rw', insert: 'rw [$,] at $_' },
       { name: 'skip', disabled: true },
-      { name: 'secret', hidden: true },
     ],
     theorems: [
       { name: 'locked', locked: true },
@@ -30,7 +29,7 @@ const checked = {
   },
 }
 
-test('only unrestricted mode bypasses locks; never suggest hidden or disabled items', () => {
+test('only unrestricted mode bypasses locks; never suggest disabled items', () => {
   for (const difficulty of [0, 1, 2]) {
     const current = {
       ...checked,
@@ -128,4 +127,25 @@ test('anonymous examples infer only a shared theorem namespace', () => {
   assert.deepEqual(suggest([two, addSucc]), ['two_eq_succ_one', 'add_succ'])
   assert.equal(suggest([two, { name: 'Other.foo', displayName: 'foo' }])[0], two.name)
   assert.equal(suggest([two, { name: 'foo', displayName: 'foo' }])[0], two.name)
+})
+
+
+test('completion includes permitted hidden tactics without revealing inventory spoilers', () => {
+  const level = {
+    ...checked,
+    data: {
+      tactics: [
+        { name: 'nth_rewrite', hidden: true },
+        { name: 'earned', hidden: true, locked: true },
+        { name: 'locked', hidden: true, locked: true },
+        { name: 'disabled', hidden: true, disabled: true },
+      ],
+      theorems: [{ name: 'solution', hidden: true }],
+      definitions: [{ name: 'secret', hidden: true }],
+    },
+  }
+  assert.deepEqual(items(level), [])
+  assert.deepEqual(completions(level, 'nth', 0, true).map(c => c.label), [
+    'nth_rewrite', 'earned',
+  ])
 })

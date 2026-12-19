@@ -64,8 +64,9 @@ cd "$ZED_WORKTREE_ROOT" && lean4game focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
 
 The first client hosts the coordinator until the last client leaves. Close
 both before rebuilding the companion. Highlighting knows common tactics, not
-the current inventory. Suggestions use the last matching proof steps, not
-full Lean elaboration at the cursor. Browser saves are separate.
+the current inventory. Completion includes permitted tactics even when the game hides them in the
+inventory. Hidden theorems and definitions stay hidden. Suggestions use the
+last matching proof steps, not full Lean elaboration at the cursor. Browser saves are separate.
 
 ## Vim shortcuts without leaving the proof
 

@@ -4,20 +4,28 @@ import type { Checked } from './play.ts'
 import { parseDocument } from './question.ts'
 import { gameClient, type Workspace } from './workspace.ts'
 
-export function available(tile: ApiInventoryTile, { progress }: Checked) {
+function permitted(tile: ApiInventoryTile, { progress }: Checked) {
   return (
-    !tile.hidden &&
     !tile.disabled &&
     (!tile.locked ||
       progress.difficulty === 0 ||
       progress.inventory.includes(tile.name))
   )
 }
-export function items(checked: Checked) {
+
+export function available(tile: ApiInventoryTile, checked: Checked) {
+  return !tile.hidden && permitted(tile, checked)
+}
+
+export function items(checked: Checked, mode: 'visible' | 'completion' = 'visible') {
   const { data } = checked
   return (['tactic', 'theorem', 'definition'] as const).flatMap(kind =>
     data[`${kind}s`]
-      .filter(tile => available(tile, checked))
+      .filter(tile =>
+        mode === 'completion' && kind === 'tactic'
+          ? permitted(tile, checked)
+          : available(tile, checked),
+      )
       .map(tile => ({ kind, tile })),
   )
 }
@@ -54,7 +62,7 @@ export function completions(
   character?: number,
 ) {
   const hypotheses = locals(checked, text, line)
-  const inventory = items(checked)
+  const inventory = items(checked, 'completion')
   const before = (text.split('\n')[line] ?? '').slice(0, character)
   const qualifier = before.match(/([\p{L}\p{M}\p{N}_'.!?]+\.)[\p{L}\p{M}\p{N}_'!?]*$/u)?.[1]
   if (qualifier) {
