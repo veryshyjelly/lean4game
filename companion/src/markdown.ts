@@ -3,6 +3,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown'
 import wrap from 'wrap-ansi'
 
 import { plain } from './play.ts'
+import { leanSymbol } from './symbols.ts'
 
 // Translate only known TeX commands in math spans, not arbitrary Lean aliases.
 const operators = new Map(Object.entries({
@@ -13,10 +14,23 @@ const operators = new Map(Object.entries({
   land: '∧', lor: '∨', mid: '∣', equiv: '≡',
 }))
 
+// TeX commands and Lean input shortcuts overlap but aren't interchangeable:
+// for example, Lean's `\frac` inserts ¼ rather than taking two arguments.
+const mathNames = new Set(`N Z Q R C nat int real forall exists neg not lambda
+  alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa
+  mu nu xi pi rho sigma tau upsilon phi varphi chi psi omega Gamma Delta Theta
+  Lambda Xi Pi Sigma Upsilon Phi Psi Omega sum prod infty emptyset top bot`.split(/\s+/))
+
 function inlineMath(math: string) {
   return math
     .replace(/\\operatorname\{([a-zA-Z]+)\}/g, '$1')
+    .replace(/\\mathbb\{([NZQRC])\}/g, (raw, name: string) => leanSymbol(name) ?? raw)
     .replace(/\\([a-zA-Z]+)/g, (raw, name: string) => {
+      if (mathNames.has(name)) return leanSymbol(name) ?? raw
+      if (name === 'dvd' || name === 'and' || name === 'or') {
+        const op = leanSymbol(name)
+        return op ? ` ${op} ` : raw
+      }
       const symbol = operators.get(name)
       return symbol ? ` ${symbol} ` : raw
     })

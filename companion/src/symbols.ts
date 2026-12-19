@@ -5,6 +5,13 @@ const symbols = new AbbreviationProvider({
   customTranslations: {},
   eagerReplacementEnabled: true,
 }).getSymbolsByAbbreviation()
+/** Exact input only; never insert editor snippet placeholders in prose. */
+export function leanSymbol(alias: string) {
+  if (!Object.hasOwn(symbols, alias)) return undefined
+  const value = symbols[alias]
+  return value.includes('$CURSOR') ? undefined : value
+}
+
 const aliases = Object.keys(symbols).sort((a, b) => a.length - b.length)
 const limit = 40
 

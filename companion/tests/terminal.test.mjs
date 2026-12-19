@@ -372,3 +372,12 @@ test('guide math renders TeX operators without changing code or unknown commands
   assert.equal(markdown('`$1\\times m=m$` and $\\timescale$', 80), '$1\\times m=m$ and \\timescale')
   assert.equal(markdown('```lean\n-- $1\\times m=m$\n```', 80), '  -- $1\\times m=m$')
 })
+
+
+test('math uses Lean symbols for number sets, Greek letters and quantifiers only in prose', () => {
+  const guide = String.raw`$\forall n \in \mathbb{N}, \exists m \in \N, n \dvd m$`
+  assert.equal(markdown(guide, 80), '∀ n ∈ ℕ, ∃ m ∈ ℕ, n ∣ m')
+  assert.equal(markdown(String.raw`$\alpha \to \beta$`, 80), 'α → β')
+  assert.equal(markdown(String.raw`$\frac{a}{b}$`, 80), String.raw`\frac{a}{b}`)
+  assert.equal(markdown('`\\forall` and \\alpha', 80), '\\forall and \\alpha')
+})
