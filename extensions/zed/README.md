@@ -40,8 +40,8 @@ remove any proofs or progress.
 
 ## Play and check the installation
 
-1. Start the game server used by `play open`. Open `HelloWorld/01.leangame`
-   in TestGame. Check that the status bar says **LeanGame**. A normal `.lean`
+1. Start the game server used by `play open`. Open the starting file printed by `play open`
+   (`HelloWorld/01.leangame` in older TestGame workspaces). Check that the status bar says **LeanGame**. A normal `.lean`
    file beside it should keep its own language and server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
    "right"}`). Open the terminal there. Run `lean4game` from the proof folder
@@ -50,7 +50,11 @@ remove any proofs or progress.
 3. Type `rw [g]`. Request completion and hover over `rw`. Try an invalid
    tactic to check diagnostics, then replace it with `rw [h]` on the next line.
    Confirm the terminal previews the proof and a save records completion.
-4. Switching tabs alone is not an LSP edit. For explicit focus, use the **Levels** tab
+4. Press `n` in the dock. Check that the second proof opens in Zed and the
+   dock returns to Chat. Use **Map** to revisit level 1 and verify the saved
+   proof remains. If automatic opening is unavailable, use the path in Chat.
+   You can hide the project panel with Zed’s **Toggle Project Panel** action.
+5. Switching tabs alone is not an LSP edit. For explicit focus, use the **Map** tab
    in the dock, or run a Zed task with the command below. `$ZED_FILE` and
    `$ZED_WORKTREE_ROOT` are Zed **task** variables, not ordinary shell variables.
 

@@ -21,11 +21,11 @@ play() {
     -v "$HOME/Lean4GameProofs/testgame:/app/proofs" companion "$@"
 }
 play open test/testgame --server http://host.docker.internal:8000
-play tui HelloWorld/01.leangame
+play tui
 ```
 
 The terminal shows the hypotheses, goal and public hint. Open
-`~/Lean4GameProofs/testgame/HelloWorld/01.leangame` in your editor, enter just
+the starting file printed by `play open` under `~/Lean4GameProofs/testgame` in your editor, enter just
 these tactics below the commented question and save:
 
 ```lean
@@ -47,18 +47,29 @@ saved proof, **not** every tab switch. Keep one terminal active per workspace.
 With `extensions/zed/bin` on `PATH`, run **`lean4game`** from anywhere
 inside the generated workspace instead of the full Compose command. The
 launcher also accepts `lean4game focus HelloWorld/01.leangame` and
-`lean4game check HelloWorld/01.leangame`. Paths are workspace-relative.
+`lean4game check HelloWorld/01.leangame` for older numeric workspaces. Use the actual workspace-relative filenames for new games.
 
 ### Interactive dock
 
-Click **Chat**, **Inventory**, or **Levels**, or press `1`, `2`, or `3`.
-Use the mouse wheel or arrow keys to browse. Click a row or press Enter to
-read an item's game documentation or focus a level. Level focus updates the
-dock; it does not switch Zed tabs. In Inventory, click **Search** or press
-`/` and type to filter. Enter accepts the filter; Esc cancels it.
+Click **Chat**, **Inventory**, or **Map**, or press `1`, `2`, or `3`.
+The current proof stays above the tabs’ content. Scroll with the wheel or
+arrow keys; click a row or press Enter to open it. Esc goes back one step.
 
-Press `h` to reveal a hint, `n` / `p` to move between levels, `r` to retry,
-`?` for help, or `q` to quit. Esc returns from documentation to Inventory.
+- **Map** shows a tree for small forks or lists prerequisites for larger graphs
+  and joins. Choose a world to see only its levels. Single-world games skip
+  the world picker. Strict mode dims locked entries. `✓` marks completions.
+- **Inventory**: click **Search** or press `/` to filter. Enter accepts the
+  filter; Esc cancels it. Open an item for the game's documentation.
+- **Chat**: `h` reveals a hint. Save a completed proof, then click **Next**
+  or press `n`. At forks choose a world. `p` goes back within a world,
+  `r` retries, `?` shows help, and `q` quits.
+
+Selecting a level creates its proof if needed. With an attached editor that
+supports LSP `window/showDocument`, navigation requests that tab. Otherwise
+open the path shown in Chat. Restarting `lean4game` follows the live editor
+session if present, otherwise restores the last eligible terminal proof and
+rechecks it. The last path lives in the private companion trust volume.
+
 Mouse controls require a terminal that forwards SGR mouse reports.
 
 ### Line commands (piped input or `TERM=dumb`)
@@ -70,7 +81,7 @@ Mouse controls require a terminal that forwards SGR mouse reports.
 | `inventory` or `inventory rw` | List or search available tactics, definitions and theorems. |
 | `help` or `?` | List commands. Press Enter to return to the proof. |
 | `intro` | Read the full introduction. |
-| `next` or `prev` | Move terminal focus in file order without changing editor tabs. |
+| `next` or `prev` | Follow unlocked successors or go back within a world. At forks use `focus` to choose. |
 | `hint` | Reveal one more authored hint for this step, if available. |
 | `retry` | Recheck after a server or connection failure. |
 | `quit` | Stop watching; the last client closes the Lean session. |
@@ -118,10 +129,10 @@ other client disconnects. Do not force-stop the host while playing.
 
 - Choose the server explicitly. For another deployment, substitute its HTTPS
   server root and `owner/repository`, and use a different proof directory.
-  `open` requests game metadata and the level statements for new files. `check`, `tui` and `lsp` send the selected proof, its level,
+  `open` fetches the game graph and creates only the starting proof. `check`, `tui` and `lsp` send the selected proof, its level,
   inventory and difficulty, not the rest of the folder.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
-  Repeating it adds missing files without replacing solutions. Unrelated files
+  Repeating it refreshes the mapping without renaming existing paths or replacing solutions. Close both clients before refreshing. Unrelated files
   are not adopted. Restore a renamed proof to its original path to check it.
 - The Compose `companion-trust` volume holds a separate trusted copy. A changed
   manifest, moved workspace or lost trust record may require opening a fresh
@@ -134,3 +145,13 @@ other client disconnects. Do not force-stop the host while playing.
 
 Run the isolated TypeScript and file tests with
 `docker compose run --rm --build companion-checks`.
+
+
+For the opt-in Natural Number Game smoke test, use a server hosting
+`leanprover-community/nng4`. This submits only the fixture `rfl` proof from a
+disposable Docker workspace. The later fork uses simulated progress.
+
+```sh
+docker compose build companion-checks
+docker run --rm lean4game-companion-checks node companion/tests/nng-smoke.mjs https://adam.math.hhu.de
+```
