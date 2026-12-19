@@ -127,6 +127,31 @@ export function panels(game: string, view: View, display: Display = {}) {
         )
     }
     lines = body
+    // Show the states Lean actually returned, not a replay of partial proofs.
+    // Keep the guide last so revealing a hint still scrolls it into view.
+    if (display.compact && result.steps.length > 1) {
+      lines.push('', label('PROOF STEPS', '36'))
+      for (const [index, step] of result.steps.entries()) {
+        const failed = step.diagnostics.some(d => d.severity === 1)
+        const warning = step.diagnostics.some(d => d.severity === 2)
+        const tactic = step.tactic ?? checked.proof.steps[index - 1]
+        const title = index === 0 ? 'Initial goal' : `${index}. ${tactic}`
+        lines.push('', label(title, failed ? '1;31' : '94'))
+        if (failed) lines.push(label('  ✗ Error', '31'))
+        else if (warning) lines.push(label('  ⚠ Warning', '33'))
+        if (!step.goals.length && !failed)
+          lines.push(label('  No goals remaining', '32'))
+        for (const [i, goal] of step.goals.entries()) {
+          const branch = goal.userName
+            ? `case ${goal.userName}`
+            : step.goals.length > 1 ? `Goal ${i + 1}/${step.goals.length}` : ''
+          if (branch) lines.push(label(`  ${branch}`, '36'))
+          for (const hyp of goal.hyps)
+            add(`  ${hyp.names.join(' ')} : ${hyp.type}${hyp.value ? ' := ' + hyp.value : ''}`)
+          lines.push(label(`  ⊢ ${goal.type}`, '33'))
+        }
+      }
+    }
     if (guide.length) {
       lines.push(
         '',

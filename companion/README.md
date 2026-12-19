@@ -81,7 +81,9 @@ workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` an
 ### Interactive dock
 
 Click **Chat**, **Inventory**, or **Map**, or press `1`, `2`, or `3`.
-The current proof stays above the tabs’ content. Scroll with the wheel or
+The current proof stays above the tabs’ content. Chat shows the initial goal
+and Lean’s goals and hypotheses after each submitted step, even after completion.
+Compound tactics such as `repeat rw [h]` produce one result per submitted step. Scroll with the wheel or
 arrow keys; click a row or press Enter to open it. Esc goes back one step.
 
 - **Map** draws world dependencies from top to bottom. Click a name or its

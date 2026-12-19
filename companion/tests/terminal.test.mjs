@@ -326,3 +326,38 @@ test('inventory shortens local names in summaries and details, not lookup keys',
   for (const line of ['MyNat.succ n = Nat.succ n', 'Other.MyNat.succ MyNat.Inner.x', '"MyNat.succ"'])
     assert.ok(detail(line).includes(line))
 })
+
+test('Chat shows initial, branching and solved states without replaying hidden hints', () => {
+  const goal = (type, userName, hyps = []) => ({
+    type, userName, hyps, hints: [{ hidden: true, text: 'secret' }],
+  })
+  const steps = [
+    { tactic: '', goals: [goal('P n')], diagnostics: [] },
+    { tactic: 'induction n', diagnostics: [], goals: [
+      goal('P 0', 'zero'),
+      goal('P (succ k)', 'succ', [{ names: ['ih'], type: 'P k' }]),
+    ] },
+    { tactic: 'exact base', goals: [goal('P (succ k)')], diagnostics: [] },
+    { tactic: 'exact step k ih', goals: [], diagnostics: [] },
+  ]
+  const data = { ...checked.data, tactics: [], theorems: [], definitions: [] }
+  const draw = (tab, rows = 45, scroll = 0) => screen(
+    { game: 'a/b', files: [checked.file] },
+    { path, checked: { ...checked, data, result: { steps, completed: true } } },
+    { ...dockState(), tab, scroll }, 50, rows, false,
+  ).text
+  const chat = draw(1)
+  assert.match(chat, /PROOF STEPS\s+Initial goal\s+⊢ P n\s+1\. induction n/)
+  assert.match(chat, /case zero\s+⊢ P 0\s+case succ\s+ih : P k\s+⊢ P \(succ k\)/)
+  assert.match(chat, /2\. exact base\s+⊢ P \(succ k\)\s+3\. exact step k ih\s+No goals remaining/)
+  assert.doesNotMatch(chat, /secret/)
+  assert.match(draw(1, 17, Infinity), /No goals remaining/)
+  assert.doesNotMatch(draw(2), /PROOF STEPS/)
+})
+
+test('a failed step never appears solved and never injects terminal escapes', () => {
+  const steps = [checked.result.steps[0], { ...checked.result.steps[1], tactic: 'bad\x1b[2J' }]
+  const output = render('a/b', { path, checked: { ...checked, result: { steps } } }, { compact: true })
+  assert.match(output, /1\. bad\[2J\s+✗ Error/)
+  assert.doesNotMatch(output, /No goals remaining|secret|\x1b/)
+})
