@@ -82,3 +82,38 @@ test('question comments stay out of proof steps without shifting UTF-16 position
     character: 8,
   })
 })
+
+const addSucc = { name: 'MyNat.add_succ', displayName: 'add_succ' }
+const addition = {
+  ...checked,
+  data: { ...checked.data, statementName: 'MyNat.succ_add', theorems: [addSucc] },
+}
+
+test('prefer a same-namespace theorem alias but keep explicit qualification usable', () => {
+  const choices = completions(addition, 'rw [add]', 0, true, 7)
+  assert.equal(choices[0].label, 'add_succ')
+  assert.equal(choices[0].insertText, 'add_succ')
+  assert.equal(choices[0].detail, 'MyNat.add_succ')
+  assert.ok(choices.some(c => c.insertText === 'MyNat.add_succ'))
+  const prefix = 'rw [MyNat.ad'
+  const explicit = completions(addition, prefix + ']', 0, true, prefix.length)
+  assert.deepEqual(explicit.map(c => c.insertText), ['add_succ'])
+})
+
+test('do not infer aliases across namespaces, ambiguous names, overrides or local shadows', () => {
+  for (const data of [
+    { statementName: null },
+    { statementName: 'Other.succ_add' },
+    { theorems: [addSucc, { name: 'Other.add_succ', displayName: 'add_succ' }] },
+    { theorems: [{ ...addSucc, insert: 'MyNat.add_succ' }] },
+    { theorems: [{ ...addSucc, displayName: 'Addition' }] },
+  ]) {
+    const level = { ...addition, data: { ...addition.data, ...data } }
+    assert.ok(!completions(level, 'rw [', 0, true).some(c => c.label === 'add_succ'))
+  }
+  const shadow = { ...addition, data: { ...addition.data,
+    theorems: [{ name: 'MyNat.α', displayName: 'α' }],
+  } }
+  const names = completions(shadow, text, 1, true).filter(c => c.label === 'α')
+  assert.deepEqual(names.map(c => c.kind), [6])
+})

@@ -51,10 +51,44 @@ export function completions(
   text: string,
   line: number,
   snippets: boolean,
+  character?: number,
 ) {
+  const hypotheses = locals(checked, text, line)
+  const inventory = items(checked)
+  const before = (text.split('\n')[line] ?? '').slice(0, character)
+  const qualifier = before.match(/([\p{L}\p{M}\p{N}_'.!?]+\.)[\p{L}\p{M}\p{N}_'!?]*$/u)?.[1]
+  if (qualifier) {
+    // Zed replaces only the identifier after the dot. Never duplicate the prefix.
+    return inventory.flatMap(({ kind, tile }) => {
+      if (kind === 'tactic' || !tile.name.startsWith(qualifier)) return []
+      const suffix = tile.name.slice(qualifier.length)
+      return [{ label: suffix, insertText: suffix, kind: 3, detail: tile.name }]
+    })
+  }
+
+  // A display name alone isn't evidence that a namespace is in scope. Prefer
+  // simple aliases in the level statement's namespace; retain the full option.
+  const statement = checked.data.statementName ?? ''
+  const namespace = statement.slice(0, statement.lastIndexOf('.') + 1)
+  const counts = new Map<string, number>()
+  for (const { tile } of inventory) {
+    const short = tile.name.slice(tile.name.lastIndexOf('.') + 1)
+    counts.set(short, (counts.get(short) ?? 0) + 1)
+  }
+  const aliases = inventory.flatMap(({ kind, tile }) => {
+    const name = tile.displayName
+    if (
+      kind === 'tactic' || tile.insert != null || !namespace ||
+      !/^[\p{L}_][\p{L}\p{M}\p{N}_'!?]*$/u.test(name) ||
+      tile.name !== namespace + name || counts.get(name) !== 1 ||
+      hypotheses.some(h => h.label === name)
+    ) return []
+    return [{ label: name, insertText: name, kind: 3, detail: tile.name }]
+  })
   return [
-    ...locals(checked, text, line),
-    ...items(checked).map(({ kind, tile }) => {
+    ...hypotheses,
+    ...aliases,
+    ...inventory.map(({ kind, tile }) => {
       const tactic = kind === 'tactic'
       const base = {
         label: tile.name,

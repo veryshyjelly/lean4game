@@ -186,7 +186,9 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
       const symbols = symbolCompletions(doc.text, position, snippets)
       if (symbols) return symbols
       const checked = doc.checked ?? doc.previous
-      return checked ? completions(checked, doc.text, position.line, snippets) : []
+      return checked
+        ? completions(checked, doc.text, position.line, snippets, position.character)
+        : []
     },
   )
   rpc.onRequest(
