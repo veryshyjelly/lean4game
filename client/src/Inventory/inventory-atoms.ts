@@ -3,6 +3,7 @@ import type {
   ApiInventoryOverview,
   ApiInventoryTile,
 } from '@lean4game/shared/api'
+import { levelRewards, mergeInventory } from '@lean4game/shared/progress'
 import { type Atom, atom } from 'jotai'
 import { atomEffect } from 'jotai-effect'
 import { atomFamily } from 'jotai-family'
@@ -62,7 +63,7 @@ export const inventoryAtom = atom(
   (get, set, val: string[]) => {
     const progress = get(progressAtom)
     if (!progress) return
-    const newInventory = [...new Set([...progress.inventory, ...val])]
+    const newInventory = mergeInventory(progress.inventory, val)
     set(progressAtom, { ...progress, inventory: newInventory })
   },
 )
@@ -205,14 +206,7 @@ export const currentInventoryTilesAtom = atom(get => {
 export const unlockLevelItemsEffect = atomEffect((get, set) => {
   const level = get(levelInfoAtom).data
   if (!level || !get(completedAtom)) return
-  const unlocked = [
-    ...[...level.tactics, ...level.theorems, ...level.definitions]
-      .filter(tile => tile.new)
-      .map(tile => tile.name),
-    ...level.theorems
-      .filter(tile => tile.name === level.statementName)
-      .map(tile => tile.name),
-  ]
+  const unlocked = levelRewards(level)
   const inventory = get.peek(inventoryAtom) ?? []
   if (unlocked.some(name => !inventory.includes(name))) {
     set(inventoryAtom, unlocked)

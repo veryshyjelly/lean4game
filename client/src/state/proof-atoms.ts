@@ -1,5 +1,6 @@
 import type { ApiProofCheckResult, ApiProofStep } from '@lean4game/shared/api'
 import type { GameSession } from '@lean4game/shared/client'
+import { inventoryForCheck, earnsCompletion } from '@lean4game/shared/progress'
 import { atom } from 'jotai'
 import { atomEffect } from 'jotai-effect'
 import { atomWithQuery } from 'jotai-tanstack-query'
@@ -68,14 +69,7 @@ const inventoryForCheckAtom = atom(get => {
   const inventory = get(inventoryAtom) ?? []
   const level = get(levelInfoAtom).data
   if (!level) return []
-  return [...level.tactics, ...level.theorems, ...level.definitions]
-    .filter(
-      tile =>
-        tile.locked &&
-        tile.name !== level.statementName &&
-        inventory.includes(tile.name),
-    )
-    .map(tile => tile.name)
+  return inventoryForCheck(level, inventory)
 })
 
 /** The result of checking the current proof on the server */
@@ -154,6 +148,6 @@ export const proofResultAtom = atom(get => get(proofCheckAtom).data)
 /** Marks the level as completed when a result says so */
 export const levelCompletedEffect = atomEffect((get, set) => {
   const { data, isPlaceholderData } = get(proofCheckAtom)
-  if (!isPlaceholderData && data?.completed && !get.peek(completedAtom))
+  if (earnsCompletion(data, !isPlaceholderData) && !get.peek(completedAtom))
     set(completedAtom, true)
 })

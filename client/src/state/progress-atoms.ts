@@ -1,16 +1,16 @@
-import { atom } from 'jotai'
-import { atomWithStorage, createJSONStorage } from 'jotai/utils'
-
-import { downloadFile } from '../utils/download'
-import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'
-import { migrateStoredProgress } from './progress-migration'
 import {
   type GameProgress,
   type LevelProgress,
   type Progress,
   type WorldProgress,
   DEFAULT_DIFFICULTY,
-} from './progress-types'
+} from '@lean4game/shared/progress'
+import { atom } from 'jotai'
+import { atomWithStorage, createJSONStorage } from 'jotai/utils'
+
+import { downloadFile } from '../utils/download'
+import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'
+import { migrateStoredProgress } from './progress-migration'
 
 /**
  * The player's progress is stored in local storage under `game_progress`.

@@ -1,3 +1,5 @@
+import type { GameProgress } from '@lean4game/shared/progress'
+import { parseGameProgress } from '@lean4game/shared/saves'
 import { useSetAtom } from 'jotai'
 import { type ChangeEvent, type ReactNode, useId, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
@@ -6,8 +8,6 @@ import { twMerge } from 'tailwind-merge'
 import { Button } from '../components/Button'
 import { Popup } from '../components/Popup'
 import { downloadProgressAtom, progressAtom } from '../state/progress-atoms'
-import { parseGameProgress } from '../state/progress-schema'
-import type { GameProgress } from '../state/progress-types'
 
 /** Replaces the progress of the current game by the one in a JSON file */
 export function UploadPopup({

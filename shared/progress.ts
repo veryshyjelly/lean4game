@@ -1,3 +1,5 @@
+import type { ApiLevelData, ApiProofCheckResult } from './api.ts'
+
 export interface Selection {
   selectionStartLineNumber: number
   selectionStartColumn: number
@@ -42,4 +44,39 @@ export const DEFAULT_DIFFICULTY = 2
 /** The progress made on all lean4-games */
 export interface Progress {
   games: { [game: string]: GameProgress }
+}
+
+export function mergeInventory(inventory: string[], additions: string[]) {
+  return [...new Set([...inventory, ...additions])]
+}
+
+/** Only these unlocked items can change how Lean checks this level. */
+export function inventoryForCheck(level: ApiLevelData, inventory: string[]) {
+  return [...level.tactics, ...level.theorems, ...level.definitions]
+    .filter(
+      tile =>
+        tile.locked &&
+        tile.name !== level.statementName &&
+        inventory.includes(tile.name),
+    )
+    .map(tile => tile.name)
+}
+
+/** Reopening a solved level also grants any missing rewards from older saves. */
+export function levelRewards(level: ApiLevelData) {
+  return [
+    ...[...level.tactics, ...level.theorems, ...level.definitions]
+      .filter(tile => tile.new)
+      .map(tile => tile.name),
+    ...level.theorems
+      .filter(tile => tile.name === level.statementName)
+      .map(tile => tile.name),
+  ]
+}
+
+export function earnsCompletion(
+  result: ApiProofCheckResult | undefined,
+  current: boolean,
+) {
+  return current && result?.completed === true
 }

@@ -5,8 +5,8 @@
 
 ## 2. Gameplay methods
 - [x] 2.1 Implement resource methods and session lifecycle with injectable transport; test expiry, supersession, timeout and cleanup.
-- [ ] 2.2 Extract inventory, completion and progress migration rules; preserve existing save-file compatibility.
-- [ ] 2.3 Adopt shared methods in web state without moving browser storage, pagehide or UI dependencies into shared code.
+- [x] 2.2 Extract inventory, completion and progress migration rules; preserve existing save-file compatibility.
+- [x] 2.3 Adopt shared methods in web state without moving browser storage, pagehide or UI dependencies into shared code.
 
 ## 3. Verify parity
 - [ ] 3.1 Add Docker-run headless tests against TestGame comparing progress, step results and hints with browser fixtures.
