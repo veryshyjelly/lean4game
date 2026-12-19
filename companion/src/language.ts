@@ -13,7 +13,7 @@ export function available(tile: ApiInventoryTile, { progress }: Checked) {
       progress.inventory.includes(tile.name))
   )
 }
-function items(checked: Checked) {
+export function items(checked: Checked) {
   const { data } = checked
   return (['tactic', 'theorem', 'definition'] as const).flatMap(kind =>
     data[`${kind}s`]

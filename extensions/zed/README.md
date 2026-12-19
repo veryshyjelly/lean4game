@@ -50,8 +50,8 @@ remove any proofs or progress.
 3. Type `rw [g]`. Request completion and hover over `rw`. Try an invalid
    tactic to check diagnostics, then replace it with `rw [h]` on the next line.
    Confirm the terminal previews the proof and a save records completion.
-4. Switching tabs alone is not an LSP edit. For explicit focus, use `focus 1`
-   in the TUI, or run a Zed task with the command below. `$ZED_FILE` and
+4. Switching tabs alone is not an LSP edit. For explicit focus, use the **Levels** tab
+   in the dock, or run a Zed task with the command below. `$ZED_FILE` and
    `$ZED_WORKTREE_ROOT` are Zed **task** variables, not ordinary shell variables.
 
 ```sh

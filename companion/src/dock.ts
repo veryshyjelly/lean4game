@@ -4,9 +4,11 @@ import { emitKeypressEvents, type Key } from 'node:readline'
 import wrap from 'wrap-ansi'
 
 import { coordinator, type View } from './coordinator.ts'
-import { inventory, render } from './panel.ts'
+import { items } from './language.ts'
+import { mouseInput, type Mouse } from './mouse.ts'
+import { render } from './panel.ts'
 import { plain, proofView, revealHint } from './play.ts'
-import type { Workspace } from './workspace.ts'
+import { gameClient, type Workspace } from './workspace.ts'
 
 const help = `1  Chat        h  Show hint
 2  Inventory   /  Search items
@@ -28,6 +30,8 @@ export function dockState() {
     message: '',
     help: false,
     checking: false,
+    detail: '',
+    followSelection: true,
   }
 }
 
@@ -44,11 +48,23 @@ export function screen(
   const width = Math.max(4, columns - 3)
   const paint = (s: string, code: string) =>
     color ? `\x1b[${code}m${s}\x1b[0m` : s
+  const targets = new Map<number, number>()
   const tabs = (
-    width >= 30 ? ['Chat', 'Inventory', 'Levels'] : ['Chat', 'Inv', 'Lv']
+    width >= 31
+      ? ['Chat', 'Inventory', 'Levels']
+      : width >= 20
+        ? ['Chat', 'Inv', 'Lv']
+        : ['', '', '']
   )
     .map((name, i) => {
-      const text = `${i + 1} ${name}`
+      const text = `${i + 1} ${name}`.trim()
+      const start = targets.size + 2
+      for (
+        let x = start;
+        x < start + text.length + (state.tab === i + 1 ? 2 : 0) + 1;
+        x++
+      )
+        targets.set(x, i + 1)
       return state.tab === i + 1
         ? paint(color ? ` ${text} ` : `[${text}]`, '1;94;48;5;236')
         : paint(text, '94')
@@ -63,37 +79,61 @@ export function screen(
     checking: state.checking,
   })
   let footer = '[?] Help   [q] Quit'
+  const entries =
+    state.tab === 2 && checked
+      ? items(checked).filter(({ tile }) =>
+          tile.name.toLowerCase().includes(state.query.toLowerCase()),
+        )
+      : []
+  const rowIndex: number[] = []
   let selectedLine = -1
   if (state.help) {
     body = help
     footer = '[Esc] Back'
-  } else if (state.tab === 3) {
+  } else if (state.tab === 2 && state.detail) {
+    body = state.detail
+    footer = '[Esc] Back to inventory'
+  } else if (state.tab === 3 || state.tab === 2) {
+    const levels = state.tab === 3
     const lines: string[] = []
-    for (const [i, file] of workspace.files.entries()) {
-      if (i === state.selection) selectedLine = lines.length
-      const solved = checked?.progress.data[file.world]?.[file.level]?.completed
-      const text = `${i === state.selection ? '›' : ' '} ${solved ? '✓' : '·'} ${plain(file.world)} / ${String(file.level).padStart(2, '0')}`
-      lines.push(
-        ...wrap(
-          paint(
-            text,
-            i === state.selection ? '1;94' : i === current ? '36' : '2',
-          ),
-          width,
-          { hard: true, trim: false },
-        ).split('\n'),
-      )
+    const count = levels ? workspace.files.length : entries.length
+    state.selection = Math.max(0, Math.min(state.selection, count - 1))
+    for (let i = 0; i < count; i++) {
+      const selected = i === state.selection
+      if (selected) selectedLine = lines.length
+      let text: string
+      if (levels) {
+        const file = workspace.files[i]
+        const solved =
+          checked?.progress.data[file.world]?.[file.level]?.completed
+        text = `${solved ? '✓' : '·'} ${file.world} / ${String(file.level).padStart(2, '0')}`
+      } else {
+        const { tile, kind } = entries[i]
+        text = `${tile.name}  ·  ${kind}`
+      }
+      const parts = wrap(
+        paint(
+          `${selected ? '›' : ' '} ${plain(text)}`,
+          selected ? '1;94' : levels && i === current ? '36' : '0',
+        ),
+        width,
+        { hard: true, trim: false },
+      ).split('\n')
+      lines.push(...parts)
+      for (const _ of parts) rowIndex.push(i)
     }
-    body = lines.join('\n')
-    footer = '[↑↓] Select  [Enter] Focus'
-  } else if (state.tab === 2) {
-    if (checked)
-      body = plain(inventory(checked, state.query)).replaceAll('\n', '\n\n')
-    footer = state.search
-      ? `/ ${plain(state.query)}▏`
-      : '[/] Search   [Esc] Back'
-    if (state.query && !state.search)
-      body = `/ ${plain(state.query)}\n\n${body}`
+    body = count
+      ? lines.join('\n')
+      : checked
+        ? 'No available items match.'
+        : body
+    footer = levels
+      ? '[↑↓] Select  [Enter] Focus'
+      : state.search
+        ? `/ ${plain(state.query)}▏`
+        : state.query
+          ? `[/] ${plain(state.query)}   [Enter] Docs`
+          : '[/] Search   [Enter] Docs'
   } else if (view.error) footer = '[r] Retry   [q] Quit'
   else if (checked && !state.checking) {
     const remaining = proofView(checked).goals[0]?.remaining
@@ -115,7 +155,7 @@ export function screen(
   const bottom = fold(paint(footer, '94')).slice(-2)
   const height = Math.max(1, rows - header.length - bottom.length - 2)
   const lines = selectedLine < 0 ? fold(body) : body.split('\n')
-  if (selectedLine >= 0)
+  if (selectedLine >= 0 && state.followSelection)
     state.scroll = Math.min(
       selectedLine,
       Math.max(state.scroll, selectedLine - height + 1),
@@ -127,7 +167,7 @@ export function screen(
     more || state.scroll
       ? paint(`${state.scroll ? '↑' : ''}${more ? '↓' : ''}`, '2')
       : ''
-  return [
+  const text = [
     ...header,
     ...visible,
     ...Array(height - visible.length).fill(''),
@@ -137,6 +177,38 @@ export function screen(
     .slice(0, Math.max(1, rows - 1))
     .map(line => ' ' + line)
     .join('\r\n')
+  return {
+    text,
+    entries,
+    hit(x: number, y: number) {
+      if (y === 2) return { tab: targets.get(x) }
+      const row = y - header.length - 1
+      if (row >= 0 && row < height)
+        return { item: rowIndex[state.scroll + row] }
+      if (
+        y === rows - 1 &&
+        bottom.length === 1 &&
+        x >= 2 &&
+        x <= footer.length + 1 &&
+        !state.message
+      ) {
+        if (state.help || state.detail) return { key: 'escape' }
+        if (state.search) return {}
+        if (state.tab === 2 && !state.search)
+          return { key: x <= 13 ? '/' : 'return' }
+        if (state.tab === 3) return x >= 15 ? { key: 'return' } : {}
+        const action = footer.match(/^\[(.)\]/)?.[1]
+        if (action)
+          return {
+            key:
+              x >= footer.lastIndexOf('[') + 2
+                ? footer[footer.lastIndexOf('[') + 1]
+                : action,
+          }
+      }
+      return {}
+    },
+  }
 }
 
 export async function dock(workspace: Workspace, initial?: string) {
@@ -145,9 +217,10 @@ export async function dock(workspace: Workspace, initial?: string) {
   const index = () => workspace.files.findIndex(file => file.path === view.path)
   const stopped = Promise.withResolvers<void>()
   let active = false
+  let frame: ReturnType<typeof screen> | undefined
   function draw() {
     if (!active) return
-    const frame = screen(
+    frame = screen(
       workspace,
       view,
       state,
@@ -155,12 +228,18 @@ export async function dock(workspace: Workspace, initial?: string) {
       stdout.rows,
       !process.env.NO_COLOR,
     )
-    stdout.write('\x1b[H' + frame.replaceAll('\r\n', '\x1b[K\r\n') + '\x1b[J')
+    stdout.write(
+      '\x1b[H' + frame.text.replaceAll('\r\n', '\x1b[K\r\n') + '\x1b[J',
+    )
   }
   const service = coordinator(workspace, next => {
     if (view.path !== next.path) {
       state.scroll = 0
-      state.selection = workspace.files.findIndex(f => f.path === next.path)
+      state.detail = ''
+      state.selection =
+        state.tab === 3
+          ? workspace.files.findIndex(f => f.path === next.path)
+          : 0
     }
     state.checking =
       !!view.checked && next.path === view.path && !next.checked && !next.error
@@ -173,13 +252,46 @@ export async function dock(workspace: Workspace, initial?: string) {
     state.scroll = 0
     state.help = false
     state.search = false
-    state.selection = index()
+    state.detail = ''
+    state.followSelection = true
+    state.selection = n === 3 ? index() : 0
   }
   async function focus(i: number) {
     const file = workspace.files[i]
     if (!file) return
     tab(1)
     await service.focus(file.path)
+  }
+  async function select(i: number) {
+    if (state.tab === 3) return focus(i)
+    const item = frame?.entries[i]
+    if (!item || state.tab !== 2) return
+    state.selection = i
+    state.search = false
+    const path = view.path
+    const doc = await gameClient(workspace.server).getDoc(
+      workspace.game,
+      item.kind,
+      item.tile.name,
+    )
+    if (view.path !== path) return
+    state.detail = plain(
+      [item.tile.name, doc.statement, doc.content].filter(Boolean).join('\n\n'),
+    )
+    state.scroll = 0
+  }
+  async function mouse({ button, x, y }: Mouse) {
+    if (button === 64 || button === 65) {
+      state.followSelection = false
+      state.scroll += button === 64 ? -3 : 3
+      return
+    }
+    if (button !== 0 || !frame) return
+    const hit = frame.hit(x, y)
+    state.message = ''
+    if (hit.tab) tab(hit.tab)
+    if (hit.item !== undefined) await select(hit.item)
+    if (hit.key) await press(hit.key, { name: hit.key })
   }
   async function press(text: string, key: Key) {
     state.message = ''
@@ -193,27 +305,34 @@ export async function dock(workspace: Workspace, initial?: string) {
       else if (text && !key.ctrl && !key.meta && state.query.length < 80)
         state.query += plain(text)
       state.scroll = 0
+      state.selection = 0
+      state.followSelection = true
     } else if (text === 'q') stopped.resolve()
     else if (text === '?') {
       state.help = !state.help
+      state.scroll = 0
+    } else if (key.name === 'escape' && state.detail) {
+      state.detail = ''
+      state.followSelection = true
+      state.scroll = 0
+    } else if (key.name === 'escape' && state.help) {
+      state.help = false
       state.scroll = 0
     } else if (key.name === 'escape') tab(1)
     else if (/^[123]$/.test(text)) tab(Number(text))
     else if (key.name === 'tab') tab((state.tab % 3) + 1)
     else if (key.name === 'up' || key.name === 'down') {
       const change = key.name === 'up' ? -1 : 1
-      if (state.tab === 3 && !state.help)
-        state.selection = Math.max(
-          0,
-          Math.min(workspace.files.length - 1, state.selection + change),
-        )
-      else state.scroll += change
+      if (state.tab !== 1 && !state.detail && !state.help) {
+        state.followSelection = true
+        state.selection += change
+      } else state.scroll += change
     } else if (state.help) return
     else if (text === '/') {
       tab(2)
       state.search = true
-    } else if (key.name === 'return' && state.tab === 3)
-      await focus(state.selection)
+    } else if (key.name === 'return' && state.tab !== 1 && !state.detail)
+      await select(state.selection)
     else if (text === 'n' || text === 'p')
       await focus(index() + (text === 'n' ? 1 : -1))
     else if (text === 'r') await focus(index())
@@ -230,19 +349,24 @@ export async function dock(workspace: Workspace, initial?: string) {
   function keypress(text: string, key: Key) {
     if (key.ctrl && ['c', 'd'].includes(key.name ?? ''))
       return stopped.resolve()
+    queue(() => press(text, key))
+  }
+  function queue(action: () => Promise<void>) {
     pending = pending
-      .then(() => press(text, key))
+      .then(action)
       .catch(e => {
         state.message = e.message
       })
       .then(draw)
   }
+  const input = mouseInput(event => queue(() => mouse(event)))
   try {
     await service.start(initial)
     active = true
-    stdout.write('\x1b[?1049h\x1b[?25l')
-    emitKeypressEvents(stdin)
-    stdin.setRawMode(true).on('keypress', keypress).resume()
+    stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
+    emitKeypressEvents(input.keys)
+    input.keys.on('keypress', keypress)
+    stdin.setRawMode(true).setEncoding('utf8').on('data', input.feed).resume()
     stdin.once('end', stopped.resolve)
     stdout.on('resize', draw)
     process.once('SIGTERM', stopped.resolve)
@@ -252,12 +376,14 @@ export async function dock(workspace: Workspace, initial?: string) {
   } finally {
     const restore = active
     active = false
-    stdin.off('keypress', keypress).off('end', stopped.resolve).pause()
+    input.close()
+    stdin.off('data', input.feed).off('end', stopped.resolve).pause()
     stdin.setRawMode(false)
     stdout.off('resize', draw)
     process.off('SIGTERM', stopped.resolve)
     process.off('SIGINT', stopped.resolve)
-    if (restore) stdout.write('\x1b[0m\x1b[?25h\x1b[?1049l')
+    if (restore)
+      stdout.write('\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l')
     await pending
     await service.close()
   }

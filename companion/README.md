@@ -49,7 +49,19 @@ inside the generated workspace instead of the full Compose command. The
 launcher also accepts `lean4game focus HelloWorld/01.leangame` and
 `lean4game check HelloWorld/01.leangame`. Paths are workspace-relative.
 
-### Terminal commands
+### Interactive dock
+
+Click **Chat**, **Inventory**, or **Levels**, or press `1`, `2`, or `3`.
+Use the mouse wheel or arrow keys to browse. Click a row or press Enter to
+read an item's game documentation or focus a level. Level focus updates the
+dock; it does not switch Zed tabs. In Inventory, click **Search** or press
+`/` and type to filter. Enter accepts the filter; Esc cancels it.
+
+Press `h` to reveal a hint, `n` / `p` to move between levels, `r` to retry,
+`?` for help, or `q` to quit. Esc returns from documentation to Inventory.
+Mouse controls require a terminal that forwards SGR mouse reports.
+
+### Line commands (piped input or `TERM=dumb`)
 
 | Command | Effect |
 | --- | --- |
