@@ -1,0 +1,160 @@
+import { relative, resolve, isAbsolute } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { createMessageConnection } from 'vscode-jsonrpc/node'
+
+import { coordinator, type View } from './coordinator.ts'
+import type { Checked } from './play.ts'
+import { resolveLevel, type Workspace } from './workspace.ts'
+
+type Document = {
+  uri: string
+  path: string
+  text: string
+  version: number
+  checked?: Checked
+}
+type Identifier = { uri: string; version: number }
+
+export function diagnostics({ proof, result }: Checked) {
+  return result.steps.flatMap(step =>
+    step.diagnostics.map(d => {
+      const start = proof.sourcePosition(d.line, d.character) ?? {
+        line: 0,
+        character: 0,
+      }
+      return {
+        source: 'Lean4Game',
+        message: d.message,
+        severity: d.severity,
+        range: { start, end: start },
+      }
+    }),
+  )
+}
+
+/** The editor and Docker may see the same workspace at different absolute paths. */
+export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
+  const rpc = createMessageConnection(process.stdin, process.stdout)
+  const docs = new Map<string, Document>()
+  function report(doc: Document) {
+    void rpc.sendNotification('textDocument/publishDiagnostics', {
+      uri: doc.uri,
+      version: doc.version,
+      diagnostics: doc.checked ? diagnostics(doc.checked) : [],
+    })
+  }
+  const service = coordinator(
+    workspace,
+    (view: View) => {
+      for (const doc of docs.values()) {
+        if (view.path !== doc.path || view.version !== doc.version) continue
+        if (view.error)
+          void rpc.sendNotification('window/logMessage', {
+            type: 1,
+            message: view.error,
+          })
+        if (view.checked?.text !== doc.text) continue
+        doc.checked = view.checked
+        report(doc)
+      }
+    },
+    'editor',
+  )
+  await service.start()
+  let closing: Promise<void> | undefined
+  let pending = Promise.resolve()
+  function enqueue(task: () => Promise<void>) {
+    if (!closing)
+      pending = pending.then(task).catch(error => console.error(error.message))
+  }
+  function shutdown() {
+    return (closing ??= pending.then(() => service.close()))
+  }
+  async function exit() {
+    if (!closing) process.exitCode = 1
+    await shutdown()
+    rpc.dispose()
+    process.stdin.pause()
+  }
+  rpc.onRequest('initialize', () => ({
+    capabilities: {
+      textDocumentSync: { openClose: true, change: 1, save: true },
+    },
+  }))
+  rpc.onRequest('shutdown', async () => {
+    await shutdown()
+    return null
+  })
+  rpc.onNotification('exit', () => void exit())
+  rpc.onClose(() => void exit())
+  process.stdin.once('end', () => void exit())
+  function update(doc: Document) {
+    docs.set(doc.uri, doc)
+    return service.edit({
+      path: doc.path,
+      buffer: { version: doc.version, text: doc.text },
+    })
+  }
+  rpc.onNotification(
+    'textDocument/didOpen',
+    ({ textDocument: d }: { textDocument: Identifier & { text: string } }) =>
+      enqueue(async () => {
+        if (!d.uri.startsWith('file:')) return
+        const path = relative(clientRoot, fileURLToPath(d.uri))
+        if (isAbsolute(path) || path.startsWith('../')) return
+        const file = await resolveLevel(
+          workspace,
+          resolve(workspace.root, path),
+        )
+        if (file)
+          await update({
+            uri: d.uri,
+            path: file.path,
+            version: d.version,
+            text: d.text,
+          })
+      }),
+  )
+  rpc.onNotification(
+    'textDocument/didChange',
+    ({
+      textDocument: d,
+      contentChanges,
+    }: {
+      textDocument: Identifier
+      contentChanges: { text: string }[]
+    }) =>
+      enqueue(async () => {
+        const doc = docs.get(d.uri)
+        const change = contentChanges.at(-1)
+        if (!doc || d.version <= doc.version || !change) return
+        const next = { ...doc, text: change.text, version: d.version }
+        if (doc.checked) {
+          next.checked = undefined
+          report(next)
+        }
+        await update(next)
+      }),
+  )
+  rpc.onNotification(
+    'textDocument/didSave',
+    ({ textDocument }: { textDocument: Identifier }) =>
+      enqueue(async () => {
+        const doc = docs.get(textDocument.uri)
+        if (doc) await service.edit({ path: doc.path, save: true })
+      }),
+  )
+  rpc.onNotification(
+    'textDocument/didClose',
+    ({ textDocument }: { textDocument: Identifier }) =>
+      enqueue(async () => {
+        const doc = docs.get(textDocument.uri)
+        if (!doc) return
+        docs.delete(doc.uri)
+        report({ ...doc, checked: undefined })
+        await service.edit({ path: doc.path })
+      }),
+  )
+  rpc.listen()
+}

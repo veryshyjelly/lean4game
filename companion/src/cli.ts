@@ -1,12 +1,13 @@
 import { parseArgs } from 'node:util'
 
 import { requestFocus } from './coordinator.ts'
+import { lsp } from './lsp.ts'
 import { checkFile, transcript } from './play.ts'
 import { terminal } from './terminal.ts'
 import { loadWorkspace, openWorkspace } from './workspace.ts'
 
 const usage =
-  'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame'
+  'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -16,6 +17,13 @@ async function main() {
       help: { type: 'boolean', short: 'h' },
     },
   })
+  if (
+    positionals[0] === 'lsp' &&
+    positionals.length <= 2 &&
+    !values.server &&
+    !values.help
+  )
+    return lsp(await loadWorkspace('.'), positionals[1])
   if (values.help) return console.log(usage)
   if (positionals[0] === 'tui' && positionals.length <= 2 && !values.server)
     return terminal(await loadWorkspace('.'), positionals[1])

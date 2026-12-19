@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { createMessageConnection } from 'vscode-jsonrpc/node'
+
 import { coordinator, requestFocus } from '../src/coordinator.ts'
 import {
   checkFile,
@@ -313,3 +315,92 @@ test(
     assert.equal(requests.filter(url => url.endsWith('/stop')).length, 1)
   },
 )
+
+for (const withTerminal of [false, true])
+  test(
+    `stdio LSP with terminal=${withTerminal} checks only registered versions and recovers expired sessions`,
+    { timeout: 6500 },
+    async t => {
+      let expired = true
+      const { root, workspace, checks, requests } = await game(t, (_, res) => {
+        if (expired) {
+          expired = false
+          return res.writeHead(404).end()
+        }
+        res.end(
+          JSON.stringify({
+            completed: false,
+            steps: [
+              {
+                goals: [],
+                diagnostics: [
+                  { severity: 2, line: 0, character: 5, message: 'restricted' },
+                ],
+              },
+            ],
+          }),
+        )
+      })
+      const home = join(root, '..')
+      const trust = join(home, '.lean4game')
+      await rename(join(home, 'trust'), trust)
+      const terminal = coordinator(workspace, () => {})
+      if (withTerminal) await terminal.start(second, trust)
+      const child = spawn(
+        process.execPath,
+        [
+          fileURLToPath(new URL('../src/cli.ts', import.meta.url)),
+          'lsp',
+          '/host',
+        ],
+        {
+          cwd: root,
+          env: { ...process.env, HOME: home },
+          stdio: ['pipe', 'pipe', 'inherit'],
+        },
+      )
+      t.after(() => child.kill())
+      const exited = once(child, 'exit')
+      const rpc = createMessageConnection(child.stdout, child.stdin)
+      const result = Promise.withResolvers()
+      rpc.onNotification('textDocument/publishDiagnostics', p =>
+        result.resolve(p),
+      )
+      rpc.listen()
+      const { capabilities } = await rpc.sendRequest('initialize', {})
+      assert.equal(capabilities.textDocumentSync.change, 1)
+      await rpc.sendNotification('initialized', {})
+      const uri = `file:///host/${first}`
+      for (const name of ['other.lean', 'World/other.leangame', first])
+        await rpc.sendNotification('textDocument/didOpen', {
+          textDocument: {
+            uri: `file:///host/${name}`,
+            version: 1,
+            text: 'old',
+          },
+        })
+      for (const version of [3, 2])
+        await rpc.sendNotification('textDocument/didChange', {
+          textDocument: { uri, version },
+          contentChanges: [{ text: version === 3 ? '\n    𝔸 h' : 'stale' }],
+        })
+      const p = await result.promise
+      assert.equal(p.version, 3)
+      assert.equal(p.uri, uri)
+      assert.equal(p.diagnostics[0].severity, 2)
+      assert.deepEqual(p.diagnostics[0].range.start, { line: 1, character: 7 })
+      assert.ok(
+        checks.filter(c => c.level === 1).every(c => c.tactics[0] === '𝔸 h'),
+      )
+      assert.equal(requests.filter(u => u.includes('/start/')).length, 2)
+      await rpc.sendRequest('shutdown')
+      await rpc.sendNotification('exit')
+      assert.equal((await exited)[0], 0)
+      rpc.dispose()
+      if (withTerminal) {
+        assert.ok(!requests.some(u => u.endsWith('/stop')))
+        await terminal.close()
+      }
+      assert.equal(requests.filter(u => u.endsWith('/stop')).length, 1)
+    },
+  )
