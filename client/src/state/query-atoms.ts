@@ -1,8 +1,8 @@
+import type { ApiLevelData } from '@lean4game/shared/api'
 import { atom } from 'jotai'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiLevelData } from '@lean4game/shared/api'
-import { fetchJson, gameDataUrl, retryUnlessClientError } from '../utils/fetch'
+import { games, retryUnlessClientError } from '../utils/fetch'
 import { gameInfoAtomFamily } from './game-info-atoms'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from './location-atoms'
 
@@ -32,13 +32,7 @@ export const levelInfoAtom = atomWithQuery<ApiLevelData>(get => {
   const levelId = get(levelIdAtom)
   return {
     queryKey: ['levelInfo', gameId, worldId, levelId],
-    queryFn: () =>
-      fetchJson<ApiLevelData>(
-        gameDataUrl(
-          gameId!,
-          `level/${encodeURIComponent(worldId!)}/${levelId}`,
-        ),
-      ),
+    queryFn: () => games.getLevel(gameId!, worldId!, levelId!),
     retry: retryUnlessClientError,
     enabled:
       gameId !== undefined && worldId !== undefined && levelId !== undefined,

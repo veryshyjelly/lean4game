@@ -1,14 +1,18 @@
+import type {
+  ApiDoc,
+  ApiInventoryOverview,
+  ApiInventoryTile,
+} from '@lean4game/shared/api'
 import { type Atom, atom } from 'jotai'
 import { atomEffect } from 'jotai-effect'
 import { atomFamily } from 'jotai-family'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiDoc, ApiInventoryOverview, ApiInventoryTile } from '@lean4game/shared/api'
 import { gameIdAtom, levelIdAtom, worldIdAtom } from '../state/location-atoms'
 import { preferencesAtom } from '../state/preferences-atoms'
 import { completedAtom, progressAtom } from '../state/progress-atoms'
 import { levelInfoAtom } from '../state/query-atoms'
-import { fetchJson, gameDataUrl } from '../utils/fetch'
+import { games } from '../utils/fetch'
 
 /** Valid inventory tabs */
 export const InventoryTab = {
@@ -24,8 +28,7 @@ export const inventoryOverviewAtom = atomWithQuery<ApiInventoryOverview>(
     const gameId = get(gameIdAtom)
     return {
       queryKey: ['inventoryOverview', gameId],
-      queryFn: () =>
-        fetchJson<ApiInventoryOverview>(gameDataUrl(gameId!, 'inventory')),
+      queryFn: () => games.getInventory(gameId!),
       enabled: gameId !== undefined,
     }
   },
@@ -38,10 +41,7 @@ export const docAtomFamily = atomFamily(
       const gameId = get(gameIdAtom)
       return {
         queryKey: ['doc', gameId, tab, name],
-        queryFn: () =>
-          fetchJson<ApiDoc>(
-            gameDataUrl(gameId!, `doc/${tab}/${encodeURIComponent(name)}`),
-          ),
+        queryFn: () => games.getDoc(gameId!, tab, name),
         enabled: gameId !== undefined,
       }
     }),

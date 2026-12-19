@@ -1,8 +1,8 @@
+import type { ApiGameData } from '@lean4game/shared/api'
 import { atomFamily } from 'jotai-family'
 import { atomWithQuery } from 'jotai-tanstack-query'
 
-import type { ApiGameData } from '@lean4game/shared/api'
-import { fetchJson, gameDataUrl, retryUnlessClientError } from '../utils/fetch'
+import { games, retryUnlessClientError } from '../utils/fetch'
 
 /**
  * The `game.json` of the game `gameId`, e.g. `g/owner/repo`. In its own file, as
@@ -11,7 +11,7 @@ import { fetchJson, gameDataUrl, retryUnlessClientError } from '../utils/fetch'
 export const gameInfoAtomFamily = atomFamily((gameId: string) =>
   atomWithQuery<ApiGameData>(() => ({
     queryKey: ['gameInfo', gameId],
-    queryFn: () => fetchJson<ApiGameData>(gameDataUrl(gameId, 'game')),
+    queryFn: () => games.getGame(gameId),
     enabled: gameId.length > 0,
     retry: retryUnlessClientError,
   })),
