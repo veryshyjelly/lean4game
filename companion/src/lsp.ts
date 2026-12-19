@@ -8,6 +8,7 @@ import { coordinator, type View } from './coordinator.ts'
 import { completions, hover } from './language.ts'
 import type { Checked } from './play.ts'
 import { hasQuestion, question } from './question.ts'
+import { symbolCompletions } from './symbols.ts'
 import { resolveLevel, type Workspace } from './workspace.ts'
 
 type Document = {
@@ -119,7 +120,7 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
         executeCommandProvider: {
           commands: Object.keys(dockKeys).map(name => `lean4game.${name}`),
         },
-        completionProvider: {},
+        completionProvider: { triggerCharacters: ['\\'] },
         hoverProvider: true,
         textDocumentSync: { openClose: true, change: 1, save: true },
       },
@@ -173,15 +174,19 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
     textDocument: { uri: string }
     position: { line: number; character: number }
   }
-  rpc.onRequest(
+  type CompletionResult =
+    | ReturnType<typeof completions>
+    | NonNullable<ReturnType<typeof symbolCompletions>>
+  rpc.onRequest<CompletionResult, unknown>(
     'textDocument/completion',
     async ({ textDocument, position }: At) => {
       await pending
       const doc = docs.get(textDocument.uri)
-      const checked = doc?.checked ?? doc?.previous
-      return doc && checked
-        ? completions(checked, doc.text, position.line, snippets)
-        : []
+      if (!doc) return []
+      const symbols = symbolCompletions(doc.text, position, snippets)
+      if (symbols) return symbols
+      const checked = doc.checked ?? doc.previous
+      return checked ? completions(checked, doc.text, position.line, snippets) : []
     },
   )
   rpc.onRequest(

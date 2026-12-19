@@ -398,9 +398,18 @@ for (const withTerminal of [false, true])
           textDocument: {
             uri: `file:///host/${name}`,
             version: 1,
-            text: 'old',
+            text: '𝔸 \\dvd suffix',
           },
         })
+      assert.deepEqual(capabilities.completionProvider.triggerCharacters, ['\\'])
+      const symbols = await rpc.sendRequest('textDocument/completion', {
+        textDocument: { uri }, position: { line: 0, character: 7 },
+      })
+      assert.equal(symbols.isIncomplete, true)
+      assert.deepEqual(symbols.items[0].textEdit, {
+        range: { start: { line: 0, character: 3 }, end: { line: 0, character: 7 } },
+        newText: '∣',
+      })
       for (const version of [3, 2])
         await rpc.sendNotification('textDocument/didChange', {
           textDocument: { uri, version },
