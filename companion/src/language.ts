@@ -30,6 +30,47 @@ export function items(checked: Checked, mode: 'visible' | 'completion' = 'visibl
   )
 }
 
+// Anonymous examples carry no namespace. Only infer one if the available
+// theorems agree. Use the full inventory, not the current search results.
+function levelNamespace(checked: Checked, inventory: ReturnType<typeof items>) {
+  const prefix = (name: string) => name.slice(0, name.lastIndexOf('.') + 1)
+  const statement = checked.data.statementName ?? ''
+  if (statement !== '[anonymous]') return prefix(statement)
+  const namespaces = new Set(
+    inventory
+      .filter(item => item.kind === 'theorem')
+      .map(({ tile }) => prefix(tile.name)),
+  )
+  return namespaces.size === 1 ? [...namespaces][0] : ''
+}
+
+/** Shorten direct members only, leaving lookup keys and proof source untouched. */
+export function statementFormatter(checked: Checked) {
+  const inventory = items(checked)
+  const namespace = levelNamespace(checked, inventory)
+  const reserved = new Set<string>()
+  for (const { tile } of inventory) {
+    const short = tile.name.slice(tile.name.lastIndexOf('.') + 1)
+    if (tile.name !== namespace + short) reserved.add(short)
+  }
+  return (statement: string) => {
+    if (!namespace) return statement
+    const names = /"(?:\\.|[^"\\])*"|«[^»]*»|[\p{L}\p{M}\p{N}_'!?]+(?:\.[\p{L}\p{M}\p{N}_'!?]+)+/gu
+    const tokens = statement.match(names) ?? []
+    const conflicts = new Set(reserved)
+    for (const token of tokens) {
+      const short = token.slice(token.lastIndexOf('.') + 1)
+      if (token !== namespace + short) conflicts.add(short)
+    }
+    return statement.replace(names, token => {
+      const short = token.slice(namespace.length)
+      return token.startsWith(namespace) && !short.includes('.') && !conflicts.has(short)
+        ? short
+        : token
+    })
+  }
+}
+
 // Use only fully preceding steps that still match the checked text while typing.
 function locals(checked: Checked, text: string, line: number) {
   const prefix = parseDocument(text.split('\n').slice(0, line).join('\n')).steps
@@ -74,17 +115,7 @@ export function completions(
     })
   }
 
-  // Anonymous examples carry no namespace. Only infer one if the available
-  // theorems agree; still require each game-provided display name to match.
-  const prefix = (name: string) => name.slice(0, name.lastIndexOf('.') + 1)
-  const statement = checked.data.statementName ?? ''
-  let namespace = prefix(statement)
-  if (statement === '[anonymous]') {
-    const namespaces = new Set(
-      inventory.filter(item => item.kind === 'theorem').map(({ tile }) => prefix(tile.name)),
-    )
-    if (namespaces.size === 1) namespace = [...namespaces][0]
-  }
+  const namespace = levelNamespace(checked, inventory)
   const counts = new Map<string, number>()
   for (const { tile } of inventory) {
     const short = tile.name.slice(tile.name.lastIndexOf('.') + 1)

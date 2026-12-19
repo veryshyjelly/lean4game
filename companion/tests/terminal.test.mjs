@@ -308,3 +308,21 @@ test('guide continuations align with the left margin after an exact-width row', 
     ])
   }
 })
+
+test('inventory shortens local names in summaries and details, not lookup keys', () => {
+  const workspace = { game: 'a/b', files: [checked.file] }
+  const tile = {
+    name: 'MyNat.add_succ', displayName: 'add_succ',
+    altTitle: '(a d : ℕ) : a + MyNat.succ d = MyNat.succ (a + d)',
+  }
+  const data = { statementName: '[anonymous]', tactics: [], theorems: [tile], definitions: [] }
+  const draw = detail => screen(workspace, { path, checked: { ...checked, data } },
+    { ...dockState(), tab: 2, detail }, 76, 32, false)
+  const list = draw('')
+  assert.equal(list.entries[0].tile.name, 'MyNat.add_succ')
+  assert.ok(list.text.includes('a + succ d = succ (a + d)'))
+  const detail = statement => draw({ name: 'add_succ', statement }).text
+  assert.ok(detail(tile.altTitle).includes('a + succ d = succ (a + d)'))
+  for (const line of ['MyNat.succ n = Nat.succ n', 'Other.MyNat.succ MyNat.Inner.x', '"MyNat.succ"'])
+    assert.ok(detail(line).includes(line))
+})

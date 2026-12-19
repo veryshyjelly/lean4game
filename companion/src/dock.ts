@@ -7,7 +7,7 @@ import wrap from 'wrap-ansi'
 
 import { dockKeys } from './commands.ts'
 import { coordinator, type View } from './coordinator.ts'
-import { items } from './language.ts'
+import { items, statementFormatter } from './language.ts'
 import { markdown } from './markdown.ts'
 import { mouseInput, type Mouse } from './mouse.ts'
 import { panels } from './panel.ts'
@@ -122,6 +122,9 @@ export function screen(
   })
   let body = proof.body
   let footer = '[?] Help   [q] Quit'
+  const statement = state.tab === 2 && checked && checked.data.theorems
+    ? statementFormatter(checked)
+    : (text: string) => text
   const entries =
     state.tab === 2 && !state.detail && checked
       ? items(checked).filter(({ tile }) =>
@@ -140,7 +143,7 @@ export function screen(
         ? markdown(detail, width, color)
         : [
             paint(plain(detail.name), '1;36'),
-            detail.statement && paint(plain(detail.statement), '95'),
+            detail.statement && paint(statement(plain(detail.statement)), '95'),
             detail.content &&
               markdown(
                 detail.content.replace(/^\*\(lean docstring\)\*\\?\r?\n/, ''),
@@ -239,7 +242,7 @@ export function screen(
           row(gloss ? `${title}  ${gloss}` : title, i)
         } else {
           row(title, i)
-          if (summary) row(`  ${summary}`, i)
+          if (summary) row(`  ${statement(summary)}`, i)
         }
       }
     }
