@@ -1,19 +1,29 @@
 import { parseArgs } from 'node:util'
 
-import { requestFocus } from './coordinator.ts'
+import { catalog, resolveGame } from './catalog.ts'
+import { requestFocus, resumeLevel } from './coordinator.ts'
 import { lsp } from './lsp.ts'
 import { checkFile, transcript } from './play.ts'
 import { terminal } from './terminal.ts'
-import { firstLevel, loadWorkspace, openWorkspace } from './workspace.ts'
+import {
+  gameClient,
+  materialize,
+  serverUrl,
+  socketPath,
+  firstLevel,
+  loadWorkspace,
+  openWorkspace,
+} from './workspace.ts'
 
 const usage =
-  'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
+  'Usage: lean4game ls --server URL\n       lean4game open [OWNER/]GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame\n       lean4game tui [FILE.leangame]\n       lean4game focus FILE.leangame\n       lean4game lsp [CLIENT_ROOT]'
 
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
       server: { type: 'string' },
+      'print-path': { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   })
@@ -45,10 +55,27 @@ async function main() {
     if (!checked.result.completed) process.exitCode = 1
     return
   }
-  const [command, game, dir = '.'] = positionals
-  if (command !== 'open' || !game || !values.server || positionals.length > 3)
+  const [command, name, dir = '.'] = positionals
+  if (command === 'ls' && positionals.length === 1 && values.server) {
+    console.log(catalog(await gameClient(serverUrl(values.server)).listGames()))
+    return
+  }
+  if (command !== 'open' || !name || !values.server || positionals.length > 3)
     throw new Error(usage)
-  const workspace = await openWorkspace(dir, values.server, game)
+  const server = serverUrl(values.server)
+  const game = name.includes('/')
+    ? name
+    : resolveGame(await gameClient(server).listGames(), name)
+  const workspace = await openWorkspace(dir, server, game)
+  if (values['print-path']) {
+    const file = await resumeLevel(
+      workspace,
+      (await socketPath(workspace)) + '.last',
+    )
+    await materialize(workspace, file.path)
+    console.log(file.path)
+    return
+  }
   console.log(`${workspace.game} at ${workspace.server}`)
   console.log(
     `Start: ${firstLevel(workspace).path} · ${workspace.files.length} levels`,

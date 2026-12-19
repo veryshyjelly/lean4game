@@ -46,7 +46,7 @@ export function gameClient(server: string) {
   )
 }
 
-function serverUrl(input: string) {
+export function serverUrl(input: string) {
   const url = new URL(input)
   if (
     !['https:', 'http:'].includes(url.protocol) ||

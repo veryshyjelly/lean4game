@@ -33,6 +33,21 @@ type Role = 'terminal' | 'editor'
 type BufferState = { text: string; version: number }
 type Edit = { path: string; buffer?: BufferState; save?: boolean }
 
+export async function resumeLevel(workspace: Workspace, sessionPath: string) {
+  const saved = await readFile(sessionPath, 'utf8').catch(() => '')
+  const graph = navigation(
+    workspace.files,
+    workspace.edges ?? [],
+    await readProgress(workspace),
+  )
+  const last = workspace.files.find(
+    file => file.path === saved && graph.available(file),
+  )
+  return (
+    last ?? graph.worlds.find(w => w.next)?.next ?? graph.worlds[0].levels[0]
+  )
+}
+
 /** One scheduler per trusted workspace, hosted by whichever client starts first. */
 function host(workspace: Workspace, sessionPath: string) {
   const player = createPlayer(workspace)
@@ -41,20 +56,6 @@ function host(workspace: Workspace, sessionPath: string) {
   const unwatch = new Map<string, () => void>()
   let saving = Promise.resolve()
   let lastPath = ''
-  async function resume() {
-    const saved = await readFile(sessionPath, 'utf8').catch(() => '')
-    const graph = navigation(
-      workspace.files,
-      workspace.edges ?? [],
-      await readProgress(workspace),
-    )
-    const last = workspace.files.find(
-      file => file.path === saved && graph.available(file),
-    )
-    return (
-      last ?? graph.worlds.find(w => w.next)?.next ?? graph.worlds[0].levels[0]
-    )
-  }
   let timer: NodeJS.Timeout | undefined, keepalive: NodeJS.Timeout | undefined
   let revision = 0
   let view: View | undefined
@@ -197,7 +198,9 @@ function host(workspace: Workspace, sessionPath: string) {
       if (view) void rpc.sendNotification('view', view)
       return view?.path ?? null
     })
-    rpc.onRequest('resume', async () => focus((await resume()).path))
+    rpc.onRequest('resume', async () =>
+      focus((await resumeLevel(workspace, sessionPath)).path),
+    )
     rpc.onRequest('focus', ({ path }: { path: string }) => focus(path))
     rpc.onNotification('edit', (event: Edit) => {
       if (role === 'editor') edit(event)
