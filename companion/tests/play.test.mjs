@@ -119,3 +119,44 @@ test('keep malformed saves untouched and close Lean after a timeout', async t =>
   assert.equal(requests.length, count)
   assert.equal(await readFile(path, 'utf8'), 'not JSON')
 })
+
+test('a persistent player shares one instance and reveals hidden hints only on request', async t => {
+  const { createPlayer, revealHint } = await import('../src/play.ts')
+  const { workspace, requests } = await game(t)
+  const player = createPlayer(workspace)
+  await player.check(first)
+  const current = await player.check(second)
+  assert.doesNotMatch(transcript(current), /secret/)
+  await revealHint(workspace, current)
+  assert.match(transcript(current), /secret/)
+  await assert.rejects(revealHint(workspace, current), /No further/)
+  assert.match(transcript(await player.check(second)), /secret/)
+  await player.keepAlive()
+  await player.close()
+  assert.equal(requests.filter(url => url.includes('/start/')).length, 1)
+  assert.equal(requests.filter(url => url.endsWith('/stop')).length, 1)
+  assert.deepEqual((await readProgress(workspace)).data.World[2].help, [0])
+})
+
+test('switching focus during a check suppresses the old completion', async t => {
+  const { createPlayer } = await import('../src/play.ts')
+  const started = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  let initial = true
+  const { workspace } = await game(t, async () => {
+    if (initial) {
+      initial = false
+      started.resolve()
+      await release.promise
+    }
+  })
+  const player = createPlayer(workspace)
+  const old = player.check(first)
+  await started.promise
+  const current = player.check(second)
+  release.resolve()
+  await assert.rejects(old)
+  assert.equal((await current).file.level, 2)
+  assert.equal((await readProgress(workspace)).data.World[1], undefined)
+  await player.close()
+})

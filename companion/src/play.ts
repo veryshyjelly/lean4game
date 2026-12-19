@@ -2,7 +2,7 @@ import { constants } from 'node:fs'
 import { mkdir, open, readFile, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import type { ApiProofCheckResult } from '@lean4game/shared/api'
+import type { GameSession } from '@lean4game/shared/client'
 import {
   earnsCompletion,
   levelRewards,
@@ -52,71 +52,146 @@ async function readProof(workspace: Workspace, filename: string) {
   }
 }
 
-/** A one-shot invocation owns its Lean session. Never submit unrelated files. */
-export async function checkFile(workspace: Workspace, filename: string) {
-  const { file, text } = await readProof(workspace, filename)
-  const { world, level } = file
-  const proof = parseProof(text)
-  const { inventory, difficulty } = await readProgress(workspace)
-  const client = gameClient(workspace.server)
-  const data = await client.getLevel(workspace.game, world, level)
-  const session = await client.openSession(workspace.game)
-  let result: ApiProofCheckResult
-  try {
-    result = await session.check({
-      world,
-      level,
-      difficulty,
-      inventory,
-      tactics: proof.steps,
-    })
-  } finally {
-    await session.close()
-  }
-
+async function updateProgress(
+  workspace: Workspace,
+  change: (progress: GameProgress) => Promise<void>,
+) {
   const { path } = await progressPath(workspace)
   // Serialize the read/merge/rename so simultaneous checks cannot lose another level.
   const lock = `${path}.lock`
   await mkdir(lock, { mode: 0o700 })
   try {
     const progress = await readProgress(workspace)
-    if (
-      (await readProof(workspace, filename)).text !== text ||
-      progress.difficulty !== difficulty
-    )
-      throw new Error('Proof or difficulty changed during check; check again')
-    const prior = Object.hasOwn(progress.data, world)
-      ? progress.data[world]
-      : { readIntro: false }
-    const old = prior[level]
-    const completed = old?.completed || earnsCompletion(result, true)
-    const next = {
-      ...prior,
-      [level]: {
-        proof: proof.steps,
-        completed,
-        help: old?.help ?? [],
-        selections: old?.selections ?? [],
-      },
-    }
-    progress.data = { ...progress.data, [world]: next }
-    if (completed)
-      progress.inventory = mergeInventory(
-        progress.inventory,
-        levelRewards(data),
-      )
+    await change(progress)
     await atomicWrite(path, JSON.stringify(progress, null, 2) + '\n')
+    return progress
   } finally {
     await rmdir(lock)
   }
-  return { file, proof, result }
 }
 
-export function transcript({
-  file,
-  proof,
-  result,
-}: Awaited<ReturnType<typeof checkFile>>) {
+/** A player owns one server instance. A new focus or save invalidates older work. */
+export function createPlayer(workspace: Workspace) {
+  const client = gameClient(workspace.server)
+  let session: GameSession | undefined
+  let active: AbortController | undefined
+  let pending: Promise<unknown> = Promise.resolve()
+  let closed = false
+
+  async function check(filename: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const { file, text } = await readProof(workspace, filename)
+    const { world, level } = file
+    const proof = parseProof(text)
+    const { inventory, difficulty } = await readProgress(workspace)
+    const data = await client.getLevel(workspace.game, world, level)
+    signal.throwIfAborted()
+    session ??= await client.openSession(workspace.game)
+    signal.throwIfAborted()
+    const result = await session.check(
+      { world, level, difficulty, inventory, tactics: proof.steps },
+      signal,
+    )
+    const progress = await updateProgress(workspace, async progress => {
+      if (
+        (await readProof(workspace, filename)).text !== text ||
+        progress.difficulty !== difficulty
+      )
+        throw new Error('Proof or difficulty changed during check; check again')
+      const prior = Object.hasOwn(progress.data, world)
+        ? progress.data[world]
+        : { readIntro: false }
+      const old = prior[level]
+      const completed = old?.completed || earnsCompletion(result, true)
+      const next = {
+        ...prior,
+        [level]: {
+          proof: proof.steps,
+          completed,
+          help: old?.help ?? [],
+          selections: old?.selections ?? [],
+        },
+      }
+      progress.data = { ...progress.data, [world]: next }
+      if (completed)
+        progress.inventory = mergeInventory(
+          progress.inventory,
+          levelRewards(data),
+        )
+      signal.throwIfAborted()
+    })
+    return { file, proof, result, data, progress, text }
+  }
+
+  function cancel() {
+    active?.abort()
+  }
+  return {
+    cancel,
+    check(filename: string) {
+      if (closed) throw new Error('Player closed')
+      cancel()
+      active = new AbortController()
+      const { signal } = active
+      const task = pending.then(() => check(filename, signal))
+      pending = task.catch(() => {})
+      return task
+    },
+    async keepAlive() {
+      await session?.keepAlive()
+    },
+    async close() {
+      closed = true
+      cancel()
+      await pending
+      await session?.close()
+    },
+  }
+}
+
+export async function checkFile(workspace: Workspace, filename: string) {
+  const player = createPlayer(workspace)
+  try {
+    return await player.check(filename)
+  } finally {
+    await player.close()
+  }
+}
+
+export type Checked = Awaited<ReturnType<typeof checkFile>>
+
+function hintStep({ result }: Checked) {
+  const { steps } = result
+  const failed =
+    steps.length > 1 && steps.at(-1)?.diagnostics.some(d => d.severity === 1)
+  return steps.length - (failed ? 2 : 1)
+}
+
+export async function revealHint(workspace: Workspace, checked: Checked) {
+  const { file, result, text } = checked
+  const index = hintStep(checked)
+  const hidden =
+    result.steps[index]?.goals[0]?.hints.filter(hint => hint.hidden) ?? []
+  checked.progress = await updateProgress(workspace, async progress => {
+    const saved = progress.data[file.world]?.[file.level]
+    if (
+      !saved ||
+      (await readProof(workspace, file.path)).text !== text ||
+      JSON.stringify(saved.proof) !== JSON.stringify(checked.proof.steps)
+    )
+      throw new Error('Proof changed; retry before revealing hints')
+    if (saved.help.filter(i => i === index).length >= hidden.length)
+      throw new Error('No further hints for this step')
+    saved.help.push(index)
+  })
+}
+
+export function plain(text: string) {
+  return text.replace(/[^\P{Cc}\n\t]/gu, '')
+}
+
+export function transcript(checked: Checked) {
+  const { file, proof, result, progress } = checked
   const lines = [`${file.world} · Level ${file.level}`]
   for (const step of result.steps)
     for (const diagnostic of step.diagnostics) {
@@ -124,12 +199,15 @@ export function transcript({
       const location = pos ? `:${pos.line + 1}:${pos.character + 1}` : ''
       lines.push(`${file.path}${location}: ${diagnostic.message}`)
     }
-  for (const goal of result.steps.at(-1)?.goals ?? []) {
+  const index = hintStep(checked)
+  const help = progress.data[file.world]?.[file.level]?.help ?? []
+  let revealed = help.filter(i => i === index).length
+  for (const goal of result.steps[index]?.goals ?? []) {
     for (const hyp of goal.hyps)
       lines.push(`${hyp.names.join(' ')} : ${hyp.type}`)
     lines.push(`⊢ ${goal.type}`)
     for (const hint of goal.hints)
-      if (!hint.hidden) lines.push(`Hint: ${hint.text}`)
+      if (!hint.hidden || revealed-- > 0) lines.push(`Hint: ${hint.text}`)
   }
   lines.push(
     result.completed
@@ -139,5 +217,5 @@ export function transcript({
         : 'Incomplete',
   )
   // Game-authored strings are data, never terminal control sequences.
-  return lines.join('\n').replace(/[^\P{Cc}\n\t]/gu, '')
+  return plain(lines.join('\n'))
 }
