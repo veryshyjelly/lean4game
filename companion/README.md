@@ -6,6 +6,34 @@ a browser session or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
 and automatic startup, see the [Zed preview](../extensions/zed/README.md).
 
+## Browse and open games from anywhere
+
+Build `docker compose build companion` once from the repository root and put
+its `extensions/zed/bin` directory on your PATH. The launcher uses Docker for
+catalog and game requests. No local Lean installation is needed.
+
+```sh
+lean4game ls                       # all published games, IDs and level counts
+lean4game open nng4                # create or resume; open the proof in Zed
+lean4game open leanprover-community/nng4 --no-editor
+lean4game config                   # show current settings
+lean4game config --workspace "$HOME/Math Proofs"
+lean4game config --server https://adam.math.hhu.de
+```
+
+The defaults are `~/Lean4GameProofs` and `https://adam.math.hhu.de`. Game
+folders use the repository name. A short name must be unique; use the full ID
+for ambiguous or unlisted games. Existing folders cannot switch owners or
+servers. Choose a different workspace base for a name collision. Changing the
+base does not move existing proofs. `config` (also `configure`) stores settings
+under `$XDG_CONFIG_HOME/lean4game` or `~/.config/lean4game`. Pass `--server`
+to `open` or `ls` for a one-command override. Use a Docker-reachable address,
+e.g. `http://host.docker.internal:8000` for a server on your Mac.
+
+Run `lean4game` in the opened project's terminal to play. If the `zed` command
+is unavailable, open the printed folder and proof in your preferred editor.
+Only open games on servers you trust: live proof checks send unsaved edits.
+
 ## Try it with Docker
 
 From the repository root, use a **dedicated directory outside this checkout**.
