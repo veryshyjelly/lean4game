@@ -17,9 +17,12 @@ If port 8000 is already in use, run `LEAN4GAME_PORT=8001 docker compose up --bui
 and open <http://localhost:8001>.
 
 For the fast loop, run `docker compose run --rm --build quick-checks`. It builds
-both TypeScript workspaces, checks API and translation consistency and tests the
-production HTTP router offline with temporary game fixtures. It needs no Lean,
+the client and server against the shared contracts, checks translations and tests
+the gameplay core and production HTTP router offline with temporary fixtures. It needs no Lean,
 Cypress or catalog downloads. Run the full `checks` suite before merging.
+
+See the [gameplay core](../shared/README.md) for shared client methods, proof
+positions and session recovery.
 
 Build caches stay in Docker. The app reads prebuilt installations in the `games`
 named volume. Do not delete old `data` or `games` volumes when upgrading.
@@ -123,7 +126,7 @@ There are two future directions one could investigate:
 ## Running checks
 
 ```sh
-docker compose run --rm --build checks                    # Lean and Cypress
+docker compose run --rm --build checks                    # Headless TestGame, Lean and Cypress
 docker compose run --rm --build checks npm run test:lean   # Lean only
 docker compose run --rm --build checks npm run lint        # Lint
 ```

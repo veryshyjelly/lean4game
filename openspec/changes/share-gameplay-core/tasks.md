@@ -9,5 +9,11 @@
 - [x] 2.3 Adopt shared methods in web state without moving browser storage, pagehide or UI dependencies into shared code.
 
 ## 3. Verify parity
-- [ ] 3.1 Add Docker-run headless tests against TestGame comparing progress, step results and hints with browser fixtures.
-- [ ] 3.2 Verify both browser editors and old progress imports with Docker checks. Document shared methods and error semantics.
+- [x] 3.1 Add Docker-run headless tests against TestGame comparing progress, step results and hints with browser fixtures.
+- [x] 3.2 Verify both browser editors and old progress imports with Docker checks. Document shared methods and error semantics.
+
+## Verification notes
+
+- Rebuilt `quick-checks` passed all 16 offline tests and the translation check.
+- In the cached Docker checks environment with current sources, the headless TestGame proof, Lean suite and all 39 Cypress cases passed. Raw and Typewriter both solved the fixture and reloaded the saved proof and rewards. The migration suite covered old save formats.
+- See [shared client usage](../../../shared/README.md) for session and error semantics.
