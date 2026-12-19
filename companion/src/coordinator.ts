@@ -1,129 +1,221 @@
 import { once } from 'node:events'
 import { watchFile, unwatchFile } from 'node:fs'
 import { lstat, unlink } from 'node:fs/promises'
-import { createConnection, createServer, type Server } from 'node:net'
+import { createConnection, createServer, type Socket } from 'node:net'
 import { join } from 'node:path'
+
+import { parseProof } from '@lean4game/shared/proof'
+import {
+  createMessageConnection,
+  type MessageConnection,
+} from 'vscode-jsonrpc/node'
 
 import { createPlayer, type Checked } from './play.ts'
 import { resolveLevel, socketPath, type Workspace } from './workspace.ts'
 
-export type View = { path: string; checked?: Checked; error?: string }
+export type View = {
+  path: string
+  checked?: Checked
+  error?: string
+  version?: number
+}
+type Role = 'terminal' | 'editor'
+type BufferState = { text: string; version: number }
+type Edit = { path: string; buffer?: BufferState; save?: boolean }
 
-/** One focus per workspace. Pending checks never publish over a later focus. */
-export function coordinator(
-  workspace: Workspace,
-  publish: (view: View) => void,
-) {
+/** One scheduler per trusted workspace, hosted by whichever client starts first. */
+function host(workspace: Workspace) {
   const player = createPlayer(workspace)
+  const clients = new Map<Role, MessageConnection>()
+  const buffers = new Map<string, BufferState>()
   const unwatch: (() => void)[] = []
+  let timer: NodeJS.Timeout | undefined, keepalive: NodeJS.Timeout | undefined
   let revision = 0
-  let closed = false
-  let timeout: NodeJS.Timeout | undefined
-  let keepalive: NodeJS.Timeout | undefined
-  let server: Server | undefined
-
-  function select(path: string, wait: number) {
-    if (closed) return
+  let view: View | undefined
+  let busy = false
+  let savePending = false
+  function publish(next: View) {
+    view = next
+    for (const client of clients.values())
+      void client.sendNotification('view', next).catch(() => {})
+  }
+  function select(path: string, wait = 0) {
     const current = ++revision
-    clearTimeout(timeout)
+    clearTimeout(timer)
     player.cancel()
-    publish({ path })
-    timeout = setTimeout(async () => {
+    const buffer = buffers.get(path)
+    const state = { path, version: buffer?.version }
+    busy = true
+    savePending = false
+    publish(state)
+    timer = setTimeout(async () => {
       try {
-        const checked = await player.check(path)
-        if (current === revision) publish({ path, checked })
+        const checked = await player.check(path, buffer?.text)
+        if (current !== revision) return
+        busy = false
+        if (savePending && checked.unsaved) return select(path)
+        publish({ ...state, checked })
       } catch (error) {
-        if (current === revision)
-          publish({ path, error: (error as Error).message })
+        if (current === revision) {
+          busy = false
+          publish({ ...state, error: (error as Error).message })
+        }
       }
     }, wait)
   }
-
+  function watch() {
+    // Bind mounts may drop native change events. Live documents use didSave instead.
+    for (const file of workspace.files) {
+      const path = join(workspace.root, file.path)
+      const changed = () => {
+        if (!buffers.has(file.path)) select(file.path, 120)
+      }
+      watchFile(path, { interval: 450 }, changed)
+      unwatch.push(() => unwatchFile(path, changed))
+    }
+  }
+  function edit({ path, buffer, save }: Edit) {
+    if (!workspace.files.some(file => file.path === path)) return
+    const old = buffers.get(path)
+    if (save) {
+      if (!old) return
+      if (view?.path === path) {
+        if (busy) {
+          savePending = true
+          return
+        }
+        if (view.checked && !view.checked.unsaved) return
+      }
+      select(path)
+    } else if (buffer) {
+      if (old && old.version >= buffer.version) return
+      buffers.set(path, buffer)
+      select(path, 150)
+    } else if (
+      buffers.delete(path) &&
+      view?.path === path &&
+      (busy || view.checked?.unsaved)
+    )
+      select(path)
+  }
   async function focus(filename: string) {
     const file = await resolveLevel(workspace, filename)
     if (!file)
       throw new Error(
         'Not a registered proof. Use levels to see the available paths.',
       )
-    select(file.path, 0)
+    select(file.path)
     return file.path
   }
-
-  async function start(path: string, trust?: string) {
-    server = await listen(await socketPath(workspace, trust), focus)
-    // Docker Desktop and OrbStack bind mounts can drop native change events.
-    // Poll only manifest paths, including after an editor replaces a file by rename.
-    for (const file of workspace.files) {
-      const path = join(workspace.root, file.path)
-      const changed = () => select(file.path, 120)
-      watchFile(path, { interval: 450 }, changed)
-      unwatch.push(() => unwatchFile(path, changed))
+  const server = createServer(socket => {
+    const rpc = createMessageConnection(socket, socket)
+    let role: Role | undefined
+    async function leave() {
+      if (!role) return
+      clients.delete(role)
+      if (role === 'terminal') for (const stop of unwatch.splice(0)) stop()
+      else {
+        const active = view && buffers.has(view.path)
+        buffers.clear()
+        if (active && view && clients.size && (busy || view.checked?.unsaved))
+          select(view.path)
+      }
+      role = undefined
+      if (clients.size) return
+      revision++
+      clearTimeout(timer)
+      clearInterval(keepalive)
+      server.close()
+      await player.close()
     }
-    keepalive = setInterval(() => {
-      void player.keepAlive().catch(() => {})
-    }, 60000)
-    await focus(path)
-  }
-
-  async function close() {
-    closed = true
-    revision++
-    clearTimeout(timeout)
-    clearInterval(keepalive)
-    for (const stop of unwatch) stop()
-    server?.close()
-    await player.close()
-  }
-  return { start, focus, close }
+    rpc.onRequest('attach', (kind: Role) => {
+      if (role || clients.has(kind))
+        throw new Error(`${kind} already running for this workspace`)
+      role = kind
+      clients.set(kind, rpc)
+      keepalive ??= setInterval(
+        () => void player.keepAlive().catch(() => {}),
+        60000,
+      )
+      if (kind === 'terminal') watch()
+      if (view) void rpc.sendNotification('view', view)
+      return view?.path ?? null
+    })
+    rpc.onRequest('focus', ({ path }: { path: string }) => focus(path))
+    rpc.onNotification('edit', (event: Edit) => {
+      if (role === 'editor') edit(event)
+    })
+    rpc.onRequest('detach', leave)
+    rpc.onClose(() => {
+      void leave().catch(() => {})
+      rpc.dispose()
+    })
+    rpc.listen()
+  })
+  return server
 }
 
-async function listen(path: string, focus: (file: string) => Promise<string>) {
+async function connect(path: string) {
+  const socket = createConnection(path)
+  await once(socket, 'connect')
+  return socket
+}
+async function joinHost(workspace: Workspace, path: string) {
   if (Buffer.byteLength(path) > 103)
     throw new Error('Coordinator socket path too long')
-  const server = createServer({ allowHalfOpen: true }, socket => {
-    let file = ''
-    socket.setTimeout(3000, () => socket.destroy())
-    socket.on('error', () => socket.destroy())
-    socket.setEncoding('utf8')
-    socket.on('data', chunk => {
-      file += chunk
-      if (file.length > 4096) socket.destroy()
-    })
-    socket.on('end', async () => {
-      try {
-        socket.end(JSON.stringify({ path: await focus(file) }))
-      } catch (error) {
-        socket.end(JSON.stringify({ error: (error as Error).message }))
-      }
-    })
-  })
-  async function bind() {
+  try {
+    return await connect(path)
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ECONNREFUSED' && (await lstat(path)).isSocket())
+      await unlink(path)
+    else if (code !== 'ENOENT') throw error
+  }
+  const server = host(workspace)
+  try {
     server.listen(path)
     await once(server, 'listening')
-  }
-  try {
-    await bind()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
-    const probe = createConnection(path)
+  }
+  return connect(path)
+}
+
+export function coordinator(
+  workspace: Workspace,
+  publish: (view: View) => void,
+  role: Role = 'terminal',
+) {
+  let socket: Socket | undefined
+  let rpc: MessageConnection | undefined
+  async function start(path?: string, trust?: string) {
+    socket = await joinHost(workspace, await socketPath(workspace, trust))
+    rpc = createMessageConnection(socket, socket)
+    rpc.onNotification('view', (view: View) => {
+      // Source maps contain functions, so rebuild them on the receiving side.
+      if (view.checked) view.checked.proof = parseProof(view.checked.text)
+      publish(view)
+    })
+    rpc.listen()
+    const current = await rpc.sendRequest<string | null>('attach', role)
+    if (path || (!current && role === 'terminal'))
+      await focus(path ?? workspace.files[0].path)
+  }
+  function focus(path: string) {
+    return rpc!.sendRequest<string>('focus', { path })
+  }
+  function edit(event: Edit) {
+    return rpc!.sendNotification('edit', event)
+  }
+  async function close() {
     try {
-      await once(probe, 'connect')
-      throw new Error(
-        'Terminal already running for this workspace; use focus instead',
-      )
-    } catch (error) {
-      if (
-        (error as NodeJS.ErrnoException).code !== 'ECONNREFUSED' ||
-        !(await lstat(path)).isSocket()
-      )
-        throw error
-      await unlink(path)
-      await bind()
+      await rpc?.sendRequest('detach')
     } finally {
-      probe.destroy()
+      rpc?.dispose()
+      socket?.destroy()
     }
   }
-  return server
+  return { start, focus, edit, close }
 }
 
 export async function requestFocus(
@@ -131,12 +223,14 @@ export async function requestFocus(
   file: string,
   trust?: string,
 ) {
-  const socket = createConnection(await socketPath(workspace, trust))
+  const socket = await connect(await socketPath(workspace, trust))
+  const rpc = createMessageConnection(socket, socket)
   socket.setTimeout(5000, () => socket.destroy(new Error('Focus timed out')))
-  socket.end(file)
-  let reply = ''
-  for await (const chunk of socket) reply += chunk
-  const response = JSON.parse(reply)
-  if (response.error) throw new Error(response.error)
-  return response.path as string
+  rpc.listen()
+  try {
+    return await rpc.sendRequest<string>('focus', { path: file })
+  } finally {
+    rpc.dispose()
+    socket.destroy()
+  }
 }

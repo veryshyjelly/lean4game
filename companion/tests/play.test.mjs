@@ -274,3 +274,42 @@ test('live previews do not unlock levels and matching saves reuse the check', as
   assert.equal(checks.length, 1)
   await player.close()
 })
+
+test(
+  'editor owns live text across terminal attach, disk writes and detach',
+  { timeout: 6000 },
+  async t => {
+    const { root, workspace, checks, requests } = await game(t)
+    const trust = join(root, '..', 'trust')
+    let next = Promise.withResolvers()
+    const editor = coordinator(
+      workspace,
+      v => {
+        if (v.checked) next.resolve(v)
+      },
+      'editor',
+    )
+    const attached = Promise.withResolvers()
+    const terminal = coordinator(workspace, v => {
+      if (v.checked) attached.resolve(v)
+    })
+    await editor.start(undefined, trust)
+    await editor.edit({ path: first, buffer: { text: 'rfl', version: 2 } })
+    await editor.edit({ path: first, buffer: { text: 'stale', version: 1 } })
+    assert.equal((await next.promise).version, 2)
+    await terminal.start(undefined, trust)
+    assert.equal((await attached.promise).checked.text, 'rfl')
+    await writeFile(join(root, first), 'external change')
+    await new Promise(resolve => setTimeout(resolve, 700))
+    assert.equal(checks.length, 1)
+    await terminal.close()
+    assert.ok(!requests.some(url => url.endsWith('/stop')))
+    next = Promise.withResolvers()
+    await writeFile(join(root, first), 'rfl')
+    await editor.edit({ path: first, save: true })
+    assert.equal((await next.promise).checked.unsaved, false)
+    await editor.close()
+    assert.equal(checks.length, 1)
+    assert.equal(requests.filter(url => url.endsWith('/stop')).length, 1)
+  },
+)

@@ -130,7 +130,7 @@ export async function terminal(workspace: Workspace, initial?: string) {
   try {
     // Subscribe before awaiting startup so piped commands or EOF cannot be lost.
     const lines = input[Symbol.asyncIterator]()
-    await service.start(view.path)
+    await service.start(initial)
     while (!done) {
       const line = await lines.next()
       if (line.done || ['q', 'quit', 'exit'].includes(line.value.trim())) break
