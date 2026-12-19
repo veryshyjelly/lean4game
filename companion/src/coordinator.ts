@@ -1,20 +1,28 @@
 import { once } from 'node:events'
 import { watchFile, unwatchFile } from 'node:fs'
-import { lstat, unlink } from 'node:fs/promises'
+import { lstat, readFile, unlink } from 'node:fs/promises'
 import { createConnection, createServer, type Socket } from 'node:net'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
+import { navigation } from '@lean4game/shared/navigation'
 import {
   createMessageConnection,
   type MessageConnection,
 } from 'vscode-jsonrpc/node'
 
-import { createPlayer, type Checked } from './play.ts'
+import { createPlayer, readProgress, type Checked } from './play.ts'
 import { parseDocument } from './question.ts'
-import { resolveLevel, socketPath, type Workspace } from './workspace.ts'
+import {
+  atomicWrite,
+  materialize,
+  resolveLevel,
+  socketPath,
+  type Workspace,
+} from './workspace.ts'
 
 export type View = {
   path: string
+  manualOpen?: boolean
   checked?: Checked
   error?: string
   version?: number
@@ -24,11 +32,27 @@ type BufferState = { text: string; version: number }
 type Edit = { path: string; buffer?: BufferState; save?: boolean }
 
 /** One scheduler per trusted workspace, hosted by whichever client starts first. */
-function host(workspace: Workspace) {
+function host(workspace: Workspace, sessionPath: string) {
   const player = createPlayer(workspace)
   const clients = new Map<Role, MessageConnection>()
   const buffers = new Map<string, BufferState>()
-  const unwatch: (() => void)[] = []
+  const unwatch = new Map<string, () => void>()
+  let saving = Promise.resolve()
+  let lastPath = ''
+  async function resume() {
+    const saved = await readFile(sessionPath, 'utf8').catch(() => '')
+    const graph = navigation(
+      workspace.files,
+      workspace.edges ?? [],
+      await readProgress(workspace),
+    )
+    const last = workspace.files.find(
+      file => file.path === saved && graph.available(file),
+    )
+    return (
+      last ?? graph.worlds.find(w => w.next)?.next ?? graph.worlds[0].levels[0]
+    )
+  }
   let timer: NodeJS.Timeout | undefined, keepalive: NodeJS.Timeout | undefined
   let revision = 0
   let view: View | undefined
@@ -39,12 +63,20 @@ function host(workspace: Workspace) {
     for (const client of clients.values())
       void client.sendNotification('view', next).catch(() => {})
   }
-  function select(path: string, wait = 0) {
+  function select(path: string, wait = 0, manualOpen = false) {
+    if (lastPath !== path && clients.has('terminal')) {
+      lastPath = path
+      saving = saving
+        .then(() => atomicWrite(sessionPath, path))
+        .catch(() => {
+          lastPath = ''
+        })
+    }
     const current = ++revision
     clearTimeout(timer)
     player.cancel()
     const buffer = buffers.get(path)
-    const state = { path, version: buffer?.version }
+    const state = { path, manualOpen, version: buffer?.version }
     busy = true
     savePending = false
     publish(state)
@@ -54,7 +86,7 @@ function host(workspace: Workspace) {
         if (current !== revision) return
         busy = false
         if (savePending && checked.unsaved) return select(path)
-        publish({ ...state, checked })
+        publish({ ...state, manualOpen: view?.manualOpen, checked })
       } catch (error) {
         if (current === revision) {
           busy = false
@@ -63,16 +95,14 @@ function host(workspace: Workspace) {
       }
     }, wait)
   }
-  function watch() {
-    // Bind mounts may drop native change events. Live documents use didSave instead.
-    for (const file of workspace.files) {
-      const path = join(workspace.root, file.path)
-      const changed = () => {
-        if (!buffers.has(file.path)) select(file.path, 120)
-      }
-      watchFile(path, { interval: 450 }, changed)
-      unwatch.push(() => unwatchFile(path, changed))
+  function watch(filename: string) {
+    if (!clients.has('terminal') || unwatch.has(filename)) return
+    const path = join(workspace.root, filename)
+    const changed = () => {
+      if (!buffers.has(filename)) select(filename, 120)
     }
+    watchFile(path, { interval: 450 }, changed)
+    unwatch.set(filename, () => unwatchFile(path, changed))
   }
   function edit({ path, buffer, save }: Edit) {
     if (!workspace.files.some(file => file.path === path)) return
@@ -99,12 +129,26 @@ function host(workspace: Workspace) {
       select(path)
   }
   async function focus(filename: string) {
-    const file = await resolveLevel(workspace, filename)
-    if (!file)
-      throw new Error(
-        'Not a registered proof. Use levels to see the available paths.',
+    const entry = workspace.files.find(
+      f => join(workspace.root, f.path) === resolve(workspace.root, filename),
+    )
+    if (!entry)
+      throw new Error('Not a registered proof. Use the map to select a level.')
+    if (!(await resolveLevel(workspace, entry.path))) {
+      const graph = navigation(
+        workspace.files,
+        workspace.edges ?? [],
+        await readProgress(workspace),
       )
-    select(file.path)
+      if (!graph.available(entry))
+        throw new Error('Locked level. Complete its prerequisites first.')
+    }
+    const file = await materialize(workspace, entry.path)
+    watch(file.path)
+    const editor = clients.get('editor')
+    select(file.path, 0, !editor)
+    if (editor)
+      void editor.sendNotification('show', { path: file.path }).catch(() => {})
     return file.path
   }
   const server = createServer(socket => {
@@ -113,8 +157,11 @@ function host(workspace: Workspace) {
     async function leave() {
       if (!role) return
       clients.delete(role)
-      if (role === 'terminal') for (const stop of unwatch.splice(0)) stop()
-      else {
+      if (role === 'terminal') {
+        for (const stop of unwatch.values()) stop()
+        unwatch.clear()
+        await saving
+      } else {
         const active = view && buffers.has(view.path)
         buffers.clear()
         if (active && view && clients.size && (busy || view.checked?.unsaved))
@@ -128,7 +175,7 @@ function host(workspace: Workspace) {
       server.close()
       await player.close()
     }
-    rpc.onRequest('attach', (kind: Role) => {
+    rpc.onRequest('attach', async (kind: Role) => {
       if (role || clients.has(kind))
         throw new Error(`${kind} already running for this workspace`)
       role = kind
@@ -137,13 +184,21 @@ function host(workspace: Workspace) {
         () => void player.keepAlive().catch(() => {}),
         60000,
       )
-      if (kind === 'terminal') watch()
+      if (kind === 'terminal') {
+        for (const file of workspace.files)
+          if (await resolveLevel(workspace, file.path)) watch(file.path)
+      }
       if (view) void rpc.sendNotification('view', view)
       return view?.path ?? null
     })
+    rpc.onRequest('resume', async () => focus((await resume()).path))
     rpc.onRequest('focus', ({ path }: { path: string }) => focus(path))
     rpc.onNotification('edit', (event: Edit) => {
       if (role === 'editor') edit(event)
+    })
+    rpc.onNotification('manualOpen', ({ path }: { path: string }) => {
+      if (role === 'editor' && view?.path === path)
+        publish({ ...view, manualOpen: true })
     })
     rpc.onRequest('detach', leave)
     rpc.onClose(() => {
@@ -171,7 +226,7 @@ async function joinHost(workspace: Workspace, path: string) {
       await unlink(path)
     else if (code !== 'ENOENT') throw error
   }
-  const server = host(workspace)
+  const server = host(workspace, path + '.last')
   try {
     server.listen(path)
     await once(server, 'listening')
@@ -185,6 +240,7 @@ export function coordinator(
   workspace: Workspace,
   publish: (view: View) => void,
   role: Role = 'terminal',
+  show?: (path: string) => Promise<boolean>,
 ) {
   let socket: Socket | undefined
   let rpc: MessageConnection | undefined
@@ -196,10 +252,15 @@ export function coordinator(
       if (view.checked) view.checked.proof = parseDocument(view.checked.text)
       publish(view)
     })
+    if (show)
+      rpc.onNotification('show', async ({ path }: { path: string }) => {
+        if (!(await show(path)))
+          await rpc?.sendNotification('manualOpen', { path })
+      })
     rpc.listen()
     const current = await rpc.sendRequest<string | null>('attach', role)
-    if (path || (!current && role === 'terminal'))
-      await focus(path ?? workspace.files[0].path)
+    if (path) await focus(path)
+    else if (!current && role === 'terminal') await rpc.sendRequest('resume')
   }
   function focus(path: string) {
     return rpc!.sendRequest<string>('focus', { path })

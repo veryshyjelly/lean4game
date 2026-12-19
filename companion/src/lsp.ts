@@ -1,5 +1,5 @@
 import { relative, resolve, isAbsolute } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { createMessageConnection } from 'vscode-jsonrpc/node'
 
@@ -39,6 +39,7 @@ export function diagnostics({ proof, result }: Checked) {
 /** The editor and Docker may see the same workspace at different absolute paths. */
 export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
   const rpc = createMessageConnection(process.stdin, process.stdout)
+  let canShow = false
   const docs = new Map<string, Document>()
   function report(doc: Document) {
     void rpc.sendNotification('textDocument/publishDiagnostics', {
@@ -63,6 +64,18 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
       }
     },
     'editor',
+    async path => {
+      if (!canShow || !workspace.files.some(file => file.path === path))
+        return false
+      const uri = pathToFileURL(resolve(clientRoot, path)).href
+      const response = await rpc
+        .sendRequest<{ success: boolean }>('window/showDocument', {
+          uri,
+          takeFocus: true,
+        })
+        .catch(() => null)
+      return !!response?.success
+    },
   )
   try {
     await service.start()
@@ -89,12 +102,14 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
   let snippets = false
   type Init = {
     capabilities?: {
+      window?: { showDocument?: { support?: boolean } }
       textDocument?: {
         completion?: { completionItem?: { snippetSupport?: boolean } }
       }
     }
   }
   rpc.onRequest('initialize', ({ capabilities }: Init) => {
+    canShow = !!capabilities?.window?.showDocument?.support
     snippets =
       !!capabilities?.textDocument?.completion?.completionItem?.snippetSupport
     return {

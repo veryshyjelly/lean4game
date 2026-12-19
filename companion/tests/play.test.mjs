@@ -379,7 +379,14 @@ for (const withTerminal of [false, true])
         result.resolve(p),
       )
       rpc.listen()
-      const { capabilities } = await rpc.sendRequest('initialize', {})
+      const shown = Promise.withResolvers()
+      rpc.onRequest('window/showDocument', params => {
+        shown.resolve(params)
+        return { success: true }
+      })
+      const { capabilities } = await rpc.sendRequest('initialize', {
+        capabilities: { window: { showDocument: { support: true } } },
+      })
       assert.equal(capabilities.textDocumentSync.change, 1)
       await rpc.sendNotification('initialized', {})
       const uri = `file:///host/${first}`
@@ -448,6 +455,11 @@ for (const withTerminal of [false, true])
         character: 7,
       })
       assert.deepEqual(checks.at(-1).tactics, ['𝔸 rw'])
+      await requestFocus(workspace, second, trust)
+      assert.deepEqual(await shown.promise, {
+        uri: `file:///host/${second}`,
+        takeFocus: true,
+      })
       await rpc.sendRequest('shutdown')
       await rpc.sendNotification('exit')
       assert.equal((await exited)[0], 0)
@@ -527,5 +539,33 @@ test(
     child.stdin.write('q')
     await waitFor('\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l')
     assert.equal((await exited)[0], 0)
+  },
+)
+
+test(
+  'resume materialized proof and saved hints across coordinator restarts',
+  { timeout: 5000 },
+  async t => {
+    const { workspace, root } = await game(t)
+    const trust = join(root, '..', 'trust')
+    await rm(join(root, second))
+    for (let i = 0; i < 2; i++) {
+      const ready = Promise.withResolvers()
+      const service = coordinator(workspace, v => {
+        if (v.checked?.file.level === 2) ready.resolve(v.checked)
+        if (v.error) ready.reject(new Error(v.error))
+      })
+      try {
+        if (!i) {
+          await checkFile(workspace, first)
+          await service.start(second, trust)
+        } else await service.start(undefined, trust)
+        const checked = await ready.promise
+        if (!i) await revealHint(workspace, checked)
+        else assert.match(transcript(checked), /secret/)
+      } finally {
+        await service.close()
+      }
+    }
   },
 )
