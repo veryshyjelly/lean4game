@@ -12,10 +12,7 @@ import { unlockLevelItemsEffect } from '../Inventory/inventory-atoms'
 import { MaskMenu, SelectedMask } from '../Masks/MaskMenu'
 import { mobileAtom } from '../state/preferences-atoms'
 import { completedAtom } from '../state/progress-atoms'
-import {
-  levelCompletedEffect,
-  restartInstanceEffect,
-} from '../state/proof-atoms'
+import { levelCompletedEffect } from '../state/proof-atoms'
 
 export function LevelPage() {
   const { t } = useTranslation()
@@ -25,7 +22,6 @@ export function LevelPage() {
   // for the level independent of the mask, which only shows it
   useAtomValue(levelCompletedEffect)
   useAtomValue(unlockLevelItemsEffect)
-  useAtomValue(restartInstanceEffect)
   useAtomValue(resetSelectedStepEffect)
   useLeanKeepalive()
   return (
