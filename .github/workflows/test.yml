@@ -19,6 +19,7 @@ jobs:
         with:
           persist-credentials: false
       - run: docker compose run --rm --build quick-checks
+      - run: docker compose run --rm --build companion-checks
       - run: docker compose run --rm --build checks
   runtime:
     name: ARM64 runtime
@@ -79,7 +80,7 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
-            client shared server/package.json server/tsconfig.json server/lean server/src server/bundled-games/catalog \
+            client shared companion/package.json server/package.json server/tsconfig.json server/lean server/src server/bundled-games/catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target runtime \
               --build-arg LEAN_BASE="$LEAN_BASE" \

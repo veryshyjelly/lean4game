@@ -1,0 +1,201 @@
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  lstat,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+import type { ApiGameData } from '@lean4game/shared/api'
+import { createGameClient } from '@lean4game/shared/client'
+
+export interface LevelFile {
+  path: string
+  world: string
+  level: number
+}
+
+interface Manifest {
+  version: 1
+  server: string
+  game: string
+  files: LevelFile[]
+}
+
+export interface Workspace extends Manifest {
+  root: string
+}
+
+const metadata = '.lean4game'
+const defaultTrust = join(homedir(), metadata)
+
+// Never follow a redirect when a workspace is bound to an explicit server.
+export function gameClient(server: string) {
+  return createGameClient(server, (url, init) =>
+    fetch(url, { ...init, redirect: 'error' }),
+  )
+}
+
+function serverUrl(input: string) {
+  const url = new URL(input)
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error(
+      'Expected an HTTP(S) server root without credentials, query or fragment',
+    )
+  }
+  return url.href.replace(/\/+$/, '')
+}
+
+/** Use world keys, not translated titles or the order of the world tree. */
+export function levelFiles(data: ApiGameData): LevelFile[] {
+  const files: LevelFile[] = []
+  const folders = new Set<string>()
+  for (const [world, size] of Object.entries(data.worldSize ?? {})) {
+    if (
+      !world.trim() ||
+      /[\p{Cc}\\/"]/u.test(world) ||
+      world.startsWith('.') ||
+      world.endsWith('.')
+    ) {
+      throw new Error(`Unsafe world identifier: ${JSON.stringify(world)}`)
+    }
+    const folder = encodeURIComponent(world)
+    if (folder.length > 240 || folders.has(folder.toLowerCase()))
+      throw new Error(`Invalid or colliding folder: ${folder}`)
+    folders.add(folder.toLowerCase())
+    if (!Number.isSafeInteger(size) || size < 0 || files.length + size > 10000)
+      throw new Error('Invalid level count')
+    for (let level = 1; level <= size; level++) {
+      files.push({
+        path: `${folder}/${String(level).padStart(2, '0')}.leangame`,
+        world,
+        level,
+      })
+    }
+  }
+  if (!files.length) throw new Error('Game has no playable levels')
+  return files
+}
+
+async function exists(path: string, directory = false) {
+  const stat = await lstat(path).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  if (!stat) return false
+  if (directory ? !stat.isDirectory() : !stat.isFile() || stat.nlink !== 1)
+    throw new Error(`Unsafe workspace path: ${path}`)
+  return true
+}
+
+async function directory(path: string) {
+  if (!(await exists(path, true))) await mkdir(path, { mode: 0o700 })
+}
+
+export async function atomicWrite(path: string, contents: string) {
+  const temp = `${path}.${randomUUID()}.tmp`
+  await writeFile(temp, contents, { flag: 'wx', mode: 0o600 })
+  try {
+    await rename(temp, path)
+  } finally {
+    await rm(temp, { force: true })
+  }
+}
+
+// The trust store is private to the user, never read from workspace settings.
+// Include directory identity because Docker mounts different folders at /app/proofs.
+async function pinPath(root: string, trust: string) {
+  const { ino } = await lstat(root, { bigint: true })
+  const key = createHash('sha256').update(`${root}:${ino}`).digest('hex')
+  return join(trust, `${key}.json`)
+}
+
+export async function loadWorkspace(
+  dir: string,
+  trust = defaultTrust,
+): Promise<Workspace> {
+  const root = await realpath(dir)
+  const meta = join(root, metadata)
+  const path = join(meta, 'manifest.json')
+  if (!(await exists(meta, true)) || !(await exists(path)))
+    throw new Error('No game manifest; run open first')
+  const raw = await readFile(path, 'utf8')
+  const pin = await pinPath(root, trust)
+  if (!(await exists(pin)) || raw !== (await readFile(pin, 'utf8')))
+    throw new Error(
+      'Untrusted workspace or modified manifest; verify the game and server before opening',
+    )
+  const manifest: Manifest = JSON.parse(raw)
+  if (manifest.version !== 1) throw new Error('Unsupported manifest version')
+  return { ...manifest, root }
+}
+
+/** Exact registration only. Recheck the filesystem even after loading a trusted manifest. */
+export async function resolveLevel(workspace: Workspace, filename: string) {
+  const path = resolve(workspace.root, filename)
+  const entry = workspace.files.find(
+    file => join(workspace.root, file.path) === path,
+  )
+  if (!entry) return undefined
+  if (
+    !(await exists(join(workspace.root, entry.path.split('/')[0]), true)) ||
+    !(await exists(path))
+  )
+    return undefined
+  return entry
+}
+
+export async function openWorkspace(
+  dir: string,
+  url: string,
+  game: string,
+  trust = defaultTrust,
+) {
+  const server = serverUrl(url)
+  if (!/^[\w-][\w.-]*\/[\w-][\w.-]*$/.test(game))
+    throw new Error('Expected owner/repository')
+  await mkdir(dir, { recursive: true })
+  const root = await realpath(dir)
+  const meta = join(root, metadata)
+  const path = join(meta, 'manifest.json')
+  const previous =
+    (await exists(meta, true)) && (await exists(path))
+      ? await loadWorkspace(root, trust)
+      : undefined
+  if (previous && (previous.game !== game || previous.server !== server))
+    throw new Error(
+      'This workspace belongs to another game or server; choose a new directory',
+    )
+  const files = levelFiles(await gameClient(server).getGame(game))
+  const registered = new Map(previous?.files.map(file => [file.path, file]))
+  const missing = []
+  for (const file of files) {
+    const folder = join(root, file.path.split('/')[0])
+    const old = registered.get(file.path)
+    if ((await exists(folder, true)) && (await exists(join(root, file.path)))) {
+      if (!old || file.world !== old.world || file.level !== old.level)
+        throw new Error(`Refusing to adopt an existing file: ${file.path}`)
+    } else missing.push(file.path)
+  }
+  const manifest: Manifest = { version: 1, server, game, files }
+  const raw = JSON.stringify(manifest, null, 2) + '\n'
+  await directory(meta)
+  await mkdir(trust, { recursive: true, mode: 0o700 })
+  for (const file of missing) {
+    await directory(join(root, file.split('/')[0]))
+    await writeFile(join(root, file), '', { flag: 'wx', mode: 0o600 })
+  }
+  await atomicWrite(await pinPath(root, trust), raw)
+  await atomicWrite(path, raw)
+  return { ...manifest, root }
+}

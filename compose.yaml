@@ -22,6 +22,7 @@ services:
             - package-lock.json
             - client/**
             - shared/**
+            - companion/package.json
             - server/src/**
             - server/lean/**
             - server/bundled-games/**
@@ -29,6 +30,25 @@ services:
             - server/package.json
             - server/tsconfig.json
             - deploy/docker/config.json
+
+  companion:
+    profiles: [play]
+    build:
+      context: .
+      target: companion
+    init: true
+    volumes:
+      - companion-trust:/home/node/.lean4game
+
+  companion-checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: companion-checks
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
 
   quick-checks:
     profiles: [checks]
@@ -77,6 +97,7 @@ services:
       - smoke-data:/app/server/data
 
 volumes:
+  companion-trust:
   games:
   smoke-games:
   smoke-data:

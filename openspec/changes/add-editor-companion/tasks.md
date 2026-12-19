@@ -1,5 +1,5 @@
 ## 1. Workspace and terminal milestone
-- [ ] 1.1 After shared gameplay parity, add the companion workspace and separate Docker targets. Implement `open`, trusted manifests and non-destructive regeneration.
+- [x] 1.1 After shared gameplay parity, add the companion workspace and separate Docker targets. Implement `open`, trusted manifests and non-destructive regeneration.
 - [ ] 1.2 Implement coordinator, atomic progress storage, session cleanup, save watching and `focus`. Test unrelated files, path escapes, renamed files and two-level isolation.
 - [ ] 1.3 Implement `tui` with goals, authored chat, hidden hints, inventory search, levels and offline/retry states.
 - [ ] 1.4 Verify a complete TestGame level and progress reload in Docker without the LSP or browser.

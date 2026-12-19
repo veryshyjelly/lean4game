@@ -37,7 +37,28 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
 COPY --chown=node:node shared/package.json shared/
+COPY --chown=node:node companion/package.json companion/
 RUN CYPRESS_INSTALL_BINARY=0 npm ci
+
+# Node executes the erasable TypeScript directly; no browser or Lean toolchain.
+FROM node-base AS companion-deps
+USER node
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node shared/package.json shared/
+COPY --chown=node:node companion/package.json companion/
+RUN npm ci --workspace companion --include-workspace-root=false --ignore-scripts
+COPY --chown=node:node shared/ shared/
+COPY --chown=node:node companion/src/ companion/src/
+
+FROM companion-deps AS companion-checks
+COPY --chown=node:node companion/tsconfig.json companion/
+COPY --chown=node:node companion/tests/ companion/tests/
+CMD ["sh", "-c", "node_modules/.bin/tsc -p companion && node --test companion/tests/*.test.mjs"]
+
+FROM companion-deps AS companion
+RUN mkdir -p /home/node/.lean4game /app/proofs
+WORKDIR /app/proofs
+ENTRYPOINT ["node", "/app/companion/src/cli.ts"]
 
 FROM dependencies AS build
 COPY --chown=node:node shared/ shared/
@@ -113,6 +134,7 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY --chown=node:node client/package.json client/
 COPY --chown=node:node server/package.json server/
 COPY --chown=node:node shared/package.json shared/
+COPY --chown=node:node companion/package.json companion/
 RUN npm ci --omit=dev --omit=optional --workspace server
 RUN test ! -e /app/node_modules/tsx
 RUN node -e 'require("express"); require("vscode-jsonrpc")'
