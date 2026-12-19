@@ -67,32 +67,6 @@ COPY --chown=node:node server/src/ server/src/
 COPY --chown=node:node server/tsconfig.json server/
 RUN npm run build:client && npm run build:server
 
-FROM toolchain AS pilot
-WORKDIR /app/server/bundled-games/local-content/compfiles-olympiad
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game/ Game/
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/.i18n/ .i18n/
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/Game.lean server/bundled-games/local-content/compfiles-olympiad/lakefile.lean server/bundled-games/local-content/compfiles-olympiad/lake-manifest.json server/bundled-games/local-content/compfiles-olympiad/lean-toolchain ./
-RUN set -eu; \
-    sed -n 's/^import \(Mathlib\.[^ ]*\)$/\1/p' Game/Levels/*/*.lean | LC_ALL=C sort -u > /tmp/modules; \
-    lake exe cache get $(cat /tmp/modules); \
-    lake build
-
-FROM toolchain AS compfiles-extraction
-WORKDIR /app
-RUN mkdir compfiles-audit && cd compfiles-audit && git init \
-    && git fetch --depth=1 https://github.com/dwrensha/compfiles.git d5377252e05b2a66b3d79974987dbe04e153f588 \
-    && git checkout --detach FETCH_HEAD
-RUN --mount=type=cache,id=compfiles-d5377252,target=/app/compfiles-audit/.lake,uid=1000,gid=1000,sharing=locked \
-    cd compfiles-audit && rm -f .lake/packages/*/.git/index.lock \
-    && lake exe cache get && lake build Compfiles && lake exe extractProblems
-
-FROM pilot AS compfiles-audit
-COPY --from=compfiles-extraction --chown=node:node /app/compfiles-audit/ /app/compfiles-audit/
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/coverage*.mjs /app/server/bundled-games/local-content/compfiles-olympiad/tests/
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/coverage.json server/bundled-games/local-content/compfiles-olympiad/formulations.json /app/server/bundled-games/local-content/compfiles-olympiad/
-ENTRYPOINT ["node", "/app/server/bundled-games/local-content/compfiles-olympiad/tests/coverage.mjs", "/app/compfiles-audit"]
-CMD ["--report"]
-
 # No Lean toolchain, browser download, or game catalog needed for the fast loop.
 FROM build AS quick-checks
 COPY --chown=node:node server/tests/ server/tests/
@@ -115,16 +89,6 @@ COPY --from=build --chown=node:node /app/client/ client/
 COPY --from=build --chown=node:node /app/server/ server/
 COPY --chown=node:node server/tests/testgame.mjs server/tests/
 CMD ["sh", "-c", "node --test server/tests/testgame.mjs && npm test"]
-
-FROM pilot AS compfiles-smoke
-WORKDIR /app
-COPY --from=build /app/shared/ shared/
-COPY --from=build /app/node_modules/ node_modules/
-COPY --from=build /app/package.json package.json
-COPY --from=build /app/server/package.json /app/server/tsconfig.json server/
-COPY --from=build /app/server/src/ server/src/
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
-CMD ["sh", "-c", "NO_BWRAP=true node --import tsx server/bundled-games/local-content/compfiles-olympiad/tests/smoke.ts"]
 
 # The workspace lock marks tsx as devOptional (Vite peer). Omit both
 # classes in the server-only install; the client build needs its native peers.
@@ -154,15 +118,6 @@ COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 EXPOSE 8000
 CMD ["node", "server/dist/index.js"]
-
-FROM runtime AS compfiles-runtime-checks
-COPY --from=pilot /app/server/lean/ server/lean/
-COPY --from=pilot /app/server/bundled-games/ server/bundled-games/
-RUN test -s /app/server/lean/.lake/build/lib/lean/GameServer.olean
-RUN test -s /app/server/bundled-games/local-content/compfiles-olympiad/.lake/gamedata/game.json
-COPY --chown=node:node server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs server/bundled-games/local-content/compfiles-olympiad/tests/proof-fixtures.mjs server/bundled-games/local-content/compfiles-olympiad/tests/
-COPY server/bundled-games/local-content/compfiles-olympiad/CREDITS.md server/bundled-games/local-content/compfiles-olympiad/LICENSE server/bundled-games/local-content/compfiles-olympiad/LICENSE-GameSkeleton server/bundled-games/local-content/compfiles-olympiad/
-CMD ["node", "server/bundled-games/local-content/compfiles-olympiad/tests/runtime.mjs"]
 
 FROM ${APP_RUNTIME} AS app
 ARG TARGETARCH

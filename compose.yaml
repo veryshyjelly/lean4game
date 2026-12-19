@@ -67,37 +67,6 @@ services:
       target: checks
     init: true
 
-  compfiles-audit:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-audit
-    network_mode: none
-
-  compfiles-smoke:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-smoke
-    network_mode: none
-
-  compfiles-runtime-checks:
-    profiles: [checks]
-    build:
-      context: .
-      target: compfiles-runtime-checks
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-      - seccomp:unconfined
-    network_mode: none
-    volumes:
-      - smoke-games:/app/server/games
-      - smoke-data:/app/server/data
-
 volumes:
   companion-trust:
   games:
-  smoke-games:
-  smoke-data:
