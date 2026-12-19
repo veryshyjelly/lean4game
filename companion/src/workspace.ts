@@ -199,3 +199,11 @@ export async function openWorkspace(
   await atomicWrite(path, raw)
   return { ...manifest, root }
 }
+
+/** Save files are separate from editable proofs; never follow a link into user data. */
+export async function progressPath(workspace: Workspace) {
+  const meta = join(workspace.root, metadata)
+  if (!(await exists(meta, true))) throw new Error('Workspace metadata removed')
+  const path = join(meta, 'progress.json')
+  return { path, present: await exists(path) }
+}

@@ -1,8 +1,10 @@
 import { parseArgs } from 'node:util'
 
-import { openWorkspace } from './workspace.ts'
+import { checkFile, transcript } from './play.ts'
+import { loadWorkspace, openWorkspace } from './workspace.ts'
 
-const usage = 'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL'
+const usage =
+  'Usage: lean4game open OWNER/GAME [DIRECTORY] --server URL\n       lean4game check FILE.leangame'
 
 async function main() {
   const { positionals, values } = parseArgs({
@@ -13,6 +15,16 @@ async function main() {
     },
   })
   if (values.help) return console.log(usage)
+  if (
+    positionals[0] === 'check' &&
+    positionals.length === 2 &&
+    !values.server
+  ) {
+    const checked = await checkFile(await loadWorkspace('.'), positionals[1])
+    console.log(transcript(checked))
+    if (!checked.result.completed) process.exitCode = 1
+    return
+  }
   const [command, game, dir = '.'] = positionals
   if (command !== 'open' || !game || !values.server || positionals.length > 3)
     throw new Error(usage)
@@ -23,5 +35,5 @@ async function main() {
 
 main().catch(error => {
   console.error(error.message)
-  process.exitCode = 1
+  process.exitCode = 2
 })
