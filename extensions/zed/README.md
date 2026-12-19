@@ -7,12 +7,11 @@ game server. **Unsaved edits to registered proof files are sent there.**
 
 ## Build and install on macOS
 
-First follow the [companion setup](../../companion/README.md#try-it-with-docker)
-to run `play open`. Keep the same checkout and Compose project for all clients.
-Quit Zed before installing. From the repository root:
+First [install the companion](../../companion/README.md#install). Zed needs
+`lean4game-lsp` and `lean4game` on PATH. Neither requires Docker at runtime.
+Quit Zed before installing the extension. To build the extension from source:
 
 ```sh
-docker compose build companion
 package=$(mktemp -d)
 docker build --output "type=local,dest=$package" extensions/zed
 ```
@@ -26,21 +25,18 @@ on the host and expects a separate published parser repository.
 installed="$HOME/Library/Application Support/Zed/extensions/installed/lean4game"
 mkdir -p "$(dirname "$installed")"
 mkdir "$installed" && cp -R "$package/." "$installed/"
-export PATH="$PWD/extensions/zed/bin:$PATH"
-zed "$HOME/Lean4GameProofs/testgame"
+export PATH="$HOME/.local/bin:$PATH"
+lean4game open nng4
 ```
 
-For subsequent launches add the **absolute** `extensions/zed/bin` path to
-your shell profile. The executable must stay in the checkout so it can find
-`compose.yaml`; it does not use a Compose file from the proof directory.
-`docker` and `lean4game-lsp` must both be visible to Zed. To update, quit Zed
+Keep `~/.local/bin` on PATH in your shell profile. To update, quit Zed
 and move the old `lean4game` package out of `installed` before copying the new
 one. To uninstall, move just that package out and restart Zed. This does not
 remove any proofs or progress.
 
 ## Play and check the installation
 
-1. Start the game server used by `play open`. Open the starting file printed by `play open`
+1. For the local TestGame fixture, open the starting file printed by `lean4game open test/testgame --server http://localhost:8000`
    (`HelloWorld/01.leangame` in older TestGame workspaces). Check that the status bar says **LeanGame**. A normal `.lean`
    file beside it should keep its own language and server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":

@@ -6,11 +6,26 @@ a browser session or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
 and automatic startup, see the [Zed preview](../extensions/zed/README.md).
 
-## Browse and open games from anywhere
+## Install
 
-Build `docker compose build companion` once from the repository root and put
-its `extensions/zed/bin` directory on your PATH. The launcher uses Docker for
-catalog and game requests. No local Lean installation is needed.
+The CLI and Zed language server share a private Node runtime. Playing requires
+neither Docker, npm, a separate Node installation, Lean nor a source checkout.
+Extract the archive for your platform into a fresh directory. For Apple Silicon:
+
+```sh
+package=$(mktemp -d)
+tar -xzf lean4game-darwin-arm64.tar.gz -C "$package"
+sh "$package/install.sh"
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Keep that PATH entry in your shell profile. The installer writes `lean4game`
+and `lean4game-lsp` to `~/.local/bin` and their runtime to
+`~/.local/lib/lean4game`. Set `PREFIX` to change the install prefix. Close both
+clients before upgrading, then rerun the installer. Configuration, proof files
+and progress are outside the installation.
+
+## Browse and open games from anywhere
 
 ```sh
 lean4game ls                       # all published games, IDs and level counts
@@ -27,33 +42,22 @@ for ambiguous or unlisted games. Existing folders cannot switch owners or
 servers. Choose a different workspace base for a name collision. Changing the
 base does not move existing proofs. `config` (also `configure`) stores settings
 under `$XDG_CONFIG_HOME/lean4game` or `~/.config/lean4game`. Pass `--server`
-to `open` or `ls` for a one-command override. Use a Docker-reachable address,
-e.g. `http://host.docker.internal:8000` for a server on your Mac.
+to `open` or `ls` for a one-command override. Use `http://localhost:8000` for a server on your Mac.
 
 Run `lean4game` in the opened project's terminal to play. If the `zed` command
 is unavailable, open the printed folder and proof in your preferred editor.
 Only open games on servers you trust: live proof checks send unsaved edits.
 
-## Try it with Docker
+## Try the development fixture
 
-From the repository root, use a **dedicated directory outside this checkout**.
-The following example assumes the TestGame preview is already listening on the
-Mac's port 8000. TestGame is a fixture, not part of every game catalog.
+If you have a TestGame preview running locally on port 8000, try:
 
 ```sh
-docker compose build companion
-mkdir -p "$HOME/Lean4GameProofs/testgame"
-LEAN4GAME_COMPOSE="$PWD/compose.yaml"
-play() {
-  docker compose -f "$LEAN4GAME_COMPOSE" run --rm \
-    -v "$HOME/Lean4GameProofs/testgame:/app/proofs" companion "$@"
-}
-play open test/testgame --server http://host.docker.internal:8000
-play tui
+lean4game open test/testgame --server http://localhost:8000
 ```
 
-The terminal shows the hypotheses, goal and public hint. Open
-the starting file printed by `play open` under `~/Lean4GameProofs/testgame` in your editor, enter just
+TestGame is not part of the hosted catalog. Run `lean4game` inside the
+printed game folder. Open the starting file in your editor, enter just
 these tactics below the commented question and save:
 
 ```lean
@@ -68,13 +72,9 @@ edit. Existing proofs are never rewritten by `open`. Leading `--` comments
 and blank lines are ignored by proof checking; leave the tactics uncommented.
 
 The terminal should show `Completed` and the level conclusion.
-The player polls registered paths about twice a second so saves also work on
-Docker bind mounts that don't forward filesystem events. It follows the last
-saved proof, **not** every tab switch. Keep one terminal active per workspace.
-
-With `extensions/zed/bin` on `PATH`, run **`lean4game`** from anywhere
-inside the generated workspace instead of the full Compose command. The
-launcher also accepts `lean4game focus HelloWorld/01.leangame` and
+The player follows the last saved proof, **not** every tab switch. Keep one
+terminal active per workspace. Run `lean4game` anywhere inside the generated
+workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` and
 `lean4game check HelloWorld/01.leangame` for older numeric workspaces. Use the actual workspace-relative filenames for new games.
 
 ### Interactive dock
@@ -116,28 +116,22 @@ Mouse controls require a terminal that forwards SGR mouse reports.
 | `retry` | Recheck after a server or connection failure. |
 | `quit` | Stop watching; the last client closes the Lean session. |
 
-From a second shell with the same `play` function, `play focus HelloWorld/02.leangame`
+From a second shell in the game folder, `lean4game focus HelloWorld/02.leangame`
 asks the running terminal to switch through a private Unix socket. The path is
-relative to the **proof workspace** inside Docker, not the repository. For a
-terminal opened in Zed, set `LEAN4GAME_COMPOSE` to the absolute checkout path
-of `compose.yaml` when defining the function. No Zed extension is required.
+relative to the proof workspace. No Zed extension is required.
 
 For a single check instead of a persistent terminal, use
-`play check HelloWorld/01.leangame`. Exit codes: 0 for success, 1 for an
+`lean4game check HelloWorld/01.leangame`. Exit codes: 0 for success, 1 for an
 incomplete or warning-only proof and 2 for command, workspace or transport
 errors. Each one-shot invocation opens and closes its own Lean session.
 
 ## Language server
 
-After building the companion and running `open`, an LSP client can launch this
-command with the same Compose project and proof directory. Use `-T` to keep
-stdin and stdout separate. The final argument is the absolute workspace root
-as seen by the editor, not its location inside Docker.
+After running `lean4game open`, configure the LSP client to pass the absolute
+proof workspace root to the installed language server:
 
 ```sh
-proofs="$HOME/Lean4GameProofs/testgame"
-docker compose -f "$LEAN4GAME_COMPOSE" run --rm -T \
-  -v "$proofs:/app/proofs" companion lsp "$proofs"
+lean4game-lsp "$HOME/Lean4GameProofs/testgame"
 ```
 
 This speaks LSP, not an interactive shell. Configure the client for
@@ -164,14 +158,24 @@ other client disconnects. Do not force-stop the host while playing.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
   Repeating it refreshes the mapping without renaming existing paths or replacing solutions. Close both clients before refreshing. Unrelated files
   are not adopted. Restore a renamed proof to its original path to check it.
-- The Compose `companion-trust` volume holds a separate trusted copy. A changed
+- `~/.lean4game` holds a separate trusted copy and local session sockets. A changed
   manifest, moved workspace or lost trust record may require opening a fresh
   directory and copying your own proofs and progress into it. Do not copy a
-  manifest from another workspace. Keep using the same Compose project.
+  manifest from another workspace. Older Docker installs used a separate volume; those trust records do not transfer automatically.
 - `.lean4game/progress.json` uses the shared single-game export format. It is
   local to the workspace and does not automatically sync with the browser.
   A check never rewrites the proof file. Avoid running simultaneous checks in
   the same workspace; a busy save lock fails rather than overwriting progress.
+
+## Developer builds
+
+From the checkout root, build and smoke-test a standalone archive outside the
+checkout. The default target is `darwin` / `arm64`; pass `--build-arg SYSTEM=linux`
+or `--build-arg ARCH=x64` as needed. Linux requires glibc and libatomic.
+
+```sh
+docker build -f companion/package/Dockerfile --output "type=local,dest=$HOME/Downloads" .
+```
 
 Run the isolated TypeScript and file tests with
 `docker compose run --rm --build companion-checks`.

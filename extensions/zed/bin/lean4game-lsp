@@ -1,3 +1,0 @@
-#!/bin/sh
-set -eu
-exec "$(dirname "$0")/run-companion" "${1-}" lsp "${1-}"

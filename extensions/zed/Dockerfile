@@ -18,9 +18,6 @@ RUN node_modules/.bin/tree-sitter generate --abi 14 && \
 COPY languages/ languages/
 COPY tests/grammar.mjs vim-keymap.json ./
 RUN node grammar.mjs
-COPY bin/ /repo/extensions/zed/bin/
-COPY tests/launcher.sh ./
-RUN sh launcher.sh
 
 FROM scratch AS package
 COPY --from=adapter /build/target/wasm32-wasip2/release/lean4game.wasm /extension.wasm

@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+lib=$(CDPATH='' cd -- "$(dirname "$0")" && pwd -P)
+if [ "${1-}" = --catalog ]; then
+  shift
+else
+  case ${1-} in
+    /*) ;;
+    *) echo 'Expected an absolute proof workspace path' >&2; exit 2 ;;
+  esac
+  if [ "${2-}" = open ]; then
+    if [ -L "$1" ] || { [ -d "$1" ] && [ ! -f "$1/.lean4game/manifest.json" ] && [ -n "$(ls -A "$1")" ]; }; then
+      echo 'Refusing to use an unrelated folder or symlink.' >&2; exit 2
+    fi
+    mkdir -p "$1"
+  fi
+  cd -P -- "$1"
+  shift
+  if [ "${1-}" != open ] && [ ! -f .lean4game/manifest.json ]; then
+    echo 'Open the generated proof folder as the project root' >&2; exit 2
+  fi
+fi
+exec "$lib/node" "$lib/cli.cjs" "$@"
