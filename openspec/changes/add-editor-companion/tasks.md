@@ -12,3 +12,9 @@
 ## 3. Zed integration
 - [ ] 3.1 Add thin Zed extension with a tested tactic grammar and adapter launch. Document right docking and explicit focus via `$ZED_FILE`.
 - [ ] 3.2 Verify extension build, standalone tactic fixtures and `.lean` isolation in Docker. Document manual Zed acceptance steps and remaining limitations.
+
+## Verification notes
+
+- `open` and the interim one-shot `check` command are available in the [companion guide](../../../companion/README.md). The CLI uses the shared gameplay client and has no Lean or browser dependency.
+- Docker `companion-checks`: type check and eight offline tests passed, including two-level isolation, modified manifests, link rejection, edits during a check, timeout cleanup and invalid saves.
+- A separate Compose project opened the live TestGame preview and solved `HelloWorld/1` from an external proof directory. A separate Docker smoke confirmed the initial goal, public hint, completed save, unlocks and unchanged proof after reopening. This checks the one-shot path, not the pending coordinator or TUI.

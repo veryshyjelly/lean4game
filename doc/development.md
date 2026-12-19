@@ -22,7 +22,8 @@ the gameplay core and production HTTP router offline with temporary fixtures. It
 Cypress or catalog downloads. Run the full `checks` suite before merging.
 
 See the [gameplay core](../shared/README.md) for shared client methods, proof
-positions and session recovery.
+positions and session recovery. The [companion guide](../companion/README.md)
+shows how to open and check proof files without the browser.
 
 Build caches stay in Docker. The app reads prebuilt installations in the `games`
 named volume. Do not delete old `data` or `games` volumes when upgrading.
