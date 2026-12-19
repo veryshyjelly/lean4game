@@ -78,20 +78,49 @@ export function createPlayer(workspace: Workspace) {
   let pending: Promise<unknown> = Promise.resolve()
   let closed = false
 
-  async function check(filename: string, signal: AbortSignal) {
+  // An editor preview may become a save without another trip to Lean.
+  let preview:
+    | { key: string; result: Awaited<ReturnType<GameSession['check']>> }
+    | undefined
+  async function check(filename: string, signal: AbortSignal, buffer?: string) {
     signal.throwIfAborted()
-    const { file, text } = await readProof(workspace, filename)
+    const { file, text: disk } = await readProof(workspace, filename)
+    const text = buffer ?? disk
+    if (Buffer.byteLength(text) > 102400)
+      throw new Error('Oversized proof buffer')
     const { world, level } = file
     const proof = parseProof(text)
-    const { inventory, difficulty } = await readProgress(workspace)
+    const snapshot = await readProgress(workspace)
+    const { inventory, difficulty } = snapshot
     const data = await client.getLevel(workspace.game, world, level)
     signal.throwIfAborted()
     session ??= await client.openSession(workspace.game)
     signal.throwIfAborted()
-    const result = await session.check(
-      { world, level, difficulty, inventory, tactics: proof.steps },
-      signal,
-    )
+    const key = JSON.stringify([filename, text, difficulty, inventory])
+    const result =
+      preview?.key === key
+        ? preview.result
+        : await session.check(
+            { world, level, difficulty, inventory, tactics: proof.steps },
+            signal,
+          )
+    signal.throwIfAborted()
+    if (
+      buffer !== undefined &&
+      (await readProof(workspace, filename)).text !== text
+    ) {
+      preview = { key, result }
+      return {
+        file,
+        proof,
+        result,
+        data,
+        progress: snapshot,
+        text,
+        unsaved: true,
+      }
+    }
+    preview = undefined
     const progress = await updateProgress(workspace, async progress => {
       if (
         (await readProof(workspace, filename)).text !== text ||
@@ -120,7 +149,7 @@ export function createPlayer(workspace: Workspace) {
         )
       signal.throwIfAborted()
     })
-    return { file, proof, result, data, progress, text }
+    return { file, proof, result, data, progress, text, unsaved: false }
   }
 
   function cancel() {
@@ -128,12 +157,12 @@ export function createPlayer(workspace: Workspace) {
   }
   return {
     cancel,
-    check(filename: string) {
+    check(filename: string, buffer?: string) {
       if (closed) throw new Error('Player closed')
       cancel()
       active = new AbortController()
       const { signal } = active
-      const task = pending.then(() => check(filename, signal))
+      const task = pending.then(() => check(filename, signal, buffer))
       pending = task.catch(() => {})
       return task
     },

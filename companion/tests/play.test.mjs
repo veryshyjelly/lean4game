@@ -260,3 +260,17 @@ test(
     assert.ok(requests.at(-1).endsWith('/stop'))
   },
 )
+
+test('live previews do not unlock levels and matching saves reuse the check', async t => {
+  const { workspace, root, checks } = await game(t)
+  const player = createPlayer(workspace)
+  const live = await player.check(first, 'exact h')
+  assert.ok(live.unsaved)
+  assert.equal((await readProgress(workspace)).data.World, undefined)
+  await writeFile(join(root, first), 'exact h')
+  const saved = await player.check(first, 'exact h')
+  assert.ok(!saved.unsaved)
+  assert.ok((await readProgress(workspace)).data.World[1].completed)
+  assert.equal(checks.length, 1)
+  await player.close()
+})

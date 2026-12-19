@@ -48,6 +48,7 @@ export function render(game: string, view: View) {
   else if (!checked) lines.push('Checking…')
   else {
     const { data, result } = checked
+    if (checked.unsaved) lines.push('Unsaved preview · save to record progress')
     if (data.title) lines.push(data.title)
     if (data.introduction) lines.push(data.introduction, '')
     lines.push(transcript(checked))
