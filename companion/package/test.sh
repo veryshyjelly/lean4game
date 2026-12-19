@@ -2,12 +2,17 @@
 # Isolated build stage: no checkout, Docker socket, global Node or network.
 set -eu
 export HOME=/tmp/user
+mkdir -p "$HOME/.local/lib/lean4game"
+touch "$HOME/.local/lib/lean4game/node" "$HOME/.local/lib/lean4game/NODE-LICENSE"
 sh /package/install.sh
+test ! -e "$HOME/.local/lib/lean4game/node"
+mkdir -p "$HOME/.bun/bin"
+ln -s "$(command -v bun)" "$HOME/.bun/bin/bun"
 export PATH="$HOME/.local/bin:/usr/bin:/bin"
 cd /tmp
 lean4game --help
-runtime=$HOME/.local/lib/lean4game/node
-"$runtime" --input-type=module <<'JS' &
+runtime=$HOME/.bun/bin/bun
+"$runtime" - <<'JS' &
 import { createServer } from 'node:http'
 import { writeFileSync } from 'node:fs'
 const server = createServer((req, res) => {
@@ -35,7 +40,7 @@ echo rfl >>01.leangame
 lean4game check Start/01.leangame
 lean4game open game --no-editor
 grep rfl 01.leangame
-"$runtime" --input-type=module <<'JS'
+"$runtime" - <<'JS'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
@@ -53,3 +58,23 @@ child.stdout.on('data',data=>{
 send('initialize',1)
 child.on('exit',code=>{assert.equal(code,0);assert.match(output,/lean4game.next/)})
 JS
+# Drive a real PTY; the second client must reach the same workspace socket.
+mkfifo /tmp/keys
+exec 3<>/tmp/keys
+TERM=xterm-256color NO_COLOR=1 script -qec 'stty rows 25 cols 70; exec lean4game' /dev/null </tmp/keys >/tmp/dock &
+dock=$!
+wait_for() {
+  for i in $(seq 1 60); do
+    if grep -Fq "$1" /tmp/dock; then return; fi
+    sleep .05
+  done
+  tail -c 1200 /tmp/dock >&2
+  exit 1
+}
+wait_for '[1 Chat]'
+printf 2 >&3
+wait_for '[2 Inventory]'
+lean4game send map
+wait_for '[3 Map]'
+printf q >&3
+wait "$dock"

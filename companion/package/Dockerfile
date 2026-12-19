@@ -1,4 +1,4 @@
-# Build from the repository root. The target runtime is never executed by the builder.
+# Build from the repository root. Use the workspace lock for bundling only; ship no runtime.
 FROM node:26.15.1-trixie-slim AS build
 WORKDIR /src
 COPY package*.json ./
@@ -17,29 +17,14 @@ COPY companion/bin/lean4game companion/bin/lean4game-lsp /package/bin/
 COPY companion/bin/run-companion /package/lib/lean4game/
 COPY companion/package/install.sh /package/
 
-FROM node:26.15.1-trixie-slim AS tested
+FROM oven/bun:1.4.2 AS tested
 COPY --from=build /package /package
-COPY --from=build /usr/local/bin/node /package/lib/lean4game/node
 COPY companion/package/test.sh /test.sh
-RUN --network=none sh /test.sh && touch /passed
-
-FROM node:26.15.1-trixie-slim AS runtime
-ARG SYSTEM=darwin
-ARG ARCH=arm64
-WORKDIR /runtime
-COPY companion/package/checksums .
-RUN set -eu; base=node-v26.15.1-$SYSTEM-$ARCH; file=$base.tar.gz; \
-    awk -v f="$file" '$2==f' checksums >selected; test -s selected; \
-    node -e 'fetch("https://nodejs.org/dist/v26.15.1/"+process.argv[1]).then(async r=>{if(!r.ok)throw Error(r.status);require("fs").writeFileSync(process.argv[1],Buffer.from(await r.arrayBuffer()))})' "$file"; \
-    sha256sum -c selected && tar xzf "$file" "$base/bin/node" "$base/LICENSE" && \
-    cp "$base/bin/node" node && cp "$base/LICENSE" NODE-LICENSE
+RUN --network=none timeout 30 sh /test.sh && touch /passed
 
 FROM build AS archive
-ARG SYSTEM=darwin
-ARG ARCH=arm64
 COPY --from=tested /passed /passed
-COPY --from=runtime /runtime/node /runtime/NODE-LICENSE /package/lib/lean4game/
-RUN mkdir /out && tar -C /package -czf /out/lean4game-$SYSTEM-$ARCH.tar.gz bin lib install.sh
+RUN mkdir /out && tar -C /package -czf /out/lean4game.tar.gz bin lib install.sh
 
 FROM scratch
 COPY --from=archive /out/ /

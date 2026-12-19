@@ -8,19 +8,20 @@ and automatic startup, see the [Zed preview](../extensions/zed/README.md).
 
 ## Install
 
-The CLI and Zed language server share a private Node runtime. Playing requires
-neither Docker, npm, a separate Node installation, Lean nor a source checkout.
-Extract the archive for your platform into a fresh directory. For Apple Silicon:
+Install [Bun](https://bun.sh) once (tested with 1.4.2). Both the CLI and
+Zed language server use the same `bun` on PATH or `~/.bun/bin/bun`. No
+runtime is bundled. Playing does not require Docker, Node.js, npm, Lean or a
+source checkout. Extract the portable archive into a fresh directory:
 
 ```sh
 package=$(mktemp -d)
-tar -xzf lean4game-darwin-arm64.tar.gz -C "$package"
+tar -xzf lean4game.tar.gz -C "$package"
 sh "$package/install.sh"
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
-and `lean4game-lsp` to `~/.local/bin` and their runtime to
+and `lean4game-lsp` to `~/.local/bin` and their shared client code to
 `~/.local/lib/lean4game`. Set `PREFIX` to change the install prefix. Close both
 clients before upgrading, then rerun the installer. Configuration, proof files
 and progress are outside the installation.
@@ -170,8 +171,9 @@ other client disconnects. Do not force-stop the host while playing.
 ## Developer builds
 
 From the checkout root, build and smoke-test a standalone archive outside the
-checkout. The default target is `darwin` / `arm64`; pass `--build-arg SYSTEM=linux`
-or `--build-arg ARCH=x64` as needed. Linux requires glibc and libatomic.
+checkout. The builder uses the repository's npm lockfile. A separate Bun
+stage tests the installed launchers, LSP, proof checks and interactive dock
+without network access before exporting the archive.
 
 ```sh
 docker build -f companion/package/Dockerfile --output "type=local,dest=$HOME/Downloads" .
