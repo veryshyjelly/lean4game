@@ -66,3 +66,34 @@ The first client hosts the coordinator until the last client leaves. Close
 both before rebuilding the companion. Highlighting knows common tactics, not
 the current inventory. Suggestions use the last matching proof steps, not
 full Lean elaboration at the cursor. Browser saves are separate.
+
+## Vim shortcuts without leaving the proof
+
+Start `lean4game` in the game terminal once. The LeanGame extension supplies
+`Lean4Game: …` tasks in **task: spawn**. Copy the object from
+[vim-keymap.json](vim-keymap.json) into the array in `~/.config/zed/keymap.json`.
+The shortcuts only apply in normal mode in `.leangame` editors. For example:
+
+```json
+{
+  "context": "Editor && vim_mode == normal && extension == leangame",
+  "bindings": {
+    "space g n": ["task::Spawn", {"task_name": "Lean4Game: next"}],
+    "space g 2": ["task::Spawn", {"task_name": "Lean4Game: inventory"}]
+  }
+}
+```
+
+After `Space g`, press `1` / `2` / `3` for Chat / Inventory / Map, `t` to
+cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
+for help. Use `h j k l` after the same prefix to move, `Enter` to select,
+and `b` to go back. These tasks neither save edits nor focus the terminal.
+They target the dock's current level in the workspace containing the file.
+Save a completed proof before moving on. Switching between already-open Zed
+buffers alone does not change the dock's level.
+
+Alternatively, run **lsp command selector: toggle** and pick `lean4game.next`,
+`lean4game.inventory`, etc. These commands use the running language server.
+From another shell in the game folder, use `lean4game send next` or
+`lean4game send inventory`. Restart both the language server and the dock
+after upgrading the companion so they use the same protocol.

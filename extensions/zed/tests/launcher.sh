@@ -26,6 +26,7 @@ fi
 [ "$9" = companion ]
 case "${10}" in
   lsp) [ "$#" = 11 ] && [ "${11}" = '/tmp/proof folder' ] ;;
+  send) [ "$#" = 11 ] && [ "${11}" = 'inventory' ] ;;
   tui) [ "$#" = 10 ] ;;
   focus) [ "$#" = 11 ] && [ "${11}" = 'World/01.leangame' ] ;;
   *) exit 1 ;;
@@ -41,6 +42,7 @@ mkdir '/tmp/proof folder/World'
 cd '/tmp/proof folder/World'
 lean4game
 lean4game focus World/01.leangame
+lean4game send inventory
 
 export XDG_CONFIG_HOME=/tmp/settings
 cd /tmp

@@ -7,6 +7,7 @@ usage() {
 Usage: lean4game ls [--server URL]
        lean4game open [OWNER/]GAME [--no-editor] [--server URL]
        lean4game config [--workspace DIRECTORY] [--server URL]
+       lean4game send chat|inventory|map|cycle|next|previous|hint|retry|up|down|left|right|select|back|help
        lean4game [tui [FILE] | check FILE | focus FILE]   (in a proof folder)
 HELP
 }

@@ -47,3 +47,19 @@ assert.deepEqual(tokens('rw [← Nat.add_comm,').slice(0, 3), [
 console.log(
   'Standalone tactics, Unicode, comments, incomplete edits and file isolation passed',
 )
+
+const tasks = JSON.parse(read('languages/leangame/tasks.json'))
+const keymap = JSON.parse(read('vim-keymap.json'))
+assert.equal(keymap.context, 'Editor && vim_mode == normal && extension == leangame')
+const labels = Object.values(keymap.bindings).map(([action, args]) => {
+  assert.equal(action, 'task::Spawn')
+  return args.task_name
+})
+assert.deepEqual(labels.sort(), tasks.map(task => task.label).sort())
+for (const task of tasks) {
+  assert.equal(task.command, `lean4game send ${task.label.split(': ')[1]}`)
+  assert.equal(task.cwd, '$ZED_DIRNAME')
+  assert.equal(task.save, 'none')
+  assert.equal(task.reveal, 'never')
+  assert.equal(task.hide, 'always')
+}

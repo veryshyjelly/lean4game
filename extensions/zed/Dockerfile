@@ -16,7 +16,7 @@ RUN node_modules/.bin/tree-sitter generate --abi 14 && \
     clang-19 --target=wasm32-wasi --sysroot=/usr -nostdlib -fPIC -shared -Os \
     -Wl,--no-entry,--export=tree_sitter_leangame -Wl,--allow-undefined -Isrc src/parser.c -o leangame.wasm
 COPY languages/ languages/
-COPY tests/grammar.mjs ./
+COPY tests/grammar.mjs vim-keymap.json ./
 RUN node grammar.mjs
 COPY bin/ /repo/extensions/zed/bin/
 COPY tests/launcher.sh ./
