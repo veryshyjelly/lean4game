@@ -96,10 +96,11 @@ test('level hit targets follow wrapped rows and scroll offsets', () => {
     })),
   }
   const state = { ...dockState(), tab: 3, followSelection: false, scroll: 4 }
+  state.titles.set('1', 'A level long enough to wrap')
   const frame = screen(workspace, { path: '0' }, state, 26, 15, true)
-  assert.deepEqual(frame.hit(4, 8), { item: 2 })
-  assert.deepEqual(frame.hit(4, 9), { item: 2 })
-  assert.deepEqual(frame.hit(4, 10), { item: 3 })
+  assert.deepEqual(frame.hit(4, 8), { item: 1 })
+  assert.deepEqual(frame.hit(4, 9), { item: 1 })
+  assert.deepEqual(frame.hit(4, 10), { item: 2 })
   assert.deepEqual(frame.hit(4, 2), { tab: 1 })
   assert.ok(!frame.hit(24, 14).item)
 })
@@ -139,4 +140,41 @@ test('proof stays pinned across Chat, Inventory, docs and Levels while only the 
     headers.push(top)
   }
   assert.equal(new Set(headers).size, 1)
+})
+
+test('grouped inventory includes available statements and only entry rows are clickable', () => {
+  const workspace = { game: 'a/b', files: [checked.file] }
+  const data = {
+    title: 'Equality',
+    tactics: [{ name: 'rw' }, { name: 'secret', hidden: true }],
+    theorems: [
+      {
+        name: 'Nat.add_comm',
+        displayName: 'add_comm',
+        altTitle: '(x y : Nat) : x + y = y + x',
+      },
+    ],
+    definitions: [],
+  }
+  const state = { ...dockState(), tab: 2 }
+  const view = { path, checked: { ...checked, data } }
+  const inventory = screen(workspace, view, state, 44, 30, false)
+  const rows = inventory.text.split('\r\n')
+  const hit = text =>
+    inventory.hit(5, rows.findIndex(line => line.includes(text)) + 1).item
+  assert.match(
+    inventory.text,
+    /TACTICS[\s\S]*rw  Rewrite using an equality[\s\S]*THEOREMS[\s\S]*add_comm[\s\S]*x \+ y = y \+ x/,
+  )
+  assert.doesNotMatch(inventory.text, /secret|DEFINITIONS/)
+  assert.equal(hit('TACTICS'), undefined)
+  assert.equal(hit('THEOREMS'), undefined)
+  assert.equal(hit('add_comm'), 1)
+  assert.equal(hit('x + y = y + x'), 1)
+  state.tab = 3
+  state.titles.set(path, 'First equality')
+  assert.match(
+    screen(workspace, view, state, 44, 30, false).text,
+    /BASICS WORLD[\s\S]*› 01 First equality/,
+  )
 })

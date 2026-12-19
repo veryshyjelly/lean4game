@@ -20,8 +20,25 @@ r     Retry check
 Esc   Back to chat
 q     Quit`
 
+const tacticDescriptions = new Map(
+  Object.entries({
+    rfl: 'Close equal expressions',
+    rw: 'Rewrite using an equality',
+    induction: 'Prove a base case and a step',
+    exact: 'Give a proof of the goal',
+    have: 'Prove an intermediate fact',
+    intro: 'Introduce a hypothesis',
+    apply: 'Work backwards from a theorem',
+    cases: 'Split into cases',
+    simp: 'Simplify the goal',
+    constructor: 'Prove each part',
+    assumption: 'Use a matching hypothesis',
+  }),
+)
+
 export function dockState() {
   return {
+    titles: new Map<string, string>(),
     tab: 1,
     scroll: 0,
     selection: 0,
@@ -86,7 +103,7 @@ export function screen(
           tile.name.toLowerCase().includes(state.query.toLowerCase()),
         )
       : []
-  const rowIndex: number[] = []
+  const rowIndex: (number | undefined)[] = []
   let selectedLine = -1
   if (state.help) {
     body = help
@@ -99,29 +116,59 @@ export function screen(
     const lines: string[] = []
     const count = levels ? workspace.files.length : entries.length
     state.selection = Math.max(0, Math.min(state.selection, count - 1))
+    // Headers and spacers have no mouse target. Wrapped descriptions and
+    // statements share the target of their item, even after scrolling.
+    function row(text: string, index?: number) {
+      const parts = wrap(text, width, { hard: true, trim: false }).split('\n')
+      lines.push(...parts)
+      for (const _ of parts) rowIndex.push(index)
+    }
+    let lastGroup = ''
     for (let i = 0; i < count; i++) {
+      const file = workspace.files[i]
+      const group = levels ? file.world : entries[i].kind
+      if (group !== lastGroup) {
+        if (lines.length) row('')
+        const title = levels ? `${group} WORLD` : `${group}S`
+        row(paint(plain(title.toUpperCase()), '36'))
+        row('')
+        lastGroup = group
+      }
       const selected = i === state.selection
       if (selected) selectedLine = lines.length
-      let text: string
       if (levels) {
-        const file = workspace.files[i]
         const solved =
           checked?.progress.data[file.world]?.[file.level]?.completed
-        text = `${solved ? '✓' : '·'} ${file.world} / ${String(file.level).padStart(2, '0')}`
+        const marker = selected ? '›' : solved ? '✓' : i === current ? '•' : '·'
+        const name =
+          state.titles.get(file.path) ||
+          (i === current ? checked?.data.title : null) ||
+          `Level ${file.level}`
+        const number = String(file.level).padStart(2, '0')
+        row(
+          paint(
+            `${marker} ${number} ${plain(name)}${selected && solved ? '  ✓' : ''}`,
+            selected ? '1;94' : solved ? '32' : '94',
+          ),
+          i,
+        )
       } else {
         const { tile, kind } = entries[i]
-        text = `${tile.name}  ·  ${kind}`
+        const tactic = kind === 'tactic'
+        const name = plain(tile.displayName || tile.name)
+        const title = paint(
+          `${selected ? '›' : ' '} ${name}`,
+          `${selected ? '1;' : ''}${tactic ? '95' : '94'}`,
+        )
+        const summary = plain(tile.altTitle?.trim() || '')
+        if (tactic) {
+          const gloss = summary || tacticDescriptions.get(tile.name)
+          row(gloss ? `${title}  ${gloss}` : title, i)
+        } else {
+          row(title, i)
+          if (summary) row(`  ${summary}`, i)
+        }
       }
-      const parts = wrap(
-        paint(
-          `${selected ? '›' : ' '} ${plain(text)}`,
-          selected ? '1;94' : levels && i === current ? '36' : '0',
-        ),
-        width,
-        { hard: true, trim: false },
-      ).split('\n')
-      lines.push(...parts)
-      for (const _ of parts) rowIndex.push(i)
     }
     body = count
       ? lines.join('\n')
@@ -381,6 +428,19 @@ export async function dock(workspace: Workspace, initial?: string) {
   const input = mouseInput(event => queue(() => mouse(event)))
   try {
     await service.start(initial)
+    // Only use the server's titles for display. The trusted manifest remains
+    // authoritative for which files can be focused, including older workspaces.
+    void gameClient(workspace.server)
+      .getGame(workspace.game)
+      .then(({ worlds }) => {
+        for (const file of workspace.files) {
+          const title =
+            worlds?.nodes[file.world]?.levels?.[file.level - 1]?.title
+          if (title) state.titles.set(file.path, title)
+        }
+        if (state.tab === 3) draw()
+      })
+      .catch(() => {})
     active = true
     stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
     emitKeypressEvents(input.keys)
