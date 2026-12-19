@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 
-import { checkFile, readProgress, transcript } from '../src/play.ts'
+import { coordinator, requestFocus } from '../src/coordinator.ts'
+import {
+  checkFile,
+  readProgress,
+  transcript,
+  createPlayer,
+  revealHint,
+} from '../src/play.ts'
 import { openWorkspace } from '../src/workspace.ts'
 
 async function game(t, onCheck) {
@@ -121,7 +130,6 @@ test('keep malformed saves untouched and close Lean after a timeout', async t =>
 })
 
 test('a persistent player shares one instance and reveals hidden hints only on request', async t => {
-  const { createPlayer, revealHint } = await import('../src/play.ts')
   const { workspace, requests } = await game(t)
   const player = createPlayer(workspace)
   await player.check(first)
@@ -139,7 +147,6 @@ test('a persistent player shares one instance and reveals hidden hints only on r
 })
 
 test('switching focus during a check suppresses the old completion', async t => {
-  const { createPlayer } = await import('../src/play.ts')
   const started = Promise.withResolvers()
   const release = Promise.withResolvers()
   let initial = true
@@ -165,8 +172,6 @@ test(
   'watch atomic saves, ignore unrelated files and focus via the private socket',
   { timeout: 6000 },
   async t => {
-    const { rename } = await import('node:fs/promises')
-    const { coordinator, requestFocus } = await import('../src/coordinator.ts')
     const { root, workspace, checks, requests } = await game(t)
     const trust = join(root, '..', 'trust')
     let next = Promise.withResolvers()
@@ -204,5 +209,54 @@ test(
       await terminal.close()
     }
     assert.equal(requests.filter(url => url.endsWith('/stop')).length, 1)
+  },
+)
+
+test(
+  'terminal retries a failed check, follows saves and exits cleanly',
+  { timeout: 10000 },
+  async t => {
+    let offline = true
+    const { root, requests } = await game(t, (_, res) => {
+      if (offline) {
+        offline = false
+        res.writeHead(504).end()
+      }
+    })
+    const home = join(root, '..')
+    await rename(join(home, 'trust'), join(home, '.lean4game'))
+    const child = spawn(
+      process.execPath,
+      [fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'tui'],
+      { cwd: root, env: { ...process.env, HOME: home } },
+    )
+    t.after(() => child.kill())
+    const exited = once(child, 'exit')
+    child.stdout.setEncoding('utf8')
+    const stream = child.stdout[Symbol.asyncIterator]()
+    async function waitFor(message) {
+      let output = ''
+      while (!output.includes(message)) {
+        const { done, value } = await stream.next()
+        assert.ok(!done, `Missing ${message}: ${output}`)
+        output += value
+      }
+      return output
+    }
+    const send = line => child.stdin.write(line + '\n')
+    await waitFor('Check failed:')
+    send('retry')
+    await waitFor('Completed')
+    send('inventory rw')
+    await waitFor('Tactics: rw')
+    await writeFile(join(root, second), 'rfl')
+    assert.doesNotMatch(await waitFor('Hint: visible'), /secret/)
+    send('hint')
+    await waitFor('Hint: secret')
+    send('levels')
+    await waitFor('✓ World/01.leangame')
+    send('quit')
+    assert.equal((await exited)[0], 0)
+    assert.ok(requests.at(-1).endsWith('/stop'))
   },
 )
