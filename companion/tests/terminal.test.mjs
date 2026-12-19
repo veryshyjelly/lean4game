@@ -140,3 +140,36 @@ test('proof stays pinned across Chat, Inventory, docs and Levels while only the 
   }
   assert.equal(new Set(headers).size, 1)
 })
+
+test('Level Guide fills gaps without revealing hidden hints or replacing authored help', () => {
+  const goal = {
+    type: 'x + z = y + z',
+    hyps: [{ names: ['h'], type: 'x = y' }],
+    hints: [{ hidden: true, text: 'secret' }],
+  }
+  const show = (introduction, hints = goal.hints, completed = false) =>
+    render(
+      'a/b',
+      {
+        path,
+        checked: {
+          ...checked,
+          data: { introduction },
+          result: {
+            completed,
+            steps: [{ diagnostics: [], goals: [{ ...goal, hints }] }],
+          },
+        },
+      },
+      { compact: true },
+    )
+  const fallback = show('  ')
+  assert.match(fallback, /LEVEL GUIDE\n\nLook at h : x = y/)
+  assert.doesNotMatch(fallback, /secret/)
+  assert.match(show('Start here'), /LEVEL GUIDE\n\nStart here$/)
+  assert.match(
+    show('', [{ text: 'Try rewriting.' }]),
+    /LEVEL GUIDE\n\nTry rewriting\.$/,
+  )
+  assert.doesNotMatch(show('', [], true), /LEVEL GUIDE/)
+})

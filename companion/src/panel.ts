@@ -1,3 +1,5 @@
+import type { ApiGoal } from '@lean4game/shared/api'
+
 import type { View } from './coordinator.ts'
 import { available } from './language.ts'
 import { plain, proofView, type Checked } from './play.ts'
@@ -20,6 +22,18 @@ export function inventory(checked: Checked, query: string) {
     if (names.length) lines.push(`${kind}: ${names.join(', ')}`)
   }
   return lines.join('\n') || 'No available items match.'
+}
+
+/** A starting question for levels with no visible authored guidance. */
+function fallbackGuide(goal: ApiGoal) {
+  const equality = goal.hyps.find(h => h.names.length && h.type.includes(' = '))
+  if (equality)
+    return `Look at ${equality.names.join(' ')} : ${equality.type}. Where in the goal could you replace one side of this equality with the other?`
+  if (goal.type.includes(' = '))
+    return 'Compare both sides of the equality. Which parts are already the same, and which still need work?'
+  if (goal.hyps.length)
+    return 'Compare the goal with the hypotheses above it. Which one could help you prove the goal?'
+  return 'Read the goal after ⊢. Open Inventory to see which tactics you can use for your first step.'
 }
 
 type Display = {
@@ -78,7 +92,7 @@ export function panels(game: string, view: View, display: Display = {}) {
       lines.push(label('Warnings · not completed', '33'))
     lines = body
     const guide: string[] = []
-    if (!result.completed && data.introduction)
+    if (!result.completed && data.introduction?.trim())
       guide.push(data.introduction.trim())
     for (const { severity, message, position } of diagnostics) {
       const kind =
@@ -106,7 +120,8 @@ export function panels(game: string, view: View, display: Display = {}) {
       lines.push(goalLine)
       if (display.compact) {
         for (const hint of goal.hints)
-          guide.push(number ? `Goal${number}: ${hint.text}` : hint.text)
+          if (hint.text.trim())
+            guide.push(number ? `Goal${number}: ${hint.text}` : hint.text)
         continue
       }
       if (goal.hints.length || goal.remaining) lines.push('')
@@ -123,6 +138,13 @@ export function panels(game: string, view: View, display: Display = {}) {
         )
     }
     lines = body
+    if (
+      !result.completed &&
+      !guide.length &&
+      goals[0] &&
+      (display.compact || !goals.some(g => g.hints.length))
+    )
+      guide.push(fallbackGuide(goals[0]))
     if (guide.length) {
       lines.push(
         '',
