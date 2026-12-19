@@ -1,0 +1,12 @@
+name = "LeanGame"
+grammar = "leangame"
+path_suffixes = ["leangame"]
+line_comments = ["-- "]
+block_comment = ["/- ", " -/"]
+tab_size = 2
+brackets = [
+    { start = "(", end = ")", close = true, newline = false },
+    { start = "[", end = "]", close = true, newline = false },
+    { start = "{", end = "}", close = true, newline = false },
+    { start = "⟨", end = "⟩", close = true, newline = false },
+]
