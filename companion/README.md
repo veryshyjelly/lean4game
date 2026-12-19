@@ -24,16 +24,22 @@ play open test/testgame --server http://host.docker.internal:8000
 play tui HelloWorld/01.leangame
 ```
 
-The empty proof shows the hypotheses, goal and public hint. Open
+The terminal shows the hypotheses, goal and public hint. Open
 `~/Lean4GameProofs/testgame/HelloWorld/01.leangame` in your editor, enter just
-these tactics and save:
+these tactics below the commented question and save:
 
 ```lean
 rw [g]
 rw [h]
 ```
 
-Save the file. The terminal should show `Completed` and the level conclusion.
+For files created before question headers were introduced, wait for the first
+check, then open **Code Actions** in Zed (`Cmd+.` on macOS) and choose
+**Insert level question**. This inserts comments at the top as an undoable
+edit. Existing proofs are never rewritten by `open`. Leading `--` comments
+and blank lines are ignored by proof checking; leave the tactics uncommented.
+
+The terminal should show `Completed` and the level conclusion.
 The player polls registered paths about twice a second so saves also work on
 Docker bind mounts that don't forward filesystem events. It follows the last
 saved proof, **not** every tab switch. Keep one terminal active per workspace.
@@ -92,7 +98,7 @@ other client disconnects. Do not force-stop the host while playing.
 
 - Choose the server explicitly. For another deployment, substitute its HTTPS
   server root and `owner/repository`, and use a different proof directory.
-  `open` only requests metadata. `check`, `tui` and `lsp` send the selected proof, its level,
+  `open` requests game metadata and the level statements for new files. `check`, `tui` and `lsp` send the selected proof, its level,
   inventory and difficulty, not the rest of the folder.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
   Repeating it adds missing files without replacing solutions. Unrelated files

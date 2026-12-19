@@ -6,6 +6,7 @@ import { createMessageConnection } from 'vscode-jsonrpc/node'
 import { coordinator, type View } from './coordinator.ts'
 import { completions, hover } from './language.ts'
 import type { Checked } from './play.ts'
+import { hasQuestion, question } from './question.ts'
 import { resolveLevel, type Workspace } from './workspace.ts'
 
 type Document = {
@@ -63,7 +64,13 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
     },
     'editor',
   )
-  await service.start()
+  try {
+    await service.start()
+  } catch (error) {
+    await service.close()
+    rpc.dispose()
+    throw error
+  }
   let closing: Promise<void> | undefined
   let pending = Promise.resolve()
   function enqueue(task: () => Promise<void>) {
@@ -92,12 +99,52 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
       !!capabilities?.textDocument?.completion?.completionItem?.snippetSupport
     return {
       capabilities: {
+        codeActionProvider: { codeActionKinds: ['refactor.rewrite'] },
         completionProvider: {},
         hoverProvider: true,
         textDocumentSync: { openClose: true, change: 1, save: true },
       },
     }
   })
+  rpc.onRequest(
+    'textDocument/codeAction',
+    async ({
+      textDocument,
+      context,
+    }: {
+      textDocument: { uri: string }
+      context: { only?: string[] }
+    }) => {
+      const kind = 'refactor.rewrite'
+      if (
+        context.only &&
+        !context.only.some(
+          filter => kind === filter || kind.startsWith(filter + '.'),
+        )
+      )
+        return []
+      await pending
+      const doc = docs.get(textDocument.uri)
+      const checked = doc?.checked ?? doc?.previous
+      if (!doc || !checked || hasQuestion(doc.text)) return []
+      const start = { line: 0, character: 0 }
+      const newText = question(checked.file, checked.data)
+      return [
+        {
+          title: 'Insert level question',
+          kind,
+          edit: {
+            documentChanges: [
+              {
+                textDocument: { uri: doc.uri, version: doc.version },
+                edits: [{ range: { start, end: start }, newText }],
+              },
+            ],
+          },
+        },
+      ]
+    },
+  )
   type At = {
     textDocument: { uri: string }
     position: { line: number; character: number }

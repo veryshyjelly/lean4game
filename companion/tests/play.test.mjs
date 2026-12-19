@@ -34,6 +34,7 @@ async function game(t, onCheck) {
     if (req.url.includes('/level/'))
       return res.end(
         JSON.stringify({
+          descrFormat: 'example : True := by',
           tactics: [{ name: 'rw', new: true }],
           theorems: [],
           definitions: [],
@@ -404,6 +405,40 @@ for (const withTerminal of [false, true])
         checks.filter(c => c.level === 1).every(c => c.tactics[0] === '𝔸 rw'),
       )
       assert.equal(requests.filter(u => u.includes('/start/')).length, 2)
+      const actionParams = {
+        textDocument: { uri },
+        context: { diagnostics: [] },
+      }
+      const [action] = await rpc.sendRequest(
+        'textDocument/codeAction',
+        actionParams,
+      )
+      assert.equal(action.title, 'Insert level question')
+      const [change] = action.edit.documentChanges
+      assert.deepEqual(change.textDocument, { uri, version: 3 })
+      const [edit] = change.edits
+      assert.deepEqual(edit.range, {
+        start: { line: 0, character: 0 },
+        end: { line: 0, character: 0 },
+      })
+      assert.match(edit.newText, /-- example : True := by/)
+      const mapped = Promise.withResolvers()
+      rpc.onNotification('textDocument/publishDiagnostics', msg => {
+        if (msg.version === 4 && msg.diagnostics.length) mapped.resolve(msg)
+      })
+      await rpc.sendNotification('textDocument/didChange', {
+        textDocument: { uri, version: 4 },
+        contentChanges: [{ text: edit.newText + '\n    𝔸 rw' }],
+      })
+      assert.deepEqual(
+        await rpc.sendRequest('textDocument/codeAction', actionParams),
+        [],
+      )
+      assert.deepEqual((await mapped.promise).diagnostics[0].range.start, {
+        line: edit.newText.split('\n').length,
+        character: 7,
+      })
+      assert.deepEqual(checks.at(-1).tactics, ['𝔸 rw'])
       await rpc.sendRequest('shutdown')
       await rpc.sendNotification('exit')
       assert.equal((await exited)[0], 0)
