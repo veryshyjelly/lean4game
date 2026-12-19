@@ -160,3 +160,49 @@ test('switching focus during a check suppresses the old completion', async t => 
   assert.equal((await readProgress(workspace)).data.World[1], undefined)
   await player.close()
 })
+
+test(
+  'watch atomic saves, ignore unrelated files and focus via the private socket',
+  { timeout: 6000 },
+  async t => {
+    const { rename } = await import('node:fs/promises')
+    const { coordinator, requestFocus } = await import('../src/coordinator.ts')
+    const { root, workspace, checks, requests } = await game(t)
+    const trust = join(root, '..', 'trust')
+    let next = Promise.withResolvers()
+    const terminal = coordinator(workspace, view => {
+      if (view.checked) next.resolve(view.path)
+      if (view.error) next.reject(new Error(view.error))
+    })
+    try {
+      await terminal.start(first, trust)
+      assert.equal(await next.promise, first)
+      const duplicate = coordinator(workspace, () => {})
+      await assert.rejects(duplicate.start(first, trust), /already running/)
+      await duplicate.close()
+      next = Promise.withResolvers()
+      await writeFile(join(root, 'World/other.leangame'), 'unrelated')
+      await assert.rejects(
+        requestFocus(workspace, 'World/other.leangame', trust),
+        /Not a registered/,
+      )
+      assert.equal(await requestFocus(workspace, second, trust), second)
+      assert.equal(await next.promise, second)
+      next = Promise.withResolvers()
+      await writeFile(join(root, 'World/tmp'), 'exact h')
+      await rename(join(root, 'World/tmp'), join(root, first))
+      assert.equal(await next.promise, first)
+      assert.deepEqual(
+        checks.map(c => [c.level, c.tactics]),
+        [
+          [1, []],
+          [2, []],
+          [1, ['exact h']],
+        ],
+      )
+    } finally {
+      await terminal.close()
+    }
+    assert.equal(requests.filter(url => url.endsWith('/stop')).length, 1)
+  },
+)

@@ -207,3 +207,8 @@ export async function progressPath(workspace: Workspace) {
   const path = join(meta, 'progress.json')
   return { path, present: await exists(path) }
 }
+
+/** Socket lives with the trusted user records, never inside the proof tree. */
+export async function socketPath(workspace: Workspace, trust = defaultTrust) {
+  return (await pinPath(workspace.root, trust)).replace(/\.json$/, '.sock')
+}
