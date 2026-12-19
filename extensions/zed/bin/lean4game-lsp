@@ -1,0 +1,19 @@
+#!/bin/sh
+# Keep this directory on PATH. Never use Compose files or .env from the editor project.
+set -eu
+repo=$(CDPATH='' cd -- "$(dirname "$0")/../../.." && pwd -P)
+cd "$repo"
+case ${1-} in
+  /*) ;;
+  *) echo 'Expected an absolute proof workspace path' >&2; exit 2 ;;
+esac
+root=$(CDPATH='' cd -- "$1" && pwd -P)
+case "$root" in
+  "$repo"|"$repo"/*|*:*) echo 'Use a separate proof workspace outside the checkout' >&2; exit 2 ;;
+esac
+if [ ! -f "$root/.lean4game/manifest.json" ]; then
+  echo 'Open the generated proof folder as the project root' >&2
+  exit 2
+fi
+exec docker compose -f "$repo/compose.yaml" run --rm -T \
+  -v "$root:/app/proofs" companion lsp "$1"

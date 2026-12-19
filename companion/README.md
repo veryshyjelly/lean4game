@@ -3,8 +3,8 @@
 The companion opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation,
 a browser session or a particular editor. `tui` follows saves in a persistent
-terminal. `lsp` provides game-aware language support over stdio. Syntax
-highlighting and automatic Zed startup are not yet included.
+terminal. `lsp` provides game-aware language support over stdio. For highlighting
+and automatic startup, see the [Zed preview](../extensions/zed/README.md).
 
 ## Try it with Docker
 
