@@ -29,6 +29,8 @@ async function game(t, onCheck) {
     requests.push(req.url)
     if (req.url.endsWith('/game'))
       return res.end(JSON.stringify({ worldSize: { World: 2 } }))
+    if (req.url.endsWith('/doc/tactic/rw'))
+      return res.end(JSON.stringify({ content: 'Rewrite a goal' }))
     if (req.url.includes('/level/'))
       return res.end(
         JSON.stringify({
@@ -382,15 +384,24 @@ for (const withTerminal of [false, true])
       for (const version of [3, 2])
         await rpc.sendNotification('textDocument/didChange', {
           textDocument: { uri, version },
-          contentChanges: [{ text: version === 3 ? '\n    𝔸 h' : 'stale' }],
+          contentChanges: [{ text: version === 3 ? '\n    𝔸 rw' : 'stale' }],
         })
       const p = await result.promise
       assert.equal(p.version, 3)
+      const at = { textDocument: { uri }, position: { line: 1, character: 8 } }
+      assert.equal(
+        (await rpc.sendRequest('textDocument/completion', at))[0].label,
+        'rw',
+      )
+      assert.equal(
+        (await rpc.sendRequest('textDocument/hover', at)).contents.value,
+        'Rewrite a goal',
+      )
       assert.equal(p.uri, uri)
       assert.equal(p.diagnostics[0].severity, 2)
       assert.deepEqual(p.diagnostics[0].range.start, { line: 1, character: 7 })
       assert.ok(
-        checks.filter(c => c.level === 1).every(c => c.tactics[0] === '𝔸 h'),
+        checks.filter(c => c.level === 1).every(c => c.tactics[0] === '𝔸 rw'),
       )
       assert.equal(requests.filter(u => u.includes('/start/')).length, 2)
       await rpc.sendRequest('shutdown')

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { createMessageConnection } from 'vscode-jsonrpc/node'
 
 import { coordinator, type View } from './coordinator.ts'
+import { completions, hover } from './language.ts'
 import type { Checked } from './play.ts'
 import { resolveLevel, type Workspace } from './workspace.ts'
 
@@ -13,6 +14,7 @@ type Document = {
   text: string
   version: number
   checked?: Checked
+  previous?: Checked
 }
 type Identifier = { uri: string; version: number }
 
@@ -77,11 +79,57 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
     rpc.dispose()
     process.stdin.pause()
   }
-  rpc.onRequest('initialize', () => ({
-    capabilities: {
-      textDocumentSync: { openClose: true, change: 1, save: true },
+  let snippets = false
+  type Init = {
+    capabilities?: {
+      textDocument?: {
+        completion?: { completionItem?: { snippetSupport?: boolean } }
+      }
+    }
+  }
+  rpc.onRequest('initialize', ({ capabilities }: Init) => {
+    snippets =
+      !!capabilities?.textDocument?.completion?.completionItem?.snippetSupport
+    return {
+      capabilities: {
+        completionProvider: {},
+        hoverProvider: true,
+        textDocumentSync: { openClose: true, change: 1, save: true },
+      },
+    }
+  })
+  type At = {
+    textDocument: { uri: string }
+    position: { line: number; character: number }
+  }
+  rpc.onRequest(
+    'textDocument/completion',
+    async ({ textDocument, position }: At) => {
+      await pending
+      const doc = docs.get(textDocument.uri)
+      const checked = doc?.checked ?? doc?.previous
+      return doc && checked
+        ? completions(checked, doc.text, position.line, snippets)
+        : []
     },
-  }))
+  )
+  rpc.onRequest(
+    'textDocument/hover',
+    async ({ textDocument, position }: At) => {
+      await pending
+      const doc = docs.get(textDocument.uri)
+      const checked = doc?.checked ?? doc?.previous
+      if (!doc || !checked) return null
+      const result = await hover(
+        workspace,
+        checked,
+        doc.text,
+        position.line,
+        position.character,
+      ).catch(() => null)
+      return docs.get(doc.uri) === doc ? result : null
+    },
+  )
   rpc.onRequest('shutdown', async () => {
     await shutdown()
     return null
@@ -131,6 +179,7 @@ export async function lsp(workspace: Workspace, clientRoot = workspace.root) {
         if (!doc || d.version <= doc.version || !change) return
         const next = { ...doc, text: change.text, version: d.version }
         if (doc.checked) {
+          next.previous = doc.checked
           next.checked = undefined
           report(next)
         }

@@ -2,6 +2,7 @@ import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline'
 
 import { coordinator, type View } from './coordinator.ts'
+import { available } from './language.ts'
 import {
   plain,
   readProgress,
@@ -14,7 +15,8 @@ import type { Workspace } from './workspace.ts'
 const commands =
   'hint · inventory [query] · levels · focus <number|path> · retry · quit'
 
-export function inventory({ data, progress }: Checked, query: string) {
+export function inventory(checked: Checked, query: string) {
+  const { data } = checked
   const lines = []
   for (const [kind, tiles] of [
     ['Tactics', data.tactics],
@@ -24,11 +26,7 @@ export function inventory({ data, progress }: Checked, query: string) {
     const names = tiles
       .filter(
         tile =>
-          !tile.hidden &&
-          !tile.disabled &&
-          (!tile.locked ||
-            progress.difficulty === 0 ||
-            progress.inventory.includes(tile.name)) &&
+          available(tile, checked) &&
           tile.name.toLowerCase().includes(query.toLowerCase()),
       )
       .map(tile => tile.name)
