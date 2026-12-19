@@ -18,10 +18,10 @@ lean4game open nng4                # create or resume; open the proof in Zed
 lean4game open leanprover-community/nng4 --no-editor
 lean4game config                   # show current settings
 lean4game config --workspace "$HOME/Math Proofs"
-lean4game config --server https://adam.math.hhu.de
+lean4game config --server https://lean4game.veryshyjelly.in
 ```
 
-The defaults are `~/Lean4GameProofs` and `https://adam.math.hhu.de`. Game
+The defaults are `~/Lean4GameProofs` and `https://lean4game.veryshyjelly.in`. Game
 folders use the repository name. A short name must be unique; use the full ID
 for ambiguous or unlisted games. Existing folders cannot switch owners or
 servers. Choose a different workspace base for a name collision. Changing the
@@ -183,5 +183,5 @@ disposable Docker workspace. The later fork uses simulated progress.
 
 ```sh
 docker compose build companion-checks
-docker run --rm lean4game-companion-checks node companion/tests/nng-smoke.mjs https://adam.math.hhu.de
+docker run --rm lean4game-companion-checks node companion/tests/nng-smoke.mjs https://lean4game.veryshyjelly.in
 ```

@@ -44,6 +44,7 @@ lean4game focus World/01.leangame
 
 export XDG_CONFIG_HOME=/tmp/settings
 cd /tmp
+lean4game config | grep -F "Server:    https://lean4game.veryshyjelly.in"
 lean4game configure --workspace '/tmp/Proof Library' --server https://games.example
 lean4game config | grep -F '/tmp/Proof Library'
 lean4game ls | grep owner/game
