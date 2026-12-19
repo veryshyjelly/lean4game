@@ -3,7 +3,8 @@
 The companion opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation,
 a browser session or a particular editor. `tui` follows saves in a persistent
-terminal. It does not yet provide an LSP or syntax highlighting.
+terminal. `lsp` provides game-aware language support over stdio. Syntax
+highlighting and automatic Zed startup are not yet included.
 
 ## Try it with Docker
 
@@ -46,7 +47,7 @@ saved proof, **not** every tab switch. Keep one terminal active per workspace.
 | `inventory` or `inventory rw` | List or search available tactics, definitions and theorems. |
 | `hint` | Reveal one more authored hint for this step, if available. |
 | `retry` | Recheck after a server or connection failure. |
-| `quit` | Close the session and stop watching. |
+| `quit` | Stop watching; the last client closes the Lean session. |
 
 From a second shell with the same `play` function, `play focus HelloWorld/02.leangame`
 asks the running terminal to switch through a private Unix socket. The path is
@@ -59,11 +60,39 @@ For a single check instead of a persistent terminal, use
 incomplete or warning-only proof and 2 for command, workspace or transport
 errors. Each one-shot invocation opens and closes its own Lean session.
 
+## Language server
+
+After building the companion and running `open`, an LSP client can launch this
+command with the same Compose project and proof directory. Use `-T` to keep
+stdin and stdout separate. The final argument is the absolute workspace root
+as seen by the editor, not its location inside Docker.
+
+```sh
+proofs="$HOME/Lean4GameProofs/testgame"
+docker compose -f "$LEAN4GAME_COMPOSE" run --rm -T \
+  -v "$proofs:/app/proofs" companion lsp "$proofs"
+```
+
+This speaks LSP, not an interactive shell. Configure the client for
+`.leangame` only, with full document sync. Only registered paths are submitted.
+**Unsaved text is sent to the selected server** for live checks. Save the
+matching proof to record progress and unlock items. The terminal follows the
+latest proof edit; use `focus` when switching tabs without editing.
+
+Completion uses the available inventory and hypotheses from matching preceding
+steps, not type-directed Lean elaboration. Clients supporting snippets get
+placeholders from tactic templates. Hover shows local types or game docs.
+Lean supplies the severity and message of each diagnostic.
+
+One editor and one terminal can share a workspace. The first process hosts
+the coordinator, so it can remain running after its client quits until the
+other client disconnects. Do not force-stop the host while playing.
+
 ## Files and trust
 
 - Choose the server explicitly. For another deployment, substitute its HTTPS
   server root and `owner/repository`, and use a different proof directory.
-  `open` only requests metadata. `check` and `tui` send the selected proof, its level,
+  `open` only requests metadata. `check`, `tui` and `lsp` send the selected proof, its level,
   inventory and difficulty, not the rest of the folder.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
   Repeating it adds missing files without replacing solutions. Unrelated files

@@ -5,9 +5,9 @@
 - [x] 1.4 Verify a complete TestGame level and progress reload in Docker without the LSP or browser.
 
 ## 2. Lightweight language server
-- [ ] 2.1 Implement stdio lifecycle, private coordinator connection, per-document revisions and live-buffer precedence. Test deduplication and stale responses.
-- [ ] 2.2 Add filtered inventory completions, template snippets, documentation and hypothesis hover, and diagnostic position mapping. Test difficulty modes and Unicode.
-- [ ] 2.3 Run Docker protocol fixtures with and without the TUI; verify last-client shutdown and expired-session recovery.
+- [x] 2.1 Implement stdio lifecycle, private coordinator connection, per-document revisions and live-buffer precedence. Test deduplication and stale responses.
+- [x] 2.2 Add filtered inventory completions, template snippets, documentation and hypothesis hover, and diagnostic position mapping. Test difficulty modes and Unicode.
+- [x] 2.3 Run Docker protocol fixtures with and without the TUI; verify last-client shutdown and expired-session recovery.
 
 ## 3. Zed integration
 - [ ] 3.1 Add thin Zed extension with a tested tactic grammar and adapter launch. Document right docking and explicit focus via `$ZED_FILE`.
@@ -20,3 +20,4 @@
 - A separate Compose project opened the live TestGame preview and solved `HelloWorld/1` from an external proof directory. A separate Docker smoke confirmed the initial goal, public hint, completed save, unlocks and unchanged proof after reopening. This checked the one-shot path.
 - Terminal milestone: `docker compose run --rm --build companion-checks` passed type checking and 12 offline tests, including focus across the private socket, retry, hidden hints and cancellation on level switches.
 - Against the live Docker TestGame preview, an external proof folder was edited from the host. The terminal displayed the initial goal, filtered inventory, revealed only the first hidden hint on request, checked an atomic save, recorded the completion and rewards, followed a second-container focus command and reloaded progress after restart. Native change events were missed on the host bind mount; polling registered paths passed the same exercise.
+- Language server: `docker compose run --rm --build companion-checks` passed type checking and 18 offline tests. Stdio fixtures used a mock game API with and without a terminal, including a 404 restart, Unicode warnings, hover and completion. Coordinator tests covered editor-first startup, stale revisions, disk conflicts, save reuse and final disconnect. Zed and live editor acceptance remain separate.
