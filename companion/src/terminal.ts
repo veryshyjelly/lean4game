@@ -1,6 +1,8 @@
 import { stdin, stdout } from 'node:process'
 import { createInterface } from 'node:readline'
 
+import { navigation } from '@lean4game/shared/navigation'
+
 import { coordinator, type View } from './coordinator.ts'
 import { dock } from './dock.ts'
 import { inventory, render } from './panel.ts'
@@ -57,7 +59,23 @@ export async function terminal(workspace: Workspace, initial?: string) {
         )
       case 'next':
       case 'prev': {
-        const file = workspace.files[index() + (name === 'next' ? 1 : -1)]
+        const active = workspace.files[index()]
+        const graph = navigation(
+          workspace.files,
+          workspace.edges ?? [],
+          await readProgress(workspace),
+        )
+        const next = graph.successors(active)
+        if (name === 'next' && next.length > 1)
+          return draw(
+            'Choose a world with focus: ' + next.map(f => f.path).join(', '),
+          )
+        const file =
+          name === 'next'
+            ? next[0]
+            : workspace.files.find(
+                f => f.world === active.world && f.level === active.level - 1,
+              )
         if (!file)
           return draw(
             name === 'next'

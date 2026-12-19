@@ -508,7 +508,7 @@ test(
     }
     const initial = await waitFor('✓ Completed')
     assert.ok(initial.startsWith('\x1b[?1049h'))
-    assert.match(initial, /\[1 Chat\] 2 Inventory 3 Levels/)
+    assert.match(initial, /\[1 Chat\] 2 Inventory 3 Map/)
     assert.ok(initial.includes('\x1b[?1000h\x1b[?1006h'))
     const click = (x, y) =>
       child.stdin.write(`\x1b[<0;${x};${y}M\x1b[<0;${x};${y}m`)
@@ -525,7 +525,7 @@ test(
     child.stdin.write('zzz')
     await waitFor('/ zzz▏')
     click(26, 2)
-    await waitFor('[3 Levels]')
+    await waitFor('[3 Map]')
     click(6, 12)
     const chat = await waitFor('[h] Show hint')
     assert.match(chat, /WORLD \/ 02/)
@@ -533,7 +533,7 @@ test(
     click(5, 21)
     await waitFor('secret')
     child.stdin.write('3')
-    await waitFor('[3 Levels]')
+    await waitFor('[3 Map]')
     child.stdin.write('\x1b[A\r')
     await waitFor('✓ Completed')
     child.stdin.write('q')

@@ -14,6 +14,8 @@ import { createPlayer, readProgress, type Checked } from './play.ts'
 import { parseDocument } from './question.ts'
 import {
   atomicWrite,
+  gameClient,
+  graphEdges,
   materialize,
   resolveLevel,
   socketPath,
@@ -63,7 +65,7 @@ function host(workspace: Workspace, sessionPath: string) {
     for (const client of clients.values())
       void client.sendNotification('view', next).catch(() => {})
   }
-  function select(path: string, wait = 0, manualOpen = false) {
+  function remember(path: string) {
     if (lastPath !== path && clients.has('terminal')) {
       lastPath = path
       saving = saving
@@ -72,6 +74,9 @@ function host(workspace: Workspace, sessionPath: string) {
           lastPath = ''
         })
     }
+  }
+  function select(path: string, wait = 0, manualOpen = false) {
+    remember(path)
     const current = ++revision
     clearTimeout(timer)
     player.cancel()
@@ -185,6 +190,7 @@ function host(workspace: Workspace, sessionPath: string) {
         60000,
       )
       if (kind === 'terminal') {
+        if (view) remember(view.path)
         for (const file of workspace.files)
           if (await resolveLevel(workspace, file.path)) watch(file.path)
       }
@@ -245,6 +251,14 @@ export function coordinator(
   let socket: Socket | undefined
   let rpc: MessageConnection | undefined
   async function start(path?: string, trust?: string) {
+    // Enrich old numeric manifests in memory only. Never change trusted paths.
+    if (!workspace.edges) {
+      const data = await gameClient(workspace.server).getGame(workspace.game)
+      workspace.edges = graphEdges(data)
+      for (const file of workspace.files)
+        file.title =
+          data.worlds?.nodes?.[file.world]?.levels?.[file.level - 1]?.title
+    }
     socket = await joinHost(workspace, await socketPath(workspace, trust))
     rpc = createMessageConnection(socket, socket)
     rpc.onNotification('view', (view: View) => {

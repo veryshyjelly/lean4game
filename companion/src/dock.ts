@@ -1,23 +1,25 @@
 import { stdin, stdout } from 'node:process'
 import { emitKeypressEvents, type Key } from 'node:readline'
 
+import { navigation } from '@lean4game/shared/navigation'
+import { levelRewards, type GameProgress } from '@lean4game/shared/progress'
 import wrap from 'wrap-ansi'
 
 import { coordinator, type View } from './coordinator.ts'
 import { items } from './language.ts'
 import { mouseInput, type Mouse } from './mouse.ts'
 import { panels } from './panel.ts'
-import { plain, proofView, revealHint } from './play.ts'
+import { plain, proofView, revealHint, readProgress } from './play.ts'
 import { gameClient, type Workspace } from './workspace.ts'
 
 const help = `1  Chat        h  Show hint
 2  Inventory   /  Search items
-3  Levels      ↵  Select level
+3  Map         ↵  Open selection
 
 ↑ ↓   Scroll or select
 n p   Next / previous level
 r     Retry check
-Esc   Back to chat
+Esc   Back
 q     Quit`
 
 const tacticDescriptions = new Map(
@@ -38,7 +40,9 @@ const tacticDescriptions = new Map(
 
 export function dockState() {
   return {
-    titles: new Map<string, string>(),
+    world: '',
+    branches: false,
+    progress: undefined as GameProgress | undefined,
     tab: 1,
     scroll: 0,
     selection: 0,
@@ -50,6 +54,35 @@ export function dockState() {
     detail: '',
     followSelection: true,
   }
+}
+
+/** Use a tree only when every dependency can be drawn without duplicating a world. */
+function worldTree<T extends { id: string; from: string[] }>(
+  worlds: T[],
+  width: number,
+) {
+  if (
+    worlds.length < 2 ||
+    worlds.length > 24 ||
+    worlds.some(w => w.from.length > 1)
+  )
+    return
+  const children = Map.groupBy(worlds, w => w.from[0])
+  const rows: { world: T; prefix: string }[] = []
+  function visit(world: T, indent: string, branch: string) {
+    rows.push({ world, prefix: indent + branch })
+    const nested = children.get(world.id) ?? []
+    const pad = branch === '├─ ' ? '│  ' : branch ? '   ' : ''
+    nested.forEach((child, i) =>
+      visit(child, indent + pad, i === nested.length - 1 ? '└─ ' : '├─ '),
+    )
+  }
+  for (const root of worlds.filter(w => !w.from.length)) visit(root, '', '')
+  if (
+    rows.length === worlds.length &&
+    rows.every(r => r.prefix.length + r.world.id.length + 12 <= width)
+  )
+    return rows
 }
 
 /** Fit a single screen. Wrap before slicing so a long Lean diagnostic never
@@ -68,9 +101,9 @@ export function screen(
   const targets = new Map<number, number>()
   const tabs = (
     width >= 31
-      ? ['Chat', 'Inventory', 'Levels']
+      ? ['Chat', 'Inventory', 'Map']
       : width >= 20
-        ? ['Chat', 'Inv', 'Lv']
+        ? ['Chat', 'Inv', 'Map']
         : ['', '', '']
   )
     .map((name, i) => {
@@ -89,6 +122,24 @@ export function screen(
     .join(' ')
   const { checked } = view
   const current = workspace.files.findIndex(f => f.path === view.path)
+  const progress = checked?.progress ??
+    state.progress ?? {
+      inventory: [],
+      difficulty: 2,
+      data: {},
+      readIntro: false,
+    }
+  const graph = navigation(workspace.files, workspace.edges ?? [], progress)
+  const active = workspace.files[current]
+  const next = active ? graph.successors(active) : []
+  const world =
+    graph.worlds.length === 1
+      ? graph.worlds[0]
+      : graph.worlds.find(w => w.id === state.world)
+  const tree = worldTree(graph.worlds, width)
+  const choices = state.branches
+    ? graph.worlds.filter(w => next.some(f => f.world === w.id))
+    : (tree?.map(node => node.world) ?? graph.worlds)
   const proof = panels(workspace.game, view, {
     columns: width,
     color,
@@ -114,7 +165,9 @@ export function screen(
   } else if (state.tab === 3 || state.tab === 2) {
     const levels = state.tab === 3
     const lines: string[] = []
-    const count = levels ? workspace.files.length : entries.length
+    const count = levels
+      ? (world?.levels.length ?? choices.length)
+      : entries.length
     state.selection = Math.max(0, Math.min(state.selection, count - 1))
     // Headers and spacers have no mouse target. Wrapped descriptions and
     // statements share the target of their item, even after scrolling.
@@ -123,32 +176,72 @@ export function screen(
       lines.push(...parts)
       for (const _ of parts) rowIndex.push(index)
     }
+    if (levels) {
+      if (world && graph.worlds.length > 1) row(paint('‹ World map', '94'), -1)
+      const title = world
+        ? `${world.id.toUpperCase()} WORLD  ${world.solved}/${world.levels.length}`
+        : state.branches
+          ? 'CHOOSE A WORLD'
+          : 'WORLD MAP'
+      row(paint(plain(title), '36'))
+      row('')
+    }
     let lastGroup = ''
     for (let i = 0; i < count; i++) {
-      const file = workspace.files[i]
-      const group = levels ? file.world : entries[i].kind
-      if (group !== lastGroup) {
-        if (lines.length) row('')
-        const title = levels ? `${group} WORLD` : `${group}S`
-        row(paint(plain(title.toUpperCase()), '36'))
-        row('')
-        lastGroup = group
-      }
       const selected = i === state.selection
+      if (!levels && entries[i].kind !== lastGroup) {
+        if (lines.length) row('')
+        lastGroup = entries[i].kind
+        row(paint(plain(`${lastGroup}S`.toUpperCase()), '36'))
+        row('')
+      }
       if (selected) selectedLine = lines.length
-      if (levels) {
-        const solved =
-          checked?.progress.data[file.world]?.[file.level]?.completed
-        const marker = selected ? '›' : solved ? '✓' : i === current ? '•' : '·'
+      if (levels && !world) {
+        const w = choices[i]
+        const icon = w.complete
+          ? '✓'
+          : w.locked
+            ? '○'
+            : w.id === active?.world
+              ? '◉'
+              : '◇'
+        const prefix = state.branches ? '' : (tree?.[i].prefix ?? '')
+        const status = `${selected ? '›' : ' '} ${prefix}${icon} ${plain(w.id)}  ${w.solved}/${w.levels.length}`
+        row(
+          paint(
+            status,
+            selected ? '1;94' : w.complete ? '32' : w.locked ? '2' : '94',
+          ),
+          i,
+        )
+        if (w.from.length && !state.branches && !tree)
+          row(
+            paint(
+              `    ${w.locked ? 'Needs ' : '← '}${plain((w.locked ? w.missing : w.from).join(' + '))}`,
+              '2',
+            ),
+            i,
+          )
+      } else if (levels && world) {
+        const file = world.levels[i]
+        const solved = graph.done(file)
+        const locked = !graph.available(file)
+        const marker = selected
+          ? '›'
+          : solved
+            ? '✓'
+            : file === active
+              ? '•'
+              : '·'
         const name =
-          state.titles.get(file.path) ||
-          (i === current ? checked?.data.title : null) ||
+          file.title ||
+          (file === active ? checked?.data.title : null) ||
           `Level ${file.level}`
         const number = String(file.level).padStart(2, '0')
         row(
           paint(
             `${marker} ${number} ${plain(name)}${selected && solved ? '  ✓' : ''}`,
-            selected ? '1;94' : solved ? '32' : '94',
+            selected ? '1;94' : solved ? '32' : locked ? '2' : '94',
           ),
           i,
         )
@@ -176,7 +269,7 @@ export function screen(
         ? 'No available items match.'
         : body
     footer = levels
-      ? '[↑↓] Select  [Enter] Focus'
+      ? '[Esc] Back  [Enter] Open'
       : state.search
         ? `/ ${plain(state.query)}▏`
         : state.query
@@ -186,20 +279,35 @@ export function screen(
   else if (checked && !state.checking) {
     const remaining = proofView(checked).goals[0]?.remaining
     if (checked.unsaved && remaining) footer = 'Save before revealing hints'
-    else if (remaining) footer = '[h] Show hint   [?] Help'
-    else if (
-      checked.result.completed &&
-      !checked.unsaved &&
-      current < workspace.files.length - 1
-    )
-      footer = '[n] Next level   [?] Help'
+    else if (checked.result.completed && !checked.unsaved) {
+      const rewards = [...new Set(levelRewards(checked.data))]
+      if (rewards.length)
+        body +=
+          '\n\n' + paint('UNLOCKED', '36') + '\n' + plain(rewards.join(' · '))
+      if (next.length > 1) {
+        body +=
+          '\n\n' +
+          paint('AVAILABLE WORLDS', '36') +
+          '\n' +
+          plain(next.map(f => f.world).join(' · '))
+        footer = '[n] Choose world'
+      } else if (next.length)
+        footer = '[n] Next → ' + plain(next[0].title || next[0].path)
+      else if (graph.worlds.every(w => w.complete))
+        footer = '✓ Game complete   [3] Map'
+      else footer = '[3] World map'
+    } else if (remaining) footer = '[h] Show hint   [?] Help'
   }
+  if (view.manualOpen && state.tab === 1 && !state.help)
+    body += '\n\n' + paint('Open: ' + plain(view.path), '2')
   if (state.message) footer = plain(state.message)
   const fold = (s: string) =>
     wrap(s.replaceAll('\t', '  '), width, { hard: true, trim: false }).split(
       '\n',
     )
   const header = ['', ...fold(tabs), '']
+  if (footer.startsWith('[n] Next') && fold(footer).length > 1)
+    footer = '[n] Next level'
   const bottom = fold(paint(footer, '94')).slice(-2)
   // Keep the current proof independent of the active tab. If it is too tall,
   // pin the first goal and make the full context scrollable in Chat.
@@ -246,6 +354,11 @@ export function screen(
   return {
     text,
     entries,
+    graph,
+    world,
+    choices,
+    order: tree?.map(node => node.world) ?? graph.worlds,
+    next,
     hit(x: number, y: number) {
       if (y === 2) return { tab: targets.get(x) }
       const row = y - header.length - 1
@@ -262,7 +375,9 @@ export function screen(
         if (state.search) return {}
         if (state.tab === 2 && !state.search)
           return { key: x <= 13 ? '/' : 'return' }
-        if (state.tab === 3) return x >= 15 ? { key: 'return' } : {}
+        if (state.tab === 3) return { key: x >= 14 ? 'return' : 'escape' }
+        if (footer.startsWith('✓')) return { key: '3' }
+        if (footer.startsWith('[n]')) return { key: 'n' }
         const action = footer.match(/^\[(.)\]/)?.[1]
         if (action)
           return {
@@ -279,6 +394,7 @@ export function screen(
 
 export async function dock(workspace: Workspace, initial?: string) {
   const state = dockState()
+  state.progress = await readProgress(workspace)
   let view: View = { path: initial ?? workspace.files[0].path }
   const index = () => workspace.files.findIndex(file => file.path === view.path)
   const stopped = Promise.withResolvers<void>()
@@ -299,13 +415,13 @@ export async function dock(workspace: Workspace, initial?: string) {
     )
   }
   const service = coordinator(workspace, next => {
+    if (next.checked) state.progress = next.checked.progress
     if (view.path !== next.path) {
       state.scroll = 0
       state.detail = ''
-      state.selection =
-        state.tab === 3
-          ? workspace.files.findIndex(f => f.path === next.path)
-          : 0
+      state.selection = 0
+      state.branches = false
+      state.world = ''
     }
     state.checking =
       !!view.checked && next.path === view.path && !next.checked && !next.error
@@ -320,16 +436,49 @@ export async function dock(workspace: Workspace, initial?: string) {
     state.search = false
     state.detail = ''
     state.followSelection = true
-    state.selection = n === 3 ? index() : 0
+    state.world = ''
+    state.branches = false
+    const active = workspace.files[index()]
+    state.selection =
+      n === 3 && frame
+        ? frame.graph.worlds.length === 1
+          ? active.level - 1
+          : frame.order.findIndex(w => w.id === active.world)
+        : 0
   }
-  async function focus(i: number) {
-    const file = workspace.files[i]
-    if (!file) return
+  async function focus(path: string) {
+    await service.focus(path)
     tab(1)
-    await service.focus(file.path)
   }
   async function select(i: number) {
-    if (state.tab === 3) return focus(i)
+    if (state.tab === 3 && frame) {
+      if (i === -1) return tab(3)
+      if (frame.world) {
+        const file = frame.world.levels[i]
+        if (!file) return
+        if (!frame.graph.available(file)) {
+          state.message = 'Finish the previous level first'
+          return
+        }
+        return focus(file.path)
+      }
+      const choice = frame.choices[i]
+      if (!choice) return
+      if (choice.locked) {
+        state.message = 'Needs ' + choice.missing.join(' + ')
+        return
+      }
+      if (state.branches && choice.next) return focus(choice.next.path)
+      state.world = choice.id
+      state.scroll = 0
+      state.followSelection = true
+      const active = workspace.files[index()]
+      state.selection =
+        (active.world === choice.id
+          ? active.level
+          : (choice.next?.level ?? 1)) - 1
+      return
+    }
     const item = frame?.entries[i]
     if (!item || state.tab !== 2) return
     state.selection = i
@@ -384,7 +533,8 @@ export async function dock(workspace: Workspace, initial?: string) {
     } else if (key.name === 'escape' && state.help) {
       state.help = false
       state.scroll = 0
-    } else if (key.name === 'escape') tab(1)
+    } else if (key.name === 'escape')
+      tab(state.tab === 3 && (state.world || state.branches) ? 3 : 1)
     else if (/^[123]$/.test(text)) tab(Number(text))
     else if (key.name === 'tab') tab((state.tab % 3) + 1)
     else if (key.name === 'up' || key.name === 'down') {
@@ -399,9 +549,25 @@ export async function dock(workspace: Workspace, initial?: string) {
       state.search = true
     } else if (key.name === 'return' && state.tab !== 1 && !state.detail)
       await select(state.selection)
-    else if (text === 'n' || text === 'p')
-      await focus(index() + (text === 'n' ? 1 : -1))
-    else if (text === 'r') await focus(index())
+    else if (text === 'n' && frame) {
+      if (state.checking || view.checked?.unsaved) {
+        state.message = 'Save and wait for the check'
+        return
+      }
+      if (frame.next.length === 1) await focus(frame.next[0].path)
+      else if (frame.next.length > 1) {
+        tab(3)
+        state.branches = true
+        state.selection = 0
+      } else tab(3)
+    } else if (text === 'p') {
+      const active = workspace.files[index()]
+      const previous = workspace.files.find(
+        f => f.world === active.world && f.level === active.level - 1,
+      )
+      if (previous) await focus(previous.path)
+      else tab(3)
+    } else if (text === 'r') await focus(view.path)
     else if (text === 'h' && view.checked && !state.checking) {
       if (view.checked.unsaved) state.message = 'Save before revealing hints'
       else {
@@ -428,19 +594,6 @@ export async function dock(workspace: Workspace, initial?: string) {
   const input = mouseInput(event => queue(() => mouse(event)))
   try {
     await service.start(initial)
-    // Only use the server's titles for display. The trusted manifest remains
-    // authoritative for which files can be focused, including older workspaces.
-    void gameClient(workspace.server)
-      .getGame(workspace.game)
-      .then(({ worlds }) => {
-        for (const file of workspace.files) {
-          const title =
-            worlds?.nodes[file.world]?.levels?.[file.level - 1]?.title
-          if (title) state.titles.set(file.path, title)
-        }
-        if (state.tab === 3) draw()
-      })
-      .catch(() => {})
     active = true
     stdout.write('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
     emitKeypressEvents(input.keys)

@@ -96,7 +96,7 @@ test('level hit targets follow wrapped rows and scroll offsets', () => {
     })),
   }
   const state = { ...dockState(), tab: 3, followSelection: false, scroll: 4 }
-  state.titles.set('1', 'A level long enough to wrap')
+  workspace.files[1].title = 'A level long enough to wrap'
   const frame = screen(workspace, { path: '0' }, state, 26, 15, true)
   assert.deepEqual(frame.hit(4, 8), { item: 1 })
   assert.deepEqual(frame.hit(4, 9), { item: 1 })
@@ -172,9 +172,53 @@ test('grouped inventory includes available statements and only entry rows are cl
   assert.equal(hit('add_comm'), 1)
   assert.equal(hit('x + y = y + x'), 1)
   state.tab = 3
-  state.titles.set(path, 'First equality')
+  workspace.files[0] = { ...checked.file, title: 'First equality' }
   assert.match(
     screen(workspace, view, state, 44, 30, false).text,
     /BASICS WORLD[\s\S]*› 01 First equality/,
   )
+})
+
+test('map draws forks, filters branches and keeps a join locked until both parents are complete', () => {
+  const files = ['Basics', 'Left', 'Right', 'Join'].map(world => ({
+    world,
+    level: 1,
+    path: world + '/01.leangame',
+    title: world + ' exercise',
+  }))
+  const workspace = {
+    game: 'a/b',
+    files,
+    edges: [
+      ['Basics', 'Left'],
+      ['Basics', 'Right'],
+    ],
+  }
+  const state = { ...dockState(), tab: 3 }
+  const view = {
+    path,
+    checked: {
+      ...checked,
+      progress: { difficulty: 2, data: { Basics: { 1: { completed: true } } } },
+    },
+  }
+  const draw = () => screen(workspace, view, state, 48, 32, false)
+  assert.match(draw().text, /├─ ◇ Left/)
+  workspace.edges.push(['Left', 'Join'], ['Right', 'Join'])
+  const frame = draw()
+  assert.match(frame.text, /Needs Left \+ Right/)
+  assert.match(frame.text, /⊢ y = x/)
+  assert.doesNotMatch(frame.text, /Left exercise/)
+  const row =
+    frame.text.split('\r\n').findIndex(line => line.includes('Needs Left')) + 1
+  assert.deepEqual(frame.hit(5, row), { item: 3 })
+  state.branches = true
+  assert.deepEqual(
+    draw().choices.map(w => w.id),
+    ['Left', 'Right'],
+  )
+  state.branches = false
+  state.world = 'Left'
+  assert.match(draw().text, /Left exercise/)
+  assert.doesNotMatch(draw().text, /Right exercise/)
 })
