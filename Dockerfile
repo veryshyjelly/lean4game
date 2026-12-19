@@ -92,7 +92,8 @@ RUN npm run test:build-game
 COPY --from=build /app/shared/ shared/
 COPY --from=build --chown=node:node /app/client/ client/
 COPY --from=build --chown=node:node /app/server/ server/
-CMD ["npm", "test"]
+COPY --chown=node:node server/tests/testgame.mjs server/tests/
+CMD ["sh", "-c", "node --test server/tests/testgame.mjs && npm test"]
 
 FROM pilot AS compfiles-smoke
 WORKDIR /app

@@ -1,0 +1,8 @@
+{
+  "world": "HelloWorld",
+  "level": 1,
+  "tactics": ["rw [g]", "rw [h]"],
+  "goals": ["x + x = y", "x + x = 4"],
+  "hint": "You can either start using `h` or `g`.",
+  "rewards": ["rw", "Nat.add_comm"]
+}
