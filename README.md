@@ -3,9 +3,14 @@
 **Learn Lean 4 by solving small proofs in your editor.** Write a tactic, see what
 changed in the terminal, and unlock the next level when Lean checks your proof.
 
-[![Watch: your first Lean proof in 30 seconds. The terminal shows rfl completing the first level of the Natural Number Game.](doc/media/intro.png)](doc/media/intro.mp4)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="doc/media/intro.png">
+  <img src="doc/media/intro.webp" alt="Lean4Game walkthrough: find rfl in Inventory, save the proof, and unlock Tutorial level 2 in the Natural Number Game.">
+</picture>
 
-[Video transcript](doc/media/README.md) · [Quick start](#play-locally) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
+[Watch with sound (30s, MP4)](doc/media/intro.mp4) · [Transcript](doc/media/README.md)
+
+[Quick start](#play-locally) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
 ## Play locally
 
