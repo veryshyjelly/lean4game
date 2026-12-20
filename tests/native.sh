@@ -3,6 +3,7 @@
 set -euo pipefail
 export LEAN4GAME_TEST_GAME=true NODE_ENV=development HOST=127.0.0.1 PORT=8000
 if [[ $# == 0 ]]; then set -- node server/dist/index.js; fi
+export LEAN_MAX_SESSIONS=1
 "$@" & pid=$!
 trap 'kill "$pid" 2>/dev/null || :' EXIT
 export HOME=$(mktemp -d)
@@ -15,6 +16,7 @@ for i in {1..100}; do
   sleep .05
 done
 [[ $(lean4game ls) == testgame ]]
+if [[ $1 == *lean4game-server ]]; then node tests/native-api.mjs; fi
 lean4game open testgame --no-editor
 lib=$HOME/Lean4GameProofs
 proof=testgame/HelloWorld/01_proof_api_fixture.leangame

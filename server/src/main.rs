@@ -1,11 +1,13 @@
 mod catalog;
+mod lean;
+mod sessions;
 use anyhow::Result;
 use axum::{
     Json, Router,
     extract::{DefaultBodyLimit, Path, State},
     http::{StatusCode as Code, header},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use catalog::Catalog;
 use lean4game_core::valid_world;
@@ -14,6 +16,7 @@ use std::{env, io::ErrorKind, sync::Arc};
 use tokio::{fs, net::TcpListener};
 struct App {
     catalog: Catalog,
+    sessions: sessions::Sessions,
 }
 type Api<T> = Result<T, Failure>;
 #[derive(Debug)]
@@ -78,12 +81,17 @@ async fn main() -> Result<()> {
     let port = env::var("PORT").unwrap_or("8000".into()).parse::<u16>()?;
     let app = Arc::new(App {
         catalog: Catalog::load().await?,
+        sessions: sessions::Sessions::new()?,
     });
     let routes = Router::new()
         .route("/api/games", get(list))
         .route("/api/data/{game}/game", get(game))
         .route("/api/data/{game}/level/{world}/{level}", get(level))
         .route("/api/data/{game}/doc/{kind}/{item}", get(doc))
+        .route("/api/lean/start/{game}", post(sessions::start))
+        .route("/api/lean/instances/{id}/check", post(sessions::check))
+        .route("/api/lean/instances/{id}/keepalive", post(sessions::touch))
+        .route("/api/lean/instances/{id}/stop", post(sessions::stop))
         .fallback(|| async { Failure(Code::NOT_FOUND) })
         .layer(DefaultBodyLimit::max(102400))
         .with_state(app);
