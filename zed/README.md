@@ -1,51 +1,37 @@
-# Lean4Game for Zed (local preview)
+# Lean4Game for Zed
 
 Open a generated **proof folder**, not this repository. Only `.leangame` files
 use the LeanGame language. The extension supplies lexical highlighting and
 starts the [companion](../cli/README.md) over stdio. Lean runs on the
 game server. **Unsaved edits to registered proof files are sent there.**
 
-## Build and install on macOS
+## Install from the image
 
-First [install the companion](../cli/README.md#install). Zed needs
-`lean4game` on PATH. The extension starts `lean4game lsp`; playing does not require Docker.
-Quit Zed before installing the extension. To build the extension from source:
-
-```sh
-package=$(mktemp -d)
-docker build --output "type=local,dest=$package" zed
-```
-
-The Docker build produces a ready-to-load extension, including both WASM
-modules. It tests the compiled grammar with the packaged highlight query.
-Use the local package rather than Zed’s “Install Dev Extension”, which builds
-on the host and expects a separate published parser repository.
+Start the [local server](../README.md#play-locally). Quit Zed and run the
+following **once** on the host (skip this if you already used `--zed`):
 
 ```sh
-installed="$HOME/Library/Application Support/Zed/extensions/installed/lean4game"
-mkdir -p "$(dirname "$installed")"
-mkdir "$installed" && cp -R "$package/." "$installed/"
+kit=$(mktemp -d)
+docker cp lean4game:/opt/lean4game/. "$kit/"
+sh "$kit/install.sh" --zed
 export PATH="$HOME/.local/bin:$PATH"
 lean4game open nng4
 ```
 
-Keep `~/.local/bin` on PATH in your shell profile. To update, quit Zed
-and move the old `lean4game` package out of `installed` before copying the new
-one. To uninstall, move just that package out and restart Zed. This does not
-remove any proofs or progress.
+The installer includes the CLI, WASM language adapter, grammar and queries.
+Use the regular desktop build of Zed. This is a local extension, not a
+marketplace install. See [upgrade paths](../README.md#stop-resume-and-upgrade).
 
 ## Play and check the installation
 
-1. For the local TestGame fixture, open the starting file printed by `lean4game open testgame --server http://localhost:8000`
-   (`HelloWorld/01.leangame` in older TestGame workspaces). Check that the status bar says **LeanGame**. A normal `.lean`
-   file beside it should keep its own language and server.
+1. Open the printed game folder and starting proof. Check that the status bar
+   says **LeanGame**. A normal `.lean` file should keep its own language server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
    "right"}`). Open the terminal there. Run `lean4game` from the proof folder
    or a world subfolder. The terminal shows
    goals, chat and inventory; the editor shows the proof.
-3. Type `rw [g]`. Request completion and hover over `rw`. Try an invalid
-   tactic to check diagnostics, then replace it with `rw [h]` on the next line.
-   Confirm the terminal previews the proof and a save records completion.
+3. In NNG Tutorial level 1 try an invalid tactic to see diagnostics. Replace
+   it with `rfl` below the question. Check the preview, then save to complete.
 4. Press `n` in the dock. Check that the second proof opens in Zed and the
    dock returns to Chat. Use **Map** to revisit level 1 and verify the saved
    proof remains. If automatic opening is unavailable, use the path in Chat.
@@ -104,3 +90,23 @@ With snippet support, `\<>` places the cursor inside ⟨⟩. Use **editor: show
 completions** if automatic suggestions are off. This is completion-based,
 not automatic replacement on Space. It uses the Lean abbreviation
 library locally and doesn't wait for the proof checker.
+
+## Build from source (optional)
+
+With the CLI already installed, build just the extension from the repository
+root. Quit Zed and select the appropriate installation directory:
+
+```sh
+package=$(mktemp -d)
+docker build --output "type=local,dest=$package" zed
+case $(uname -s) in
+  Darwin) data="$HOME/Library/Application Support/Zed" ;;
+  Linux) data="${XDG_DATA_HOME:-$HOME/.local/share}/zed" ;;
+esac
+installed="$data/extensions/installed/lean4game"
+mkdir -p "$(dirname "$installed")"
+mkdir "$installed" && cp -R "$package/." "$installed/"
+```
+
+The Docker build compiles both WASM modules and tests the grammar with the
+packaged highlight query. Don't use **Install Dev Extension** for this build.

@@ -1,0 +1,50 @@
+"""Manage the public player repository only. Never change a repository's visibility."""
+import json
+import os
+from pathlib import Path
+import sys
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+OWNER = 'veryshyjelly'
+NAME = 'lean4game'
+REPOS = f'namespaces/{OWNER}/repositories'
+
+
+def hub(path, token=None, method='GET', **body):
+    headers = {'Content-Type': 'application/json'}
+    if token:
+        headers['Authorization'] = f'Bearer {token}'
+    data = json.dumps(body).encode() if body else None
+    request = Request('https://hub.docker.com/v2/' + path, data, headers, method=method)
+    with urlopen(request, timeout=30) as response:
+        return json.load(response) if method != 'PATCH' else None
+
+
+def ensure_public(token):
+    try:
+        repo = hub(f'{REPOS}/{NAME}', token)
+    except HTTPError as error:
+        if error.code != 404:
+            raise
+        hub(REPOS, token, 'POST', namespace=OWNER, name=NAME, registry='docker.io', is_private=False)
+        repo = hub(f'{REPOS}/{NAME}', token)
+    if (repo['namespace'], repo['name']) != (OWNER, NAME) or repo['is_private'] is not False:
+        raise SystemExit('Expected a public veryshyjelly/lean4game repository; refusing to publish')
+
+
+def quick_start():
+    text, separator, _ = Path('README.md').read_text().partition('## Hosting with Docker')
+    if not separator or 'docker cp lean4game:' not in text or len(text) > 25000:
+        raise SystemExit('Expected a self-contained Docker Hub quick start')
+    return text
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] not in (['prepare'], ['readme']):
+        raise SystemExit('Expected prepare or readme')
+    text = quick_start()
+    token = hub('auth/token', method='POST', identifier=OWNER, secret=os.environ['HUB_TOKEN'])['access_token']
+    ensure_public(token)
+    if sys.argv[1] == 'readme':
+        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=text)

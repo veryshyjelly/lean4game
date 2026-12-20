@@ -1,5 +1,9 @@
 # Setup
 
+For a single laptop, follow the [Docker Hub quick start](../../README.md#play-locally).
+It includes the native CLI and Zed extension. The API has no built-in login;
+keep it on loopback. For shared machines, require authentication at the proxy.
+
 Run the [Docker API image](../../README.md#hosting-with-docker) on a Linux host
 with unprivileged user namespaces and a suitable AppArmor and seccomp profile.
 Keep Bubblewrap enabled. Bind the API to loopback behind a TLS proxy such as

@@ -1,56 +1,126 @@
-[![Lean](https://img.shields.io/badge/Lean-v4.36.0-blue)](https://github.com/veryshyjelly/lean4game/blob/main/lean/lean-toolchain)
-[![Rust](https://img.shields.io/badge/Rust-1.92-orange)](https://rust-lang.org/)
-[![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/veryshyjelly/lean4game/blob/main/LICENSE)
-[![ci status](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml/badge.svg)](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml)
-
 # Lean4Game
 
-Solve Lean proofs in your terminal and editor. [Ayush Biswas](https://github.com/veryshyjelly) independently maintains this fork of the [Lean Game Server](https://github.com/leanprover-community/lean4game).
+Learn Lean by solving proofs in [Zed](https://zed.dev/) with a terminal beside
+it. One [Docker image](https://hub.docker.com/r/veryshyjelly/lean4game) contains
+**12 games**, the Lean checker, native CLI installers and a prebuilt Zed extension.
+You run the server on your own machine. No GitHub checkout, hosted account,
+local Lean, Rust or Node.js installation is needed.
 
-## Play
+## Play locally
 
-[Install the CLI](cli/README.md#install) and optionally the [Zed extension](zed/README.md).
-One executable runs the terminal and language server. No local Lean or JavaScript runtime is required. The server checks your proof;
-your proof files and progress stay in the workspace. The editor sends unsaved
-changes in registered files to the selected server, so only use a trusted one.
+**Supported:** Apple Silicon (macOS 13+ in a native terminal) or ARM64 Linux
+with glibc. Install Docker with Linux containers and [Zed](https://zed.dev/download).
+On macOS, use Zed’s command palette → **zed: install cli** to enable the `zed`
+command, then quit Zed. Intel/AMD, Windows and Rosetta terminals aren't targets
+of this bundle. The Mac binary is ad-hoc signed, not notarized.
+
+### 1. Start the game server
 
 ```sh
+docker pull veryshyjelly/lean4game:latest
+docker run -d --name lean4game --init --read-only --tmpfs /tmp \
+  -p 127.0.0.1:8000:8000 --cap-drop=ALL \
+  --security-opt no-new-privileges=true --security-opt seccomp=unconfined \
+  veryshyjelly/lean4game:latest
+```
+
+The first download is several GB. This is an API, not a website. The port is
+bound to **this computer only**. Don't expose it to your network. Docker’s outer
+seccomp filter is relaxed for Bubblewrap's user namespaces; the proof checker
+still runs sandboxed as a non-root user. See troubleshooting below for Linux
+hosts with AppArmor.
+
+### 2. Install the CLI and Zed extension
+
+Run these commands **on your computer**, not in the container, with Zed closed:
+
+```sh
+kit=$(mktemp -d)
+docker cp lean4game:/opt/lean4game/. "$kit/"
+sh "$kit/install.sh" --zed
+export PATH="$HOME/.local/bin:$PATH"
+lean4game --version
 lean4game ls
+```
+
+Add the `export PATH=…` line to your shell profile (for example `~/.zshrc`),
+so Zed can find the language server after a restart. `ls` should list 12 short
+names including `nng4`. The installer puts the CLI in `~/.local/bin` and the
+extension in Zed’s installed extensions folder. No marketplace download or
+**Install Dev Extension** step is needed. Prefer another editor? Omit `--zed`
+and use `lean4game open nng4 --no-editor`.
+
+### 3. Solve your first level
+
+```sh
 lean4game open nng4
-# In the opened proof folder:
+```
+
+This opens the Natural Number Game in Zed. If the `zed` command isn't on PATH,
+open the printed **Workspace** folder and **Proof** file manually. Zed should
+show **LeanGame** for `.leangame` files. Open a terminal inside that folder
+(Zed’s right dock works well) and run:
+
+```sh
 lean4game
 ```
 
-Use the short name printed by `ls`. In the terminal
-press **1** for Chat, **2** for Inventory, **3** for Map, or **?** for help.
-See the [CLI guide](cli/README.md) for `check`, workspace settings and shortcuts.
+On **Tutorial, level 1**, type `rfl` below the commented question and save.
+Watch the terminal confirm completion, then press **n** for the next level.
+Use **1** Chat, **2** Inventory, **3** Map, **h** hint, **?** help and **q** quit.
+Live checks send unsaved edits in registered proofs to your selected server;
+saving records progress. By default that server is `http://127.0.0.1:8000`.
+
+### Stop, resume and upgrade
+
+```sh
+docker stop lean4game        # when finished
+docker start lean4game       # next time, no reinstall or pull
+lean4game open nng4          # resume, then run lean4game in the game terminal
+```
+
+Proofs and progress live on the host under `~/Lean4GameProofs` by default.
+Keep that folder and `~/.lean4game` (workspace trust records). Replacing the
+container does not remove either. To upgrade, close the terminal player and
+Zed, run `docker stop lean4game && docker rm lean4game`, move the old extension
+out of `installed/` and repeat steps 1–2. The installer won't overwrite an
+existing extension. Its location is:
+
+- macOS: `~/Library/Application Support/Zed/extensions/installed/lean4game`
+- Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/zed/extensions/installed/lean4game`
+
+### Troubleshooting
+
+- **Connection refused or unexpected catalog:** check `docker logs lean4game`,
+  `curl -fsS http://127.0.0.1:8000/api/games` and `lean4game config`. Upgrades
+  retain saved settings. To use a different port, change only the first `8000`
+  in the port mapping and configure that port on the CLI.
+- **This workspace belongs to another server:** don't edit its manifest. To
+  keep existing defaults and create a separate local library, run
+  `lean4game open nng4 --server http://127.0.0.1:8000 --workspace "$HOME/Lean4GameLocal"`.
+  To change defaults for future games use `lean4game config --server http://127.0.0.1:8000`.
+- **No editor diagnostics:** check `command -v lean4game` inside Zed, restart
+  Zed and open the generated game folder, not a single file or its parent.
+- **`ls` works but checks fail:** look for Bubblewrap errors in `docker logs lean4game`.
+  The Docker host needs unprivileged user namespaces and a policy allowing
+  mounts inside them. Some Linux distributions block these with AppArmor.
+  Use a compatible Docker VM or a dedicated AppArmor profile. Do not run
+  privileged or disable the proof sandbox.
+
+The kit also contains `source.tar.gz` with the corresponding application and
+bundle sources, licenses and build instructions. The image works offline once
+pulled. Only pull images you trust: the installer runs native code on your host.
 
 ## Hosting with Docker
 
-Build the image from this repository, then run it on a Docker host:
-
-```sh
-docker build -t lean4game:local .
-docker run --rm --init -p 127.0.0.1:8000:8000 \
-  --cap-drop=ALL --security-opt no-new-privileges=true \
-  --security-opt seccomp=unconfined lean4game:local
-```
-
-List games with `lean4game ls --server http://localhost:8000`. This is an API
-server, not a website. ARM64 builds compile twelve bundled games offline from `games/` using the public
-`veryshyjelly/lean-base:latest` image (CI pins its digest).
-Other architectures have no preinstalled catalog. The runtime host does not need
-a checkout, Node.js, Lean, or a build cache. Bundled games are separate from the
-read-only installed games volume. See [Docker development](doc/development.md#arm64-community-catalog)
-for the pinned catalog and offline proof checks.
-The image is prepared at build time; playing installed games does not require GitHub access.
-
-The container runs as a non-root user and keeps Bubblewrap enabled for Lean.
-Docker's default seccomp profile blocks namespace operations that Bubblewrap
-needs. The example relaxes that outer filter; for a public deployment, prefer a
-custom seccomp profile that allows the required operations over `seccomp=unconfined`.
-The Docker host must also support unprivileged user namespaces. Do not use
-`--privileged` or disable Bubblewrap to work around host restrictions.
+For the normal installation, use the published image above. For a source
+build, run `docker build -t lean4game:local .` and substitute that tag in the
+run command. The `app` build is server-only; it does not include `/opt/lean4game`.
+For the player packages see the [CLI guide](cli/README.md#developer-builds)
+and [Zed guide](zed/README.md). The [development guide](doc/development.md)
+describes the catalog and offline checks. For remote hosting, put the API behind
+TLS and access control and restrict the outer seccomp profile to the operations
+Bubblewrap needs. There is no built-in authentication.
 
 To supply [additional prebuilt games](doc/server/setup.md#installing-prebuilt-games),
 mount a prepared named volume with `-v lean4game-games:/app/games:ro`.
@@ -80,7 +150,7 @@ Please follow the tutorial [Creating a Game](doc/game/create_game.md). In partic
 | `catalog/` | Game IDs, dependency checks, offline compilation and verification |
 | `tests/fixtures/` | Small integration game and expected proof |
 
-## Licencing
+## Licensing
 
 The overall project is licensed under GPLv3 as set out in the file `LICENSE`.
 
@@ -108,6 +178,8 @@ Report problems with this fork on [GitHub Issues](https://github.com/veryshyjell
 | [Number Theory Game](https://github.com/k88-b/numbertheorygame)                   | [Konstantin Belyanin](https://github.com/k88-b)         |
 
 ## Credits
+
+[Ayush Biswas](https://github.com/veryshyjelly) independently maintains this fork of the [Lean Game Server](https://github.com/leanprover-community/lean4game).
 
 Developed by: Alexander Bentkamp, Jon Eugster, Marcus Zibrowius
 
