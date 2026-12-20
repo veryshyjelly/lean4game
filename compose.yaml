@@ -3,7 +3,7 @@ services:
     build:
       context: .
       args:
-        LEAN_BASE: ${LEAN_BASE:-no-seed}
+        LEAN_BASE: ${LEAN_BASE:-docker.io/veryshyjelly/lean-base:latest}
     init: true
     ports:
       - "127.0.0.1:${LEAN4GAME_PORT:-8000}:8000"
@@ -26,7 +26,8 @@ services:
             - shared/**
             - cli/Cargo.toml
             - server/src/**
-            - lean/lean-toolchain
+            - lean/**
+            - games/**
             - catalog/**
             - server/scripts/bubblewrap.sh
             - server/Cargo.toml

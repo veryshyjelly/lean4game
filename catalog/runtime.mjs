@@ -57,14 +57,17 @@ function verifySharedLibraries(ids) {
   const wrapper = '/app/server/scripts/bubblewrap.sh'
   for (const id of ids) {
     const dir = `/app/server/bundled-games/${id}`
-    const packages = readFileSync(`/app/server/shared-lean/bindings/${id}`, 'utf8').trim().split('\n')
-    assert(packages.includes('mathlib'), id)
+    const packages = readFileSync(`/app/server/bindings/${id}`, 'utf8').trim().split('\n')
+    assert(packages.includes('mathlib') && packages.includes('i18n'), id)
+    assert.equal(packages.includes('verbose'), id === 'proofs-verbose', id)
     assert.equal(packages.includes('cslib'), id === verification, id)
     for (const name of packages) {
       assert.deepEqual(readdirSync(`${dir}/.lake/packages/${name}`), [], `${id}: duplicate ${name}`)
     }
     const mounts = execFileSync(wrapper, [dir, '--', 'cat', '/proc/self/mountinfo'], { encoding: 'utf8' })
       .trim().split('\n').map(line => line.split(' '))
+    assert(mounts.some(row => row[4] === '/lean' && row[5].split(',').includes('ro')), id)
+    assert.equal(mounts.some(row => row[4] === '/game/.lake/packages/verbose'), id === 'proofs-verbose')
     for (const name of packages) {
       const mount = mounts.find(row => row[4] === `/game/.lake/packages/${name}`)
       assert(mount?.[5].split(',').includes('ro'), `${id}: missing read-only ${name}`)
@@ -89,16 +92,7 @@ async function verifyCommunity(catalog) {
   assert.equal(new Set(ids).size, 12)
   assert.ok(ids.includes('nng4'))
   assert.deepEqual(catalog, [...ids].sort())
-  // Shared-library verification remains mandatory in CI. Local unseeded
-  // images have complete per-game packages rather than shared mount points.
-  if (process.argv[2] === '--standalone') {
-    assert(!existsSync('server/shared-lean'), 'Do not skip shared-library checks on a seeded image')
-    for (const id of ids) {
-      assert(existsSync(`${root}/${id}/.lake/packages/mathlib/lake-manifest.json`), id)
-    }
-  } else {
-    verifySharedLibraries(ids)
-  }
+  verifySharedLibraries(ids)
   await inPairs(ids, async name => {
     const nng = name === 'nng4'
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)

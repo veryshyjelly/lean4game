@@ -17,7 +17,11 @@ if [[ ${LEAN4GAME_OFFLINE_TOOLCHAIN:-${LEAN4GAME_DISABLE_IMPORTS:-}} == true ]];
     echo 'Expected a pinned Lean release for offline play' >&2
     exit 1
   fi
-  LEAN_ROOT="${ELAN_HOME:-$HOME/.elan}/toolchains/leanprover--lean4---${toolchain##*:}"
+  if [[ -x /opt/lean/bin/lean && -f /judge/lean-toolchain && $(cat /judge/lean-toolchain) == "$toolchain" ]]; then
+    LEAN_ROOT=/opt/lean
+  else
+    LEAN_ROOT="${ELAN_HOME:-$HOME/.elan}/toolchains/leanprover--lean4---${toolchain##*:}"
+  fi
   if [[ ! -x $LEAN_ROOT/bin/lean || ! -x $LEAN_ROOT/bin/lake ]]; then
     echo "Missing offline toolchain: $toolchain" >&2
     exit 1
@@ -36,13 +40,17 @@ shift # remove the `--`
 # Bind only the reviewed packages for this bundled game. Never interpret
 # a manifest from the game or the writable imports volume as mount options.
 LIBRARY_OPTS=()
-SHARED=/app/server/shared-lean
-if [[ -d $SHARED && $GAME_DIR =~ ^/app/server/bundled-games/([a-z0-9-]+)$ ]]; then
-  bindings="$SHARED/bindings/${BASH_REMATCH[1]}"
+if [[ $GAME_DIR =~ ^/app/server/bundled-games/([a-z0-9-]+)$ ]]; then
+  bindings="/app/server/bindings/${BASH_REMATCH[1]}"
+  # Only the base packages mounted here are root-owned. Do not extend Git's
+  # trust to game sources, user installations or the rest of the filesystem.
+  LIBRARY_OPTS+=(--ro-bind /app/server/lean /lean
+    --setenv GIT_CONFIG_COUNT 1 --setenv GIT_CONFIG_KEY_0 safe.directory
+    --setenv GIT_CONFIG_VALUE_0 '/game/.lake/packages/*')
   [[ -s $bindings ]] || exit 1
   while IFS= read -r pkg; do
     [[ $pkg =~ ^[A-Za-z0-9_-]+$ ]] || exit 1
-    src="$SHARED/packages/$pkg"
+    src="/judge/.lake/packages/$pkg"
     dst="$GAME_DIR/.lake/packages/$pkg"
     [[ -d $src && -d $dst && $(realpath "$src") == "$src" && $(realpath "$dst") == "$dst" ]] || exit 1
     LIBRARY_OPTS+=(--ro-bind "$src" "/game/.lake/packages/$pkg")
@@ -62,7 +70,6 @@ fi
 
 exec bwrap \
   --ro-bind "$GAME_DIR" /game \
-  "${LIBRARY_OPTS[@]}" \
   --ro-bind "$LEAN_ROOT" /toolchain \
   --ro-bind /usr /usr \
   --ro-bind /etc/localtime /etc/localtime \
@@ -74,6 +81,7 @@ exec bwrap \
   --symlink usr/bin /bin \
   --symlink usr/sbin /sbin \
   --clearenv \
+  "${LIBRARY_OPTS[@]}" \
   --setenv PATH "/bin:/usr/bin:/toolchain/bin" \
   --setenv HOME /tmp \
   --unshare-user \

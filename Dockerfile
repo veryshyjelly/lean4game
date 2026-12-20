@@ -1,8 +1,5 @@
-# Local builds bootstrap with Elan. CI supplies the digest-pinned ARM64 dependency image.
-ARG LEAN_BASE=no-seed
-ARG APP_RUNTIME=runtime
-FROM scratch AS no-seed
-FROM ${LEAN_BASE} AS seed
+ARG LEAN_BASE=docker.io/veryshyjelly/lean-base:latest
+ARG TARGETARCH
 
 FROM node:26-trixie-slim AS node-base
 WORKDIR /app
@@ -19,16 +16,10 @@ RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-ini
     && sh /tmp/elan-init.sh -y --default-toolchain none --no-modify-path \
     && rm /tmp/elan-init.sh
 
-# Keep the toolchain and compiled game on the runtime's own layer chain.
-# Neither the Node build tree nor a second copy of Mathlib belongs in it.
+# The standalone test fixture and AMD64 fallback don't need the ARM64 catalog.
 FROM base AS toolchain
 COPY --chown=node:node lean/lean-toolchain lean/
-RUN --mount=type=bind,from=seed,target=/seed \
-    if [ -x /seed/opt/lean/bin/lean ]; then \
-      test "$(cat lean/lean-toolchain)" = "$(cat /seed/judge/lean-toolchain)" && \
-      mkdir -p /home/node/.elan/toolchains && \
-      cp -a --no-preserve=ownership /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 lean/lean-toolchain)"; \
-    else elan toolchain install "$(cat lean/lean-toolchain)"; fi
+RUN elan toolchain install "$(cat lean/lean-toolchain)"
 
 # Native builds are independent of the Lean toolchain and installed catalog.
 FROM rust:1.92-slim-bookworm AS sources
@@ -110,29 +101,41 @@ COPY --from=quick-checks /out/ /usr/local/bin/
 COPY tests/native* tests/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
 
-# Node is mounted only for catalog assembly. The serving image contains no JS runtime.
-FROM debian:trixie-slim AS runtime
+# Only ARM64 ships the community games. Reuse the base's package layers in place.
+FROM ${LEAN_BASE} AS runtime-arm64
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libatomic1 \
+    && rm -rf /var/lib/apt/lists/*
+# NNG imports the full module, not just the subset Mathlib compiled.
+RUN --network=none cd /judge && lake build ImportGraph
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    bubblewrap ca-certificates curl git libatomic1 libstdc++6 zstd \
+RUN useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
+USER player
+# Lake checks the Git pins of root-owned base packages as the build user.
+ARG GIT_CONFIG_COUNT=1
+ARG GIT_CONFIG_KEY_0=safe.directory
+ARG GIT_CONFIG_VALUE_0=/judge/.lake/packages/*
+ARG LEAN_NUM_THREADS=3
+COPY --chown=player:player lean/ server/lean/
+RUN --network=none cd server/lean && test "$(cat lean-toolchain)" = "$(cat /judge/lean-toolchain)" && \
+    mkdir .lake && ln -s /judge/.lake/packages .lake/packages && lake build
+COPY --chown=player:player games/ server/bundled-games/
+COPY catalog/community.json server/bundled-games/
+RUN --network=none --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
+    --mount=type=bind,source=catalog/build.mjs,target=/build.mjs node /build.mjs
+
+FROM debian:trixie-slim AS runtime-amd64
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap git libatomic1 libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games /app/server/bundled-games
+    && useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
 USER player
 COPY --from=toolchain --chown=player:player /home/node/.elan/toolchains/ /home/player/.elan/toolchains/
-COPY lean/lean-toolchain lean/
-RUN --mount=type=bind,from=seed,target=/seed \
-    --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
-    --mount=type=bind,source=catalog,target=/catalog \
-    if [ -x /seed/opt/lean/bin/lean ]; then node /catalog/share.mjs seed; fi
+
+FROM runtime-${TARGETARCH} AS app
 ENV LEAN4GAME_OFFLINE_TOOLCHAIN=true BWRAP_BIND_PROC=true PORT=8000
 COPY --from=release /out/lean4game-server /usr/local/bin/
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 EXPOSE 8000
 CMD ["lean4game-server"]
-
-FROM ${APP_RUNTIME} AS app
-ARG TARGETARCH
-RUN --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
-    --mount=type=bind,source=catalog,target=/catalog \
-    bash /catalog/install.sh "$TARGETARCH"
