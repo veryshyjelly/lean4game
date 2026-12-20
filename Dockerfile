@@ -30,59 +30,6 @@ RUN --mount=type=bind,from=seed,target=/seed \
       cp -a --no-preserve=ownership /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 lean/lean-toolchain)"; \
     else elan toolchain install "$(cat lean/lean-toolchain)"; fi
 
-FROM node-base AS manifests
-USER node
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node cli/package.json cli/
-COPY --chown=node:node server/package.json server/
-COPY --chown=node:node shared/package.json shared/
-
-FROM manifests AS dependencies
-RUN npm ci --ignore-scripts
-COPY --chown=node:node shared/ shared/
-
-FROM dependencies AS build
-COPY --chown=node:node server/src/ server/src/
-COPY --chown=node:node server/tsconfig.json server/
-RUN node_modules/.bin/tsc -p server
-
-FROM build AS quick-checks
-COPY --chown=node:node server/tests/ server/tests/
-CMD ["npm", "run", "test:server"]
-
-FROM dependencies AS cli-checks
-COPY --chown=node:node cli/src/ cli/src/
-COPY --chown=node:node cli/tsconfig.json cli/
-COPY --chown=node:node cli/tests/ cli/tests/
-CMD ["sh", "-c", "node_modules/.bin/tsc -p cli && npm run test:cli"]
-
-FROM manifests AS reference-cli
-RUN npm ci --omit=dev --workspace @lean4game/cli --ignore-scripts
-COPY --chown=node:node shared/ shared/
-COPY --chown=node:node cli/src/ cli/src/
-RUN mkdir -p /home/node/.lean4game /app/proofs
-WORKDIR /app/proofs
-ENTRYPOINT ["node", "/app/cli/src/cli.ts"]
-
-# A self-contained Lean game exercises the real API without a catalog or GUI.
-FROM toolchain AS checks
-COPY --chown=node:node package.json ./
-COPY --chown=node:node lean/ lean/
-COPY --chown=node:node tests/fixtures/ tests/fixtures/
-RUN npm run test:build-game
-COPY --from=build /app/node_modules/ node_modules/
-COPY --from=build /app/shared/ shared/
-COPY --from=build /app/server/package.json server/package.json
-COPY --from=build /app/server/dist/ server/dist/
-COPY --chown=node:node server/tests/ server/tests/
-COPY --chown=node:node cli/src/ cli/src/
-COPY --from=build /app/cli/ cli/
-COPY --chown=node:node cli/tsconfig.json cli/
-COPY --chown=node:node server/src/ server/src/
-COPY --chown=node:node server/tsconfig.json server/
-COPY --chown=node:node oxfmt.config.ts oxlint.config.ts ./
-CMD ["npm", "test"]
-
 # Native builds are independent of the Lean toolchain and installed catalog.
 FROM rust:1.92-slim-bookworm AS sources
 WORKDIR /src
@@ -96,11 +43,13 @@ COPY cli/unicode/ cli/unicode/
 COPY server/src/*.rs server/src/
 COPY shared/src/*.rs shared/src/
 
-FROM sources AS native
+FROM sources AS quick-checks
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo test --workspace --locked && cargo build --workspace --locked && \
     mkdir /out && cp target/debug/lean4game target/debug/lean4game-server /out/
+
+CMD ["/out/lean4game", "--version"]
 
 FROM sources AS release
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -127,10 +76,17 @@ RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
 FROM scratch AS archive
 COPY --from=package-linux /tmp/lean4game.tar.gz /
 
-FROM checks AS native-checks
-COPY --from=native /out/ /usr/local/bin/
+# Build the fixture once. Runtime checks must work with the network off.
+FROM toolchain AS fixture
+COPY --chown=node:node lean/ lean/
+COPY --chown=node:node tests/fixtures/ tests/fixtures/
+RUN cd tests/fixtures/testgame && lake update -R -Kleangame.testgame --keep-toolchain && lake build
+RUN mkdir -p lean/.lake && ln -s /app/tests/fixtures/testgame/.lake/packages lean/.lake/packages
+
+FROM fixture AS checks
+COPY --from=quick-checks /out/ /usr/local/bin/
 COPY tests/native* tests/
-CMD ["bash", "tests/native.sh", "lean4game-server"]
+CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
 
 # Node is mounted only for catalog assembly. The serving image contains no JS runtime.
 FROM debian:trixie-slim AS runtime

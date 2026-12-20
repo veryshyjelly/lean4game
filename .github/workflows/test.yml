@@ -19,10 +19,8 @@ jobs:
         with:
           persist-credentials: false
       - run: docker compose run --rm --build quick-checks
-      - run: docker compose run --rm --build cli-checks
       - run: docker build --target package-linux .
       - run: docker compose run --rm --build checks
-      - run: docker compose run --rm --build native-checks
   runtime:
     name: ARM64 runtime
     permissions:

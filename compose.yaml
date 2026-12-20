@@ -21,16 +21,15 @@ services:
           include:
             - Dockerfile
             - .dockerignore
-            - package.json
-            - package-lock.json
+            - Cargo.toml
+            - Cargo.lock
             - shared/**
-            - cli/package.json
+            - cli/Cargo.toml
             - server/src/**
             - lean/lean-toolchain
             - catalog/**
             - server/scripts/bubblewrap.sh
-            - server/package.json
-            - server/tsconfig.json
+            - server/Cargo.toml
             - deploy/docker/config.json
 
   cli:
@@ -42,24 +41,6 @@ services:
     volumes:
       - companion-trust:/home/player/.lean4game
       - proofs:/home/player/Lean4GameProofs
-
-  cli-checks:
-    profiles: [checks]
-    build:
-      context: .
-      target: cli-checks
-    network_mode: none
-    read_only: true
-    tmpfs:
-      - /tmp
-
-  native-checks:
-    profiles: [checks]
-    build:
-      context: .
-      target: native-checks
-    init: true
-    network_mode: none
 
   quick-checks:
     profiles: [checks]
@@ -76,6 +57,7 @@ services:
     build:
       context: .
       target: checks
+    network_mode: none
     init: true
 
 volumes:
