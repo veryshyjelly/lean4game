@@ -1,6 +1,9 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        LEAN_BASE: ${LEAN_BASE:-no-seed}
     init: true
     ports:
       - "127.0.0.1:${LEAN4GAME_PORT:-8000}:8000"
@@ -10,7 +13,7 @@ services:
       - no-new-privileges:true
       - seccomp:unconfined
     volumes:
-      - games:/app/server/games:ro
+      - games:/app/games:ro
     develop:
       watch:
         - path: .
@@ -20,31 +23,30 @@ services:
             - .dockerignore
             - package.json
             - package-lock.json
-            - client/**
             - shared/**
-            - companion/package.json
+            - cli/package.json
             - server/src/**
-            - server/lean/**
-            - server/bundled-games/**
+            - lean/lean-toolchain
+            - catalog/**
             - server/scripts/bubblewrap.sh
             - server/package.json
             - server/tsconfig.json
             - deploy/docker/config.json
 
-  companion:
+  cli:
     profiles: [play]
     build:
       context: .
-      target: companion
+      target: cli
     init: true
     volumes:
       - companion-trust:/home/node/.lean4game
 
-  companion-checks:
+  cli-checks:
     profiles: [checks]
     build:
       context: .
-      target: companion-checks
+      target: cli-checks
     network_mode: none
     read_only: true
     tmpfs:

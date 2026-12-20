@@ -9,11 +9,8 @@ lerna-debug.log*
 
 node_modules
 **/dist
-dist-ssr
 *.local
 
-# TODO
-OLD_CLIENT/
 config-hhu.json
 
 # Editor directories and files
@@ -35,19 +32,13 @@ config-hhu.json
 **/.i18n/**/*.mo
 
 # Locally fetched games
-/server/games/*
+/games/*
 
 # Database
 /server/data
 
 # The test fixture manifest contains a local GameServer path.
-/cypress/fixtures/testgame/lake-manifest.json
-
-# Python virtual environment for `client/scripts`
-client/scripts/.python
-
-# Cypress
-cypress/screenshots
+/tests/fixtures/testgame/lake-manifest.json
 
 # Claude
 .claude

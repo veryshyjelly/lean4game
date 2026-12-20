@@ -6,7 +6,6 @@ export default defineConfig({
   semi: false,
   singleQuote: true,
   sortImports: true,
-  sortTailwindcss: { stylesheet: './client/src/index.css' },
   trailingComma: 'all',
   arrowParens: 'avoid',
   tabWidth: 2,

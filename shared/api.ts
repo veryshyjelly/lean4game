@@ -1,20 +1,5 @@
 /** HTTP contracts shared by the game server and gameplay clients. */
 
-
-/**
- * A Lean instance, see `/api/lean/instances/:id`. Not used by the client, which only
- * keeps the `id` from starting an instance with `/api/lean/start/:owner/:game`.
- */
-export interface ApiLeanInstance {
-  id: string
-  /** `exited` once the process ended, e.g. after it was stopped or stayed idle */
-  status: 'starting' | 'running' | 'exited'
-  /** ISO date, e.g. `"2026-11-10T19:45:35.123Z"` */
-  startedAt: string
-  /** set once the process exited by itself, `null` before or if it was killed */
-  exitCode: number | null
-}
-
 /** API input to validate a proof */
 export interface ApiProofCheckInput {
   world: string
@@ -100,36 +85,33 @@ export interface ApiDiagnostic {
   character: number
 }
 
-/** A game to be displayed on the landing page */
-export interface ApiGameInfo {
-  owner: string
-  repo: string
-  /** listed in the `featuredGames` of the server config */
-  featured: boolean
-  /** `tile` and `settings` of the game's `game.json` */
-  tile: ApiGameTile | null
-  settings: ApiGameSettings | null
+// Old archive entries and trusted workspaces predate the short game IDs.
+const renamedGames = new Map([
+  ['realanalysisgame', 'analysis'],
+  ['knightsandknaves-lean4game', 'knights'],
+  ['linearalgebragame', 'linalg'],
+  ['lean4game-logic', 'logic'],
+  ['numbertheorygame', 'number-theory'],
+  ['reintroductiontoproofs', 'proofs'],
+  ['verbosereintroductiontoproofs', 'proofs-verbose'],
+  ['programverificationgame', 'verify'],
+])
+
+export function gameId(name: string) {
+  return renamedGames.get(name) ?? name
 }
 
-/** The `tile` of a game's `game.json`, shown on the landing page */
-export interface ApiGameTile {
-  title: string
-  short: string
-  long: string
-  prerequisites: string[]
-  worlds: number
-  levels: number
-  languages: string[]
-  image?: string
+export function previousGameId(name: string) {
+  for (const [previous, current] of renamedGames)
+    if (current === name) return previous
 }
 
-/** The `settings` of a game's `game.json` */
-export interface ApiGameSettings {
-  /** an empty translation hides a text instead of showing the original */
-  allowEmptyTranslations?: boolean
+/** A short name is a single lowercase path segment, never a title or a path. */
+export function isGameId(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9_][a-z0-9_.-]*$/.test(value)
 }
 
-/** A game's `game.json`, see `/api/data/:owner/:game/game` */
+/** A game's `game.json`, see `/api/data/:game/game` */
 export interface ApiGameData {
   title: null | string
   introduction: null | string
@@ -150,9 +132,7 @@ export interface ApiGameData {
   worldSize: null | { [key: string]: number }
   authors: null | string[]
   conclusion: null | string
-  tile: null | ApiGameTile
   image: null | string
-  settings?: null | ApiGameSettings
 }
 
 export interface ApiInventoryTile {
@@ -175,7 +155,7 @@ export interface ApiInventoryTile {
   insert?: string | null
 }
 
-/** A level, see `/api/data/:owner/:game/level/:world/:level` */
+/** A level, see `/api/data/:game/level/:world/:level` */
 export interface ApiLevelData {
   title: null | string
   introduction: null | string
@@ -194,15 +174,7 @@ export interface ApiLevelData {
   image: null | string
 }
 
-/** The inventory shown on a game's welcome page, see `/api/data/:owner/:game/inventory` */
-export interface ApiInventoryOverview {
-  tactics: ApiInventoryTile[]
-  theorems: ApiInventoryTile[]
-  definitions: ApiInventoryTile[]
-  theoremTab: null | string
-}
-
-/** Documentation of a tactic, theorem or definition, see `/api/data/:owner/:game/doc/:kind/:name` */
+/** Documentation of a tactic, theorem or definition, see `/api/data/:game/doc/:kind/:name` */
 export interface ApiDoc {
   name: string
   displayName: string
@@ -214,45 +186,4 @@ export interface ApiDoc {
   introducedIn?: { world: string; level: number }[]
   /** the link to the mathlib documentation, if the declaration is documented there */
   mathlibDoc?: string | null
-}
-
-/**
- * Text which may differ per language, either one string for all languages or e.g.
- * `{ "en": "Germany", "de": "Deutschland" }`. Missing languages fall back to `en`.
- */
-export type ApiLocalised = string | Partial<Record<string, string>>
-
-export interface ApiAnnouncement {
-  title: ApiLocalised
-  /** in Markdown */
-  message: ApiLocalised
-}
-
-/** The part of the config which the client gets from `/api/config` */
-export interface ApiClientConfig {
-  /** Shown at the top of the landing page */
-  announcements: ApiAnnouncement[]
-  /** The responsible persons, shown in the impressum and the privacy policy */
-  contact?: {
-    name: string
-    /** One entry per line */
-    address: ApiLocalised[]
-    phone?: string
-    /** Link to further contact details */
-    url?: string
-    /** Email address for technical questions */
-    technicalEmail?: string
-  }
-  impressum?: {
-    /** e.g. the legal form, representation and supervisory authority of the operator */
-    legalForm?: ApiLocalised
-    /** VAT identification number according to §27a UStG */
-    vatId?: string
-    /** Link to the impressum of the operating institution */
-    link?: { label: ApiLocalised; url: string }
-  }
-  privacy?: {
-    /** Country where the server is located */
-    serverLocation?: ApiLocalised
-  }
 }

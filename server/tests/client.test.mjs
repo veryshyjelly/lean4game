@@ -3,22 +3,22 @@ import test from 'node:test'
 
 import { createGameClient, HttpError } from '@lean4game/shared/client'
 
-test('browser and headless resource URLs share encoding and base path', async () => {
+test('CLI resource URLs respect encoding and base path', async () => {
   const client = createGameClient('https://example.org/play/', async url =>
     Response.json(url.replace('https://example.org/play/api/', '')),
   )
-  assert.equal(await client.listGames(), 'games')
-  assert.equal(await client.getGame('g/a/b'), 'data/a/b/game')
+  const list = createGameClient('', async () => Response.json(['robo', 'nng4', 'geometry']))
+  assert.deepEqual(await list.listGames(), ['geometry', 'nng4', 'robo'])
+  assert.throws(() => client.getGame('a/b'))
+  assert.equal(await client.getGame('b'), 'data/b/game')
   assert.equal(
-    await client.getLevel('a/b', 'A #', 1),
-    'data/a/b/level/A%20%23/1',
+    await client.getLevel('b', 'A #', 1),
+    'data/b/level/A%20%23/1',
   )
-  assert.equal(await client.getInventory('a/b'), 'data/a/b/inventory')
   assert.equal(
-    await client.getDoc('a/b', 'tactic', 'rw?'),
-    'data/a/b/doc/tactic/rw%3F',
+    await client.getDoc('b', 'tactic', 'rw?'),
+    'data/b/doc/tactic/rw%3F',
   )
-  assert.equal(await client.getTranslations('g/a/b', 'de'), 'i18n/a/b/de')
   assert.throws(() => client.getGame('../b'))
 })
 
@@ -28,7 +28,7 @@ test('missing resources retain the HTTP status for UI error handling', async () 
     async () => new Response(null, { status: 404 }),
   )
   await assert.rejects(
-    client.getGame('a/b'),
+    client.getGame('b'),
     error => error instanceof HttpError && error.status === 404,
   )
 })

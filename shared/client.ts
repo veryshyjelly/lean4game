@@ -1,8 +1,7 @@
+import { isGameId } from './api.ts'
 import type {
   ApiDoc,
   ApiGameData,
-  ApiGameInfo,
-  ApiInventoryOverview,
   ApiLevelData,
   ApiProofCheckInput,
   ApiProofCheckResult,
@@ -22,12 +21,9 @@ function segment(value: string) {
   return encodeURIComponent(value)
 }
 
-/** Accept both the browser's progress key and an owner/repository pair. */
 function gamePath(game: string) {
-  const parts = game.split('/')
-  if (parts.length === 3 && parts[0] === 'g') parts.shift()
-  if (parts.length !== 2) throw new Error('Expected owner/repository')
-  return parts.map(segment).join('/')
+  if (!isGameId(game)) throw new Error('Expected a short game name')
+  return game
 }
 
 export function createGameClient(
@@ -45,24 +41,23 @@ export function createGameClient(
 
   return {
     openSession: (game: string) => openSession(gamePath(game), request),
-    listGames: () => request<ApiGameInfo[]>('games'),
+    async listGames() {
+      const games = await request<unknown>('games')
+      if (!Array.isArray(games) || !games.every(isGameId) || new Set(games).size !== games.length)
+        throw new Error('Expected unique short game names from this server')
+      return (games as string[]).sort()
+    },
     getGame: (game: string) =>
       request<ApiGameData>(`data/${gamePath(game)}/game`),
     getLevel: (game: string, world: string, level: number) =>
       request<ApiLevelData>(
         `data/${gamePath(game)}/level/${segment(world)}/${level}`,
       ),
-    getInventory: (game: string) =>
-      request<ApiInventoryOverview>(`data/${gamePath(game)}/inventory`),
     getDoc: (
       game: string,
       kind: 'tactic' | 'theorem' | 'definition',
       name: string,
     ) => request<ApiDoc>(`data/${gamePath(game)}/doc/${kind}/${segment(name)}`),
-    getTranslations: (game: string, language: string) =>
-      request<Record<string, string>>(
-        `i18n/${gamePath(game)}/${segment(language)}`,
-      ),
   }
 }
 

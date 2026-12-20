@@ -14,7 +14,7 @@ export interface LevelProgress {
   proof: string[]
   selections: Selection[]
   completed: boolean
-  help: number[] // The proof step of each revealed hidden hint, see `helpAtom`
+  help: number[] // The proof step of each revealed hidden hint
 }
 
 export interface WorldProgress {
@@ -41,25 +41,8 @@ export interface GameProgress {
  */
 export const DEFAULT_DIFFICULTY = 2
 
-/** The progress made on all lean4-games */
-export interface Progress {
-  games: { [game: string]: GameProgress }
-}
-
 export function mergeInventory(inventory: string[], additions: string[]) {
   return [...new Set([...inventory, ...additions])]
-}
-
-/** Only these unlocked items can change how Lean checks this level. */
-export function inventoryForCheck(level: ApiLevelData, inventory: string[]) {
-  return [...level.tactics, ...level.theorems, ...level.definitions]
-    .filter(
-      tile =>
-        tile.locked &&
-        tile.name !== level.statementName &&
-        inventory.includes(tile.name),
-    )
-    .map(tile => tile.name)
 }
 
 /** Reopening a solved level also grants any missing rewards from older saves. */

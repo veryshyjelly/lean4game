@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 const request = (url, method = 'GET') =>
   fetch(`http://127.0.0.1:8000${url}`, { method })
 
-// Exercise the production router, including its SPA fallback, without a Lean install.
+// Exercise the production router, without a Lean install.
 test('the play server reads installed games without managing them', async t => {
   const root = await mkdtemp(join(tmpdir(), 'lean4game-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -43,9 +43,12 @@ test('the play server reads installed games without managing them', async t => {
     ['POST', '/api/import/fixture/remote/trigger'],
     ['GET', '/api/import/fixture/remote'],
     ['GET', '/api/load'],
+    ['GET', '/'],
+    ['GET', '/g/game'],
+    ['GET', '/api/config'],
     ['GET', '/api/lean/instances/count'],
-    ['GET', '/api/data/missing/uninstalled/game'],
-    ['POST', '/api/lean/start/missing/uninstalled'],
+    ['GET', '/api/data/uninstalled/game'],
+    ['POST', '/api/lean/start/uninstalled'],
   ]) {
     const response = await request(url, method)
     assert.equal(response.status, 404, `${method} ${url}`)
@@ -83,25 +86,34 @@ test('the play server reads installed games without managing them', async t => {
   assert.equal((await check(oversized)).status, 413)
   const list = async () => (await request('/api/games')).json()
   assert.deepEqual(await list(), [])
-  for (const id of ['owner/game', 'test/testgame', '.staging/private']) {
+  for (const id of ['robo', 'game', 'testgame', '.staging/private', 'realanalysisgame', 'logic']) {
     const dir = join(games, id, '.lake/gamedata')
     await mkdir(dir, { recursive: true })
     await writeFile(join(dir, 'game.json'), JSON.stringify({ name: id }))
   }
-  await mkdir(join(games, 'owner/incomplete'), { recursive: true })
-  assert.deepEqual(
-    (await list()).map(g => g.repo),
-    ['game'],
-  )
-  assert.deepEqual(await (await request('/api/data/OWNER/GAME/game')).json(), {
-    name: 'owner/game',
+  await mkdir(join(games, 'incomplete'), { recursive: true })
+  assert.deepEqual(await list(), ['analysis', 'game', 'logic', 'robo'])
+  assert.deepEqual(await (await request('/api/data/analysis/game')).json(), {
+    name: 'realanalysisgame',
   })
+  assert.deepEqual(await (await request('/api/data/lean4game-logic/game')).json(), {
+    name: 'logic',
+  })
+  assert.equal((await request('/api/data/old/game/game')).status, 404)
+  assert.deepEqual(await (await request('/api/data/GAME/game')).json(), {
+    name: 'game',
+  })
+  for (const path of ['/api/data/game/inventory', '/api/i18n/game/en', '/api/data/game/images/icon.png']) {
+    const response = await request(path)
+    assert.equal(response.status, 404)
+    assert.deepEqual(await response.json(), { error: 'Not found' })
+  }
   await writeFile(config, JSON.stringify({ listImportedGames: false }))
   assert.deepEqual(await list(), [])
-  assert.equal((await request('/api/data/owner/game/game')).status, 200)
-  assert.equal((await request('/api/data/test/testgame/game')).status, 404)
+  assert.equal((await request('/api/data/game/game')).status, 200)
+  assert.equal((await request('/api/data/testgame/game')).status, 404)
   assert.equal(
-    (await request('/api/lean/start/owner/incomplete', 'POST')).status,
+    (await request('/api/lean/start/incomplete', 'POST')).status,
     404,
   )
   assert.equal(await readFile(database, 'utf8'), 'legacy data')

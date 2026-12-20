@@ -2,44 +2,30 @@
   "name": "leangame",
   "version": "3.0.0",
   "private": true,
-  "workspaces": [
-    "client",
-    "server",
-    "shared",
-    "companion"
-  ],
+  "workspaces": ["cli", "server", "shared"],
   "type": "module",
   "scripts": {
-    "build:client": "npm --workspace client run build",
-    "build:server": "npm --workspace server run build",
-    "build:lean": "npm --workspace server run build:lean",
-    "build": "concurrently -n client,server,lean -c green,blue,yellow \"npm run build:client\" \"npm run build:server\" \"npm run build:lean\"",
+    "build": "tsc -p server && tsc -p cli",
+    "build:lean": "cd lean && lake build",
+    "start": "node server/dist/index.js",
+    "test": "npm run test:lean && node --test server/tests/testgame.mjs",
+    "test:lean": "cd lean && lake test",
+    "test:build-game": "cd tests/fixtures/testgame && lake update -R -Kleangame.testgame --keep-toolchain && lake build",
+    "test:server": "node --test server/tests/*.test.mjs",
+    "test:cli": "node --test cli/tests/*.test.mjs",
     "fmt:check": "oxfmt --check",
     "fmt": "oxfmt",
-    "i18n:check": "node client/scripts/check-translations.ts",
-    "lint": "oxlint",
-    "start:client": "npm --workspace client run dev",
-    "start:server": "npm --workspace server run dev",
-    "start": "concurrently -n client,server -c green,blue \"npm run start:client\" \"npm run start:server\"",
-    "prod": "node server/dist/index.js",
-    "test": "npm run test:lean && npm run test:client",
-    "test:client": "npm run test:build-game && cross-env LEAN4GAME_TEST_GAME=true concurrently -n app,cypress -c blue,green \"npm start\" \"cypress run\" -k -s first --hide app",
-    "test:lean": "npm --workspace server run test:lean",
-    "test:build-game": "cd cypress/fixtures/testgame && rm -f lake-manifest.json && lake update -R -Kleangame.testgame --keep-toolchain && lake build",
-    "test:prod": "npm run build && npm run test:build-game && cross-env LEAN4GAME_TEST_GAME=true concurrently -n app,cypress -c blue,green \"node server/dist/index.js\" \"cypress run --config baseUrl=http://localhost:8000\" -k -s first --hide app",
-    "test:ui": "cross-env LEAN4GAME_TEST_GAME=true concurrently -n app,cypress -c blue,green \"npm start\" \"cypress open\" -k -s first --hide app"
+    "lint": "oxlint"
   },
   "devDependencies": {
-    "concurrently": "^10.0.7",
-    "cross-env": "^10.1.0",
-    "cypress": "^16.3.0",
+    "@types/node": "^26.6.6",
+    "esbuild": "0.28.2",
     "oxfmt": "^0.72.0",
     "oxlint": "^1.94.0",
-    "oxlint-tsgolint": "^7.0.2007"
+    "oxlint-tsgolint": "^7.0.2007",
+    "typescript": "^7.0.2"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true,
-    "fsevents@2.3.3": true,
-    "cypress@16.3.0": true
+    "esbuild@0.28.2": true
   }
 }

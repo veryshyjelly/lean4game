@@ -37,8 +37,8 @@ shift # remove the `--`
 # a manifest from the game or the writable imports volume as mount options.
 LIBRARY_OPTS=()
 SHARED=/app/server/shared-lean
-if [[ -d $SHARED && $GAME_DIR =~ ^/app/server/bundled-games/([a-z0-9-]+)/([a-z0-9-]+)$ ]]; then
-  bindings="$SHARED/bindings/${BASH_REMATCH[1]}+${BASH_REMATCH[2]}"
+if [[ -d $SHARED && $GAME_DIR =~ ^/app/server/bundled-games/([a-z0-9-]+)$ ]]; then
+  bindings="$SHARED/bindings/${BASH_REMATCH[1]}"
   [[ -s $bindings ]] || exit 1
   while IFS= read -r pkg; do
     [[ $pkg =~ ^[A-Za-z0-9_-]+$ ]] || exit 1

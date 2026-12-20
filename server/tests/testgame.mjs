@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { once } from 'node:events'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -12,10 +16,10 @@ import {
 } from '@lean4game/shared/progress'
 import { parseGameProgress } from '@lean4game/shared/saves'
 
-import proof from '../../cypress/fixtures/proof.json' with { type: 'json' }
+import proof from '../../tests/fixtures/proof.json' with { type: 'json' }
 
 // Only in the checks image with the compiled TestGame, not quick-checks.
-test('headless TestGame matches the browser proof, hints and save', async t => {
+test('headless TestGame matches the reference proof, hints and save', async t => {
   const server = spawn(process.execPath, ['server/dist/index.js'], {
     env: {
       ...process.env,
@@ -35,7 +39,23 @@ test('headless TestGame matches the browser proof, hints and save', async t => {
     if (await client.listGames().catch(() => false)) break
     await delay(50)
   }
-  const game = 'test/testgame'
+  // Use the same short name and library mode as the installed shell launcher.
+  const home = await mkdtemp(join(tmpdir(), 'proof-library-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const cli = async (...args) => {
+    const { stdout } = await promisify(execFile)(
+      process.execPath,
+      ['cli/src/cli.ts', ...args, '--server', 'http://127.0.0.1:8000'],
+      { env: { ...process.env, HOME: home } },
+    )
+    return stdout.trim()
+  }
+  const shortName = await cli('ls')
+  assert.equal(shortName, 'testgame')
+  const path = await cli('open', shortName, home, '--library')
+  assert.match(path, /^testgame\/HelloWorld\/01.*\.leangame$/)
+  assert.equal(await cli('open', 'testgame', home, '--library'), path)
+  const game = 'testgame'
   const { world, level, tactics } = proof
   const data = await client.getLevel(game, world, level)
   const session = await client.openSession(game)

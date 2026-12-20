@@ -20,7 +20,7 @@ export function spawnGame(
   }
   const options = [gamePath]
   if (sharedGameServerMount) {
-    const lean4GameFolder = path.join(import.meta.dirname, '..', '..', 'lean')
+    const lean4GameFolder = path.join(import.meta.dirname, '..', '..', '..', 'lean')
     options.push('--ro-bind', lean4GameFolder, sharedGameServerMount)
   }
   return spawn(

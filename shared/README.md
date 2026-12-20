@@ -1,7 +1,7 @@
 # Gameplay core
 
-`@lean4game/shared` is the source workspace used by the browser and headless
-clients. It does not own the UI, query cache, filesystem or browser storage.
+`@lean4game/shared` holds the HTTP contracts and pure gameplay rules for the
+CLI and server. It does not own presentation, storage or filesystem access.
 
 ## Checking a proof
 
@@ -10,7 +10,7 @@ import { createGameClient } from '@lean4game/shared/client'
 import { parseProof } from '@lean4game/shared/proof'
 
 const client = createGameClient('http://localhost:8000')
-const session = await client.openSession('test/testgame')
+const session = await client.openSession('testgame')
 try {
   const proof = parseProof('rw [g]\nrw [h]')
   const result = await session.check({
@@ -33,15 +33,13 @@ headless test with `docker compose run --rm --build checks node --test server/te
 
 ## Resources and sessions
 
-`createGameClient(baseUrl, transport)` defaults to same-origin requests using
-`fetch`. Pass a server root (without `/api`) for Node, or a fetch-compatible
-transport for tests. `listGames()`, `getGame(game)`, `getLevel(game, world, level)`,
-`getInventory(game)`, `getDoc(game, kind, name)` and `getTranslations(game, language)`
-return parsed JSON. Game keys may be `owner/repository` or `g/owner/repository`.
+Pass the server root (without `/api`) to `createGameClient(baseUrl, transport)`.
+Transport defaults to `fetch`. `listGames()`, `getGame(game)`, `getLevel(game, world, level)`
+and `getDoc(game, kind, name)` return JSON. Game IDs are short names.
 
 - Open one session per game. The caller schedules `keepAlive()` during idle
   editing and calls `close()` when done. Close is idempotent. `session.key` is
-  stable; `session.id` tracks the live instance for browser page-close beacons.
+  stable; `session.id` tracks the live instance.
 - A newer `check` supersedes older checks in the same session. Pass an abort
   signal to invalidate a request even if no new check starts. The server runs
   one check and keeps only the newest waiting check. Ignore HTTP 409 results.
@@ -49,12 +47,9 @@ return parsed JSON. Game keys may be `owner/repository` or `g/owner/repository`.
   requests and retries once if still current. HTTP 504 is surfaced, not retried.
   HTTP errors expose `HttpError.status`; transport errors propagate separately.
 - Keep the original editable text. `parseProof` maps diagnostics into zero-based
-  UTF-16 source coordinates, returning `undefined` for unmapped lines. Pass
-  existing Typewriter steps directly rather than parsing their joined text.
+  UTF-16 source coordinates, returning `undefined` for unmapped lines.
 - Use `earnsCompletion(result, current)` only for the active document revision.
   A warning-only result is not completion. `levelRewards` and `mergeInventory`
-  apply permanent unlocks. `inventoryForCheck` selects the inventory subset for
-  cache invalidation, **not** the inventory to send to Lean.
-- `parseGameProgress` reads one exported game. `migrateProgress` upgrades a
-  multi-game save and returns `undefined` when unchanged. Persistence is the
-  caller's responsibility.
+  apply permanent unlocks.
+- `parseGameProgress` reads the workspace save including older `code` entries.
+  Persistence is the caller's responsibility.

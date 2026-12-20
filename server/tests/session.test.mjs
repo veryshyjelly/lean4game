@@ -17,13 +17,13 @@ async function fixture(handle) {
   let starts = 0
   const client = createGameClient('', async (url, options) => {
     assert.equal(options.method, 'POST')
-    if (url === '/api/lean/start/a/b')
+    if (url === '/api/lean/start/b')
       return Response.json({ id: String(++starts) })
     const action = url.replace('/api/lean/instances/', '')
     calls.push(action)
     return handle(action, options)
   })
-  const session = await client.openSession('a/b')
+  const session = await client.openSession('b')
   return { session, calls }
 }
 
@@ -92,7 +92,7 @@ test('closing during recovery stops the replacement without replaying a proof', 
     }
     return status(404)
   })
-  const session = await client.openSession('a/b')
+  const session = await client.openSession('b')
   const check = session.check(proof)
   await started.promise
   const closing = session.close()
