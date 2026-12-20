@@ -87,14 +87,22 @@ Cantor. Only main uploads the app archive. No login is needed to fetch the
 base. On upgrades, review the base digest, locks, Dockerfile and workflow;
 refresh infrastructure approvals separately before deployment.
 
-### Public player image
+### Public player image and GitHub Releases
 
 `public.yml` tests the installer on ARM64 PRs that affect the clients. Only a
 successful `test.yml` **push** run for the current `main` commit in this repo
 can trigger release. The publisher downloads that run's exact OCI artifact,
 checks its revision and platform, then adds one `/opt/lean4game` layer. The
-private deployment still uses the original verified OCI image. GitHub access
-is not required by players. No cache blobs are copied into the player kit.
+private deployment still uses the original verified OCI image. Players can install from the image without GitHub access. No cache blobs are
+copied into the player kit.
+
+Both CLI archives, the Zed extension and the combined kit are built from that
+same commit. The workflow tests the downloads offline. A separate trusted
+job with `contents: write` verifies their `SHA256SUMS` again and creates a
+`build-<12-character-commit-prefix>` GitHub Release for the full revision.
+It checks that main still points at that commit before updating Latest. No
+write permissions are granted to PRs. Release notes include the full Docker
+tag; clients and server should be upgraded together.
 
 `deploy/public/kit.sh` selects tracked corresponding source, licenses and build
 files with `git archive`. **Everything in that allowlist becomes public**, as
@@ -119,7 +127,7 @@ promoting `latest`, then mirrors the README section above “Hosting with Docker
 Retry the publishing workflow while its upstream artifact is available;
 otherwise rerun verification on current main.
 
-### PR checks and the private build cache
+### PR checks and the public build cache
 
 PR checks use the **whole merge diff**, not the last commit. Documentation
 alone skips the builds. CLI code runs the native and TestGame checks; game
@@ -134,16 +142,20 @@ update `community.json`, add a stage and matching final `COPY --link`, and
 update the catalog count in `runtime.mjs`. Changes to the engine, toolchain
 or shared allowlists can invalidate all games.
 
-`docker.io/veryshyjelly/lean4game-cache:arm64` is a **private BuildKit
-cache**, not a deployable image. Intermediate layers can contain source.
-Same-repository PRs and main import it with `DOCKERHUB_READ_TOKEN` (read
-only). Forks and Dependabot build without credentials. A missing cache is a
-cold build. Only main stages a `mode=max` OCI cache locally and publishes it
-with `DOCKERHUB_TOKEN` (read/write) after runtime verification and packaging.
-The publisher checks Docker Hub metadata and requests a private repository
-if absent; it never pushes to a public repository. If account permissions
-prevent creation, create `veryshyjelly/lean4game-cache` as private and rerun
-the main job. Deleting the cache does not affect installed games or releases.
+`docker.io/veryshyjelly/lean4game:cache` contains public ARM64 BuildKit
+records. It is **not** the playable `:latest` image. All PRs, including forks,
+can read it anonymously. A missing cache causes a cold build. Only a push to
+this repository's main branch can upload a newly generated `mode=max` cache
+after the runtime checks. The public cache contains intermediate layers;
+keep credentials and local-only files out of the allowlisted build context.
+The former private cache is neither imported nor republished. `DOCKERHUB_READ_TOKEN`
+is no longer used. To reuse the public cache on ARM64:
+
+```sh
+docker buildx build --platform linux/arm64 --target app --load \
+  --cache-from type=registry,ref=docker.io/veryshyjelly/lean4game:cache \
+  -t lean4game-local .
+```
 
 ## Updating Lean version
 

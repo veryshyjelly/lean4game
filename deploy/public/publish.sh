@@ -3,7 +3,7 @@ set -euo pipefail
 repo=veryshyjelly/lean4game
 [[ $GITHUB_REPOSITORY == "$repo" && $GITHUB_EVENT_NAME == workflow_run && $GITHUB_REF == refs/heads/main ]]
 [[ $(git rev-parse HEAD) == "$GITHUB_SHA" ]]
-python3 deploy/public/hub.py prepare
+python3 .github/ci/hub.py prepare
 export -n HUB_TOKEN
 trap 'docker logout docker.io' EXIT
 printf '%s' "$HUB_TOKEN" | docker login docker.io -u veryshyjelly --password-stdin
@@ -21,5 +21,5 @@ docker tag lean4game:player "$repo:latest"
 docker push "$repo:latest"
 [[ $(public_digest latest) == "$digest" ]]
 echo "Public player image: \`$repo@$digest\`" >> "$GITHUB_STEP_SUMMARY"
-# The GitHub repository is private. Mirror the standalone section, not relative links.
-HUB_TOKEN="$HUB_TOKEN" python3 deploy/public/hub.py readme
+# Mirror the standalone quick start, not repository-relative documentation links.
+HUB_TOKEN="$HUB_TOKEN" python3 .github/ci/hub.py readme

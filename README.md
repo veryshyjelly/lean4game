@@ -1,18 +1,25 @@
 # Lean4Game
 
-Learn Lean by solving proofs in [Zed](https://zed.dev/) with a terminal beside
-it. One [Docker image](https://hub.docker.com/r/veryshyjelly/lean4game) contains
-**12 games**, the Lean checker, native CLI installers and a prebuilt Zed extension.
-You run the server on your own machine. No GitHub checkout, hosted account,
-local Lean, Rust or Node.js installation is needed.
+**Learn Lean 4 by solving small proofs in your editor.** Write a tactic, see what
+changed in the terminal, and unlock the next level when Lean checks your proof.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="doc/media/intro.png">
+  <img src="doc/media/intro.webp" alt="Lean4Game walkthrough: find rfl in Inventory, save the proof, and unlock Tutorial level 2 in the Natural Number Game.">
+</picture>
+
+[Watch with sound (30s, MP4)](doc/media/intro.mp4) · [Transcript](doc/media/README.md)
+
+[Quick start](#play-locally) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
 ## Play locally
 
-**Supported:** Apple Silicon (macOS 13+ in a native terminal) or ARM64 Linux
-with glibc. Install Docker with Linux containers and [Zed](https://zed.dev/download).
-On macOS, use Zed’s command palette → **zed: install cli** to enable the `zed`
-command, then quit Zed. Intel/AMD, Windows and Rosetta terminals aren't targets
-of this bundle. The Mac binary is ad-hoc signed, not notarized.
+You need **Docker** and an editor. The image includes Lean and 12 games. No
+source checkout, account or separate Lean installation is required. You run the
+checker on your own computer. The terminal and editor share the same session.
+
+- **Platforms:** Apple Silicon (macOS 13+, native terminal) or ARM64 Linux with glibc. No Intel/AMD, Rosetta or Windows build yet. The Mac binary is ad-hoc signed, not notarized.
+- **Editor:** [Zed](https://zed.dev/download) is optional. On macOS, run **zed: install cli** in Zed's command palette so `lean4game open` can launch it. Quit Zed before installing the extension.
 
 ### 1. Start the game server
 
@@ -32,23 +39,22 @@ hosts with AppArmor.
 
 ### 2. Install the CLI and Zed extension
 
-Run these commands **on your computer**, not in the container, with Zed closed:
+The running container already has the matching installers. Run this in a
+**host terminal** with Zed closed. For CLI only, omit `--zed`.
 
 ```sh
 kit=$(mktemp -d)
 docker cp lean4game:/opt/lean4game/. "$kit/"
 sh "$kit/install.sh" --zed
 export PATH="$HOME/.local/bin:$PATH"
-lean4game --version
 lean4game ls
 ```
 
-Add the `export PATH=…` line to your shell profile (for example `~/.zshrc`),
-so Zed can find the language server after a restart. `ls` should list 12 short
-names including `nng4`. The installer puts the CLI in `~/.local/bin` and the
-extension in Zed’s installed extensions folder. No marketplace download or
-**Install Dev Extension** step is needed. Prefer another editor? Omit `--zed`
-and use `lean4game open nng4 --no-editor`.
+`ls` should show 12 game IDs, including `nng4`. Keep the `export PATH` line in
+your shell profile so Zed can find the language server after restarting. You
+don't need to build an extension or install one from the marketplace.
+
+Prefer a standalone download? [Get the CLI or extension from GitHub Releases](#standalone-downloads).
 
 ### 3. Solve your first level
 
@@ -89,6 +95,44 @@ existing extension. Its location is:
 - macOS: `~/Library/Application Support/Zed/extensions/installed/lean4game`
 - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/zed/extensions/installed/lean4game`
 
+### Standalone downloads
+
+If you already have a trusted server or want to install independently of
+Docker, get the [latest release](https://github.com/veryshyjelly/lean4game/releases/latest).
+The kit selects a client for your platform. This installs the CLI and Zed
+extension together; quit Zed first.
+
+```sh
+(
+  set -eu
+  cd "$(mktemp -d)"
+  release=https://github.com/veryshyjelly/lean4game/releases/latest/download
+  curl -fLO "$release/lean4game-kit.tar.gz"
+  curl -fLO "$release/SHA256SUMS"
+  grep '  lean4game-kit\.tar\.gz$' SHA256SUMS > kit.sha256
+  if command -v sha256sum >/dev/null; then sha256sum -c kit.sha256; else shasum -a 256 -c kit.sha256; fi
+  tar -xzf lean4game-kit.tar.gz
+  sh install.sh --zed
+)
+export PATH="$HOME/.local/bin:$PATH"
+lean4game --version
+```
+
+For a smaller download, get a single archive from the
+[latest release](https://github.com/veryshyjelly/lean4game/releases/latest).
+Check it against `SHA256SUMS`, extract it into a fresh folder and run the
+listed command there. Each release names the matching Docker tag.
+
+| Download | Contents | Command |
+| --- | --- | --- |
+| `lean4game-darwin-arm64.tar.gz` | Apple Silicon CLI, terminal and LSP | `sh install.sh` |
+| `lean4game-linux-arm64.tar.gz` | Linux ARM64 CLI, terminal and LSP | `sh install.sh` |
+| `lean4game-zed.tar.gz` | Zed extension and grammar; requires the CLI | `sh install-zed.sh` |
+| `lean4game-kit.tar.gz` | Both clients and the Zed extension | `sh install.sh --zed` |
+
+For another server, set `lean4game config --server https://your-server` before
+opening a game. Use a separate workspace directory for each server.
+
 ### Troubleshooting
 
 - **Connection refused or unexpected catalog:** check `docker logs lean4game`,
@@ -107,8 +151,8 @@ existing extension. Its location is:
   Use a compatible Docker VM or a dedicated AppArmor profile. Do not run
   privileged or disable the proof sandbox.
 
-The kit also contains `source.tar.gz` with the corresponding application and
-bundle sources, licenses and build instructions. The image works offline once
+The image also includes `source.tar.gz` with the corresponding application
+sources and licenses. The GitHub release links to the same source revision. The image works offline once
 pulled. Only pull images you trust: the installer runs native code on your host.
 
 ## Hosting with Docker

@@ -1,6 +1,7 @@
 """Manage the public player repository only. Never change a repository's visibility."""
 import json
 import os
+import re
 from pathlib import Path
 import sys
 from urllib.error import HTTPError
@@ -37,14 +38,20 @@ def quick_start():
     text, separator, _ = Path('README.md').read_text().partition('## Hosting with Docker')
     if not separator or 'docker cp lean4game:' not in text or len(text) > 25000:
         raise SystemExit('Expected a self-contained Docker Hub quick start')
-    return text
+    # Docker Hub needs ordinary Markdown rather than GitHub's picture markup.
+    text = re.sub(r'<picture>.*?</picture>', '![Your first Lean proof](doc/media/intro.webp)',
+                  text, count=1, flags=re.DOTALL)
+    # Relative media links work on GitHub, but not in the Docker Hub overview.
+    root = f'https://github.com/{OWNER}/{NAME}'
+    return (text.replace('(doc/media/README.md)', f'({root}/blob/main/doc/media/README.md)')
+                .replace('(doc/media/', f'({root}/raw/main/doc/media/')
+                .replace('](#creating-a-game)', f']({root}#creating-a-game)'))
 
 
 if __name__ == '__main__':
     if sys.argv[1:] not in (['prepare'], ['readme']):
         raise SystemExit('Expected prepare or readme')
-    text = quick_start()
     token = hub('auth/token', method='POST', identifier=OWNER, secret=os.environ['HUB_TOKEN'])['access_token']
     ensure_public(token)
     if sys.argv[1] == 'readme':
-        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=text)
+        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=quick_start())
