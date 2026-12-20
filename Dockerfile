@@ -56,7 +56,7 @@ COPY --chown=node:node cli/tsconfig.json cli/
 COPY --chown=node:node cli/tests/ cli/tests/
 CMD ["sh", "-c", "node_modules/.bin/tsc -p cli && npm run test:cli"]
 
-FROM manifests AS cli
+FROM manifests AS reference-cli
 RUN npm ci --omit=dev --workspace @lean4game/cli --ignore-scripts
 COPY --chown=node:node shared/ shared/
 COPY --chown=node:node cli/src/ cli/src/
@@ -84,7 +84,7 @@ COPY --chown=node:node oxfmt.config.ts oxlint.config.ts ./
 CMD ["npm", "test"]
 
 # Native builds are independent of the Lean toolchain and installed catalog.
-FROM rust:1.92-slim-bookworm AS native
+FROM rust:1.92-slim-bookworm AS sources
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY cli/Cargo.toml cli/
@@ -94,10 +94,37 @@ COPY cli/src/*.rs cli/src/
 COPY cli/unicode/ cli/unicode/
 COPY server/src/*.rs server/src/
 COPY shared/src/*.rs shared/src/
+
+FROM sources AS native
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo test --workspace --locked && cargo build --workspace --locked && \
     mkdir /out && cp target/debug/lean4game target/debug/lean4game-server /out/
+
+FROM sources AS release
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --workspace --locked --release && \
+    mkdir /out && cp target/release/lean4game target/release/lean4game-server /out/
+
+FROM debian:trixie-slim AS cli
+COPY --from=release /out/lean4game /usr/local/bin/
+RUN useradd -m -u 1000 player && install -d -o player -g player /home/player/.lean4game /home/player/Lean4GameProofs
+USER player
+WORKDIR /home/player/Lean4GameProofs
+ENTRYPOINT ["lean4game"]
+
+FROM cli AS package-linux
+WORKDIR /tmp/package
+COPY --from=release /out/lean4game ./
+COPY LICENSE cli/package/install.sh ./
+COPY cli/unicode/LICENSE UNICODE-LICENSE
+RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
+    ~/.local/bin/lean4game-lsp --help | grep -q "lsp \[ROOT\]" && \
+    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+
+FROM scratch AS archive
+COPY --from=package-linux /tmp/lean4game.tar.gz /
 
 FROM checks AS native-checks
 COPY --from=native /out/ /usr/local/bin/

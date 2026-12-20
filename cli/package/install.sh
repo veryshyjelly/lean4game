@@ -1,21 +1,15 @@
 #!/bin/sh
 set -eu
-if ! command -v bun >/dev/null 2>&1 && [ ! -x "$HOME/.bun/bin/bun" ]; then
-  echo 'Install Bun from https://bun.sh first.' >&2
-  exit 2
-fi
 cd "$(dirname "$0")"
 prefix=${PREFIX:-"$HOME/.local"}
-mkdir -p "$prefix/bin" "$prefix/lib/lean4game"
-for file in lib/lean4game/* bin/*; do
-  target=$prefix/$file
-  tmp=$(mktemp "$target.XXXXXX")
-  cp "$file" "$tmp"
-  if [ -x "$file" ]; then chmod 755 "$tmp"; else chmod 644 "$tmp"; fi
-  mv -f "$tmp" "$target"
-done
-# Remove the private runtime shipped by the previous installer only.
-if [ -f "$prefix/lib/lean4game/NODE-LICENSE" ]; then
-  rm -f "$prefix/lib/lean4game/node" "$prefix/lib/lean4game/NODE-LICENSE"
-fi
-printf 'Installed lean4game and lean4game-lsp in %s/bin\n' "$prefix"
+# Check CPU and OS before replacing a working installation.
+./lean4game --version
+mkdir -p "$prefix/bin"
+tmp=$(mktemp "$prefix/bin/.lean4game.XXXXXXXX")
+trap 'rm -f "$tmp"' EXIT
+cp lean4game "$tmp"
+chmod 755 "$tmp"
+mv -f "$tmp" "$prefix/bin/lean4game"
+# Old Zed extensions invoke this name; both entry points are the same binary.
+ln -sfn lean4game "$prefix/bin/lean4game-lsp"
+printf 'Installed lean4game in %s/bin\n' "$prefix"

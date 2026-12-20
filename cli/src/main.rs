@@ -65,7 +65,19 @@ fn clean(text: &str) -> String {
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    match run(Args::parse().cmd.unwrap_or(Action::Tui { file: None })).await {
+    let mut args: Vec<_> = env::args_os().collect();
+    if args
+        .first()
+        .and_then(|arg| std::path::Path::new(arg).file_name())
+        .is_some_and(|name| name == "lean4game-lsp")
+    {
+        args.insert(1, "lsp".into());
+    }
+    match run(Args::parse_from(args)
+        .cmd
+        .unwrap_or(Action::Tui { file: None }))
+    .await
+    {
         Ok(code) => code,
         Err(e) => {
             eprintln!("{}", clean(&format!("{e:#}")));

@@ -12,11 +12,11 @@ impl zed::Extension for LeanGame {
         _: &zed::LanguageServerId,
         worktree: &zed::Worktree,
     ) -> zed::Result<zed::Command> {
-        let command = worktree.which("lean4game-lsp")
-            .ok_or("Install lean4game-lsp on PATH and reopen the proof workspace")?;
+        let command = worktree.which("lean4game")
+            .ok_or("Install lean4game on PATH and reopen the proof workspace")?;
         Ok(zed::Command {
             command,
-            args: vec![worktree.root_path()],
+            args: vec!["lsp".into(), worktree.root_path()],
             env: Default::default(),
         })
     }

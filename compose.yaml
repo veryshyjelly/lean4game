@@ -40,7 +40,8 @@ services:
       target: cli
     init: true
     volumes:
-      - companion-trust:/home/node/.lean4game
+      - companion-trust:/home/player/.lean4game
+      - proofs:/home/player/Lean4GameProofs
 
   cli-checks:
     profiles: [checks]
@@ -79,4 +80,5 @@ services:
 
 volumes:
   companion-trust:
+  proofs:
   games:
