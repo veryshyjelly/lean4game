@@ -37,7 +37,11 @@ def quick_start():
     text, separator, _ = Path('README.md').read_text().partition('## Hosting with Docker')
     if not separator or 'docker cp lean4game:' not in text or len(text) > 25000:
         raise SystemExit('Expected a self-contained Docker Hub quick start')
-    return text
+    # Relative media links work on GitHub, but not in the Docker Hub overview.
+    root = f'https://github.com/{OWNER}/{NAME}'
+    return (text.replace('(doc/media/README.md)', f'({root}/blob/main/doc/media/README.md)')
+                .replace('(doc/media/', f'({root}/raw/main/doc/media/')
+                .replace('](#creating-a-game)', f']({root}#creating-a-game)'))
 
 
 if __name__ == '__main__':
