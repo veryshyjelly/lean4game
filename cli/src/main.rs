@@ -24,6 +24,8 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Action {
+    #[command(hide = true)]
+    Coordinator { root: PathBuf },
     /// Serve full-document LSP for a trusted proof workspace.
     Lsp { root: Option<PathBuf> },
     /// Follow the editor and display the active proof.
@@ -89,30 +91,29 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME required")?);
     ensure!(home.is_absolute(), "Invalid HOME");
     let trust = home.join(".lean4game");
+    if let Action::Coordinator { root } = cmd {
+        return coordinator::host(Workspace::load(&root, &trust)?)
+            .await
+            .map(|_| ExitCode::SUCCESS);
+    }
     match &cmd {
         Action::Lsp { root } => {
-            let ws = std::sync::Arc::new(if let Some(path) = root {
+            let ws = if let Some(path) = root {
                 Workspace::load(path, &trust)?
             } else {
                 Workspace::find(&trust)?
-            });
-            let (mut c, host) = coordinator::attach(ws.clone(), "editor").await?;
+            };
+            let mut c = coordinator::attach(&ws, "editor").await?;
             let result = editor::run(&ws, &mut c).await;
-            drop(c);
-            if let Some(task) = host {
-                task.await??;
-            }
+            c.detach().await?;
             result?;
             return Ok(ExitCode::SUCCESS);
         }
         Action::Tui { file } => {
-            let ws = std::sync::Arc::new(Workspace::find(&trust)?);
-            let (mut c, host) = coordinator::attach(ws.clone(), "terminal").await?;
+            let ws = Workspace::find(&trust)?;
+            let mut c = coordinator::attach(&ws, "terminal").await?;
             let result = terminal::run(&ws, &mut c, file.as_deref()).await;
-            drop(c);
-            if let Some(task) = host {
-                task.await??;
-            }
+            c.detach().await?;
             result?;
             return Ok(ExitCode::SUCCESS);
         }
@@ -163,7 +164,8 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         )
     };
     let (server, workspace) = match &cmd {
-        Action::Lsp { .. }
+        Action::Coordinator { .. }
+        | Action::Lsp { .. }
         | Action::Tui { .. }
         | Action::Focus { .. }
         | Action::Send { .. }
@@ -184,7 +186,8 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
-        Action::Lsp { .. }
+        Action::Coordinator { .. }
+        | Action::Lsp { .. }
         | Action::Tui { .. }
         | Action::Focus { .. }
         | Action::Send { .. }

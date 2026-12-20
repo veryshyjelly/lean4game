@@ -67,7 +67,27 @@ try {
   await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
   await until(()=>results.some(r=>r.version===3 && r.diagnostics.length))
   assert.equal(results.find(r=>r.version===3 && r.diagnostics.length).diagnostics[0].range.start.line,2)
-  const done=once(terminal,'exit');terminal.stdin.end('quit\n');assert.equal((await done)[0],0)
-  await rpc.sendRequest('shutdown');const exit=once(editor,'exit');await rpc.sendNotification('exit');editor.stdin.end();assert.equal((await exit)[0],0)
+  const closeEditor = async () => {
+    await rpc.sendRequest('shutdown')
+    const exit = once(editor, 'exit')
+    rpc.sendNotification('exit')
+    editor.stdin.end()
+    assert.equal((await exit)[0], 0)
+  }
+  const closeTerminal = async () => {
+    const done = once(terminal,'exit')
+    terminal.stdin.end('quit\n')
+    assert.equal((await done)[0], 0)
+  }
+  if (process.argv.includes('--editor-first')) {
+    log = ''
+    await closeEditor()
+    // Closing the first client must restore the saved proof to the terminal.
+    await until(() => log.includes('Completed'))
+    await closeTerminal()
+  } else {
+    await closeTerminal()
+    await closeEditor()
+  }
   console.log('Native editor and terminal share a worker; previews, completion, diagnostics and saves passed')
 } finally {clearTimeout(timeout);terminal?.kill();editor.kill()}

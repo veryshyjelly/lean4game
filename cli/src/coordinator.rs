@@ -12,14 +12,15 @@ use std::{
     fs,
     os::unix::fs::{FileTypeExt, MetadataExt},
     path::Path,
+    process::Stdio,
     sync::Arc,
     time::Duration,
 };
 use tokio::{
+    io::AsyncBufReadExt,
     io::BufReader,
     net::{UnixListener, UnixStream, unix::OwnedWriteHalf},
     sync::{mpsc, watch},
-    task::JoinHandle,
 };
 
 pub const COMMANDS: &[&str] = &[
@@ -44,6 +45,17 @@ pub struct Client {
     pub events: mpsc::Receiver<Value>,
 }
 impl Client {
+    // The last client waits for the server slot to be released. Other clients
+    // can exit immediately, regardless of who started the helper.
+    pub async fn detach(mut self) -> Result<()> {
+        self.send(json!({"detach":true})).await?;
+        while let Some(event) = self.events.recv().await {
+            if event["detached"] == true {
+                return Ok(());
+            }
+        }
+        anyhow::bail!("Workspace closed before detaching")
+    }
     pub async fn send(&mut self, value: Value) -> Result<()> {
         lsp::write(&mut self.out, &value).await
     }
@@ -77,36 +89,82 @@ fn connect(stream: UnixStream) -> Client {
     });
     Client { out, events }
 }
-pub async fn attach(
-    ws: Arc<Workspace>,
-    role: &str,
-) -> Result<(Client, Option<JoinHandle<Result<()>>>)> {
+// The helper has no terminal handles. Its lock covers binding, the entire
+// session, and unlinking. Concurrent launchers wait for a readiness line.
+pub async fn host(ws: Workspace) -> Result<()> {
     let path = socket(&ws)?;
-    let mut host = None;
-    // The file lock guards stale-socket removal and concurrent first connections.
     let lock = fs::File::options()
         .create(true)
         .append(true)
         .open(path.with_extension("lock"))?;
-    if lock.try_lock().is_ok() {
-        if let Ok(stat) = path.symlink_metadata() {
-            ensure!(stat.file_type().is_socket(), "Unexpected IPC file");
-            fs::remove_file(&path)?;
+    if let Err(err) = lock.try_lock() {
+        if matches!(err, std::fs::TryLockError::WouldBlock) {
+            println!("busy");
+            return Ok(());
         }
-        let listener = UnixListener::bind(&path)?;
-        let name = path.clone();
-        host = Some(tokio::spawn(async move {
-            let result = serve(ws, listener).await;
-            let _ = fs::remove_file(name);
-            drop(lock);
-            result
-        }));
+        return Err(err.into());
     }
-    let mut client = connect(UnixStream::connect(&path).await?);
+    if let Ok(stat) = path.symlink_metadata() {
+        ensure!(stat.file_type().is_socket(), "Unexpected IPC file");
+        fs::remove_file(&path)?;
+    }
+    let listener = UnixListener::bind(&path)?;
+    println!("ready");
+    let result = serve(Arc::new(ws), listener).await;
+    let _ = fs::remove_file(path);
+    drop(lock);
+    if let Some(reply) = result? {
+        let _ = reply.send(json!({"detached":true})).await;
+        reply.closed().await;
+    }
+    Ok(())
+}
+pub async fn attach(ws: &Workspace, role: &str) -> Result<Client> {
+    let path = socket(ws)?;
+    let stream = match UnixStream::connect(&path).await {
+        Ok(c) => c,
+        Err(_) => {
+            let mut child = tokio::process::Command::new(std::env::current_exe()?)
+                .arg("coordinator")
+                .arg(&ws.root)
+                .process_group(0)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            let mut ready = BufReader::new(child.stdout.take().unwrap()).lines();
+            tokio::spawn(async move {
+                let _ = child.wait().await;
+            });
+            let status = ready
+                .next_line()
+                .await?
+                .context("Could not start workspace coordinator")?;
+            // Another helper may still be binding its socket.
+            if status == "busy" {
+                return attach_existing(&path, role).await;
+            }
+            ensure!(status == "ready", "Unexpected coordinator response");
+            UnixStream::connect(&path).await?
+        }
+    };
+    handshake(stream, role).await
+}
+async fn attach_existing(path: &Path, role: &str) -> Result<Client> {
+    for _ in 0..50 {
+        if let Ok(c) = UnixStream::connect(path).await {
+            return handshake(c, role).await;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    anyhow::bail!("Coordinator did not become ready")
+}
+async fn handshake(stream: UnixStream, role: &str) -> Result<Client> {
+    let mut client = connect(stream);
     client.send(json!({"role":role})).await?;
     let msg = client.events.recv().await.context("Coordinator closed")?;
     ensure!(msg["ready"] == true, "{role} already connected");
-    Ok((client, host))
+    Ok(client)
 }
 pub async fn control(ws: &Workspace, msg: Value) -> Result<()> {
     let mut c = connect(
@@ -131,10 +189,13 @@ struct Request {
 }
 async fn peer(peer: u64, stream: UnixStream, tx: mpsc::Sender<Request>) {
     let mut c = connect(stream);
-    let (reply, mut recv) = mpsc::channel(16);
+    let (reply, mut recv) = mpsc::channel::<Value>(16);
     loop {
         tokio::select! {
-            Some(value)=recv.recv()=>if c.send(value).await.is_err(){break},
+            Some(value)=recv.recv()=>{
+                let detached=value["detached"]==true;
+                if c.send(value).await.is_err() || detached {break}
+            },
             value=c.events.recv()=>{let Some(msg)=value else{break};if tx.send(Request{peer,reply:reply.clone(),msg}).await.is_err(){return}}
         }
     }
@@ -299,21 +360,31 @@ impl Room {
         Ok(())
     }
 }
-async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<()> {
+async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
     let (tx, mut messages) = mpsc::channel(32);
     let (input, rx) = watch::channel(Revision::default());
     let (out, mut results) = mpsc::channel(1);
     let job = tokio::spawn(worker(ws.clone(), rx, out));
     let mut count = 0;
+    let mut last = None;
+    let startup = tokio::time::sleep(Duration::from_secs(5));
+    tokio::pin!(startup);
     let mut room = Room::default();
     let mut poll = tokio::time::interval(Duration::from_millis(250));
     loop {
         tokio::select! {
+            _=&mut startup, if room.clients.is_empty()=>break,
             incoming=listener.accept()=>{count+=1;tokio::spawn(peer(count,incoming?.0,tx.clone()));},
             Some(r)=messages.recv()=>{
-                if r.msg.is_null(){let editor=room.clients.get("editor").is_some_and(|v|v.0==r.peer);room.clients.retain(|_,v|v.0!=r.peer);
-                    if room.clients.is_empty(){break}
-                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&input)?;}}continue}
+                if r.msg.is_null() || r.msg["detach"]==true {
+                    let editor=room.clients.get("editor").is_some_and(|v|v.0==r.peer);
+                    room.clients.retain(|_,v|v.0!=r.peer);
+                    let ack=(!r.msg.is_null()).then_some(r.reply);
+                    if room.clients.is_empty(){last=ack;break}
+                    if let Some(reply)=ack {let _=reply.try_send(json!({"detached":true}));}
+                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&input)?;}}
+                    continue
+                }
                 let answer=room.request(&ws,&r,&input).await;
                 if let Err(e)=answer{let _=r.reply.try_send(json!({"error":e.to_string()}));}
                 else if !room.clients.values().any(|v|v.0==r.peer){let _=r.reply.try_send(json!({"ok":true}));}
@@ -330,5 +401,6 @@ async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<()> {
         }
     }
     drop(input);
-    job.await?
+    job.await??;
+    Ok(last)
 }

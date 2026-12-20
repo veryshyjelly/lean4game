@@ -29,6 +29,10 @@ exitcode=0
 lean4game check "$f" >"$HOME/partial" || exitcode=$?
 [[ $exitcode == 1 ]]
 grep -Fq '⊢ x + x = 4' "$HOME/partial"
+cp .lean4game/progress.json "$HOME/partial-save"
+node /app/tests/native-editor.mjs --editor-first
+echo 'rw [g]' > "$f"
+cp "$HOME/partial-save" .lean4game/progress.json
 node /app/tests/native-editor.mjs
 lean4game check "$f" | grep -qx Completed
 node --input-type=module <<'JS'
