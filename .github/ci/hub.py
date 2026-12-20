@@ -43,8 +43,7 @@ def quick_start():
 if __name__ == '__main__':
     if sys.argv[1:] not in (['prepare'], ['readme']):
         raise SystemExit('Expected prepare or readme')
-    text = quick_start()
     token = hub('auth/token', method='POST', identifier=OWNER, secret=os.environ['HUB_TOKEN'])['access_token']
     ensure_public(token)
     if sys.argv[1] == 'readme':
-        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=text)
+        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=quick_start())
