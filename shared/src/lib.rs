@@ -1,4 +1,5 @@
 //! Stable wire contracts. Proof semantics belong to Lean, not to the transport.
+pub mod lsp;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
