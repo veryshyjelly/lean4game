@@ -1,8 +1,8 @@
-name: Public player image
+name: Publish Lean4Game
 on:
   pull_request:
     branches: [main]
-    paths: ['.github/workflows/public.yml', 'deploy/public/**', 'cli/**', 'zed/**', 'shared/**', 'Cargo.*', 'Dockerfile']
+    paths: ['.github/workflows/public.yml', '.github/ci/hub.py', 'deploy/public/**', 'cli/**', 'zed/**', 'shared/**', 'Cargo.*', 'Dockerfile']
   workflow_run:
     workflows: [Verify Lean4Game]
     branches: [main]
@@ -30,8 +30,13 @@ jobs:
           persist-credentials: false
       - name: Package and test the offline installer
         run: |
+          python3 -c 'import sys; sys.path.insert(0, ".github/ci"); import hub; hub.quick_start()'
           mkdir "$RUNNER_TEMP/player"
           bash deploy/public/kit.sh "$RUNNER_TEMP/player/kit"
+          bash deploy/public/assets.sh "$RUNNER_TEMP/player"
+          docker run --rm --network none --read-only --tmpfs /tmp:exec \
+            -v "$RUNNER_TEMP/player/assets:/assets:ro" \
+            -v "$PWD/deploy/public/test-assets.sh:/test.sh:ro" debian:bookworm-slim sh /test.sh
           docker run --rm --network none --read-only --tmpfs /tmp:exec \
             -v "$RUNNER_TEMP/player/kit:/opt/lean4game:ro" \
             -v "$PWD/deploy/public/test.sh:/test.sh:ro" debian:bookworm-slim sh /test.sh
@@ -64,3 +69,50 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash deploy/public/publish.sh
+      - name: Stage the tested downloads
+        if: github.event_name == 'workflow_run'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: player-${{ github.sha }}
+          path: ${{ runner.temp }}/player/assets/
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+  release:
+    needs: package
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # No checkout or PR code runs with the release token.
+      - name: Release matching clients and editor extension
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh run download "$GITHUB_RUN_ID" -n "player-$GITHUB_SHA" -D assets
+          cd assets
+          sha256sum -c SHA256SUMS
+          [[ $(gh api "repos/$GH_REPO/commits/main" --jq .sha) == "$GITHUB_SHA" ]] || exit 0
+          tag="build-${GITHUB_SHA:0:12}"
+          files=(lean4game-{darwin-arm64,linux-arm64,zed,kit}.tar.gz SHA256SUMS)
+          if gh release view "$tag" --json isDraft > ../release.json; then
+            # Only resume interrupted drafts. Never overwrite a published release.
+            jq -e .isDraft ../release.json >/dev/null || exit 0
+            gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --draft=false --latest
+          else
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --latest \
+              --title "Lean4Game ${GITHUB_SHA:0:12}" \
+              --notes "[Quick start](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md#play-locally) · [Docker Hub](https://hub.docker.com/r/$GH_REPO)
+
+          For macOS 13+ (Apple Silicon) or Linux ARM64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
+
+          Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\`"
+          fi
