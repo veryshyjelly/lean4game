@@ -158,10 +158,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             lines.next().context("Missing server")?.to_owned(),
         )
     } else {
-        (
-            home.join("Lean4GameProofs"),
-            "https://lean4game.veryshyjelly.in".into(),
-        )
+        (home.join("Lean4GameProofs"), "http://127.0.0.1:8000".into())
     };
     let (server, workspace) = match &cmd {
         Action::Coordinator { .. }

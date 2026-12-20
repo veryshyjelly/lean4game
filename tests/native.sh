@@ -7,7 +7,8 @@ lean4game-server & pid=$!
 trap 'kill "$pid" 2>/dev/null || :' EXIT
 export HOME=$(mktemp -d)
 server=http://127.0.0.1:8000
-lean4game config --server "$server"
+lean4game config | grep -Fq "$server" # Fresh installs must stay on loopback.
+
 for i in {1..100}; do
   kill -0 "$pid"
   if lean4game ls 2>/dev/null | grep -qx testgame; then break; fi
