@@ -37,7 +37,8 @@ docker run --rm --init -p 127.0.0.1:8000:8000 \
 ```
 
 List games with `lean4game ls --server http://localhost:8000`. This is an API
-server, not a website. The ARM64 image includes twelve community games.
+server, not a website. ARM64 builds compile twelve bundled games offline from `games/` using the public
+`veryshyjelly/lean-base:latest` image (CI pins its digest).
 Other architectures have no preinstalled catalog. The runtime host does not need
 a checkout, Node.js, Lean, or a build cache. Bundled games are separate from the
 read-only installed games volume. See [Docker development](doc/development.md#arm64-community-catalog)
@@ -75,8 +76,8 @@ Please follow the tutorial [Creating a Game](doc/game/create_game.md). In partic
 | `shared/` | Shared Rust wire types, ID rules, source mapping and LSP framing |
 | `server/` | HTTP handlers, Lean process management and sandbox |
 | `lean/` | Independent GameServer Lake package and authoring DSL |
-| `games/` | Local game sources, one directory per short name (Git-ignored) |
-| `catalog/` | Pinned game artifacts, shared libraries and offline verification |
+| `games/` | Versioned game sources and licenses, one directory per short name |
+| `catalog/` | Game IDs, dependency checks, offline compilation and verification |
 | `tests/fixtures/` | Small integration game and expected proof |
 
 ## Licencing

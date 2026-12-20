@@ -23,11 +23,8 @@ jobs:
       - run: docker compose run --rm --build checks
   runtime:
     name: ARM64 runtime
-    permissions:
-      contents: read
-      packages: read
     env:
-      LEAN_BASE: ghcr.io/veryshyjelly/lean-base@sha256:544f836dfa6477da1123e353a826e3577e05f533a1d5df877dec14d9865e0d72
+      LEAN_BASE: docker.io/veryshyjelly/lean-base@sha256:397c52b8f6d2e978e2e5abc77d32e80917598395b99e095e89ebd60e59a8bf05
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
@@ -62,52 +59,19 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
           df -h "$RUNNER_TEMP"
-      - name: Authenticate for the private Lean base
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-      - name: Select the pinned full Cslib base
+      - name: Build the ARM64 server and game sources against the public Lean base
         run: |
           set -euo pipefail
-          [[ $LEAN_BASE =~ ^ghcr\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
+          [[ $LEAN_BASE =~ ^docker\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
           docker buildx create --name lean-builder --driver docker-container --use
-      - name: Build ARM64 runtime to an unpacked OCI layout
-        run: |
-          set -euo pipefail
-          df -h "$RUNNER_TEMP"
-          # Preserve disk diagnostics even if export exhausts the runner's log volume.
-          (while sleep 45; do df -h "$RUNNER_TEMP"; done) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore Cargo.toml Cargo.lock \
-            shared cli/Cargo.toml cli/src cli/unicode server/Cargo.toml server/src lean/lean-toolchain catalog \
+            shared cli/Cargo.toml cli/src cli/unicode server/Cargo.toml server/src lean games catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
-            docker buildx build --platform linux/arm64 --provenance=false --target runtime \
+            docker buildx build --platform linux/arm64 --provenance=false --target app \
               --build-arg LEAN_BASE="$LEAN_BASE" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-              --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/core,compression=gzip,compression-level=1" -
-          du -sh "$RUNNER_TEMP/core"
-          df -h "$RUNNER_TEMP"
-      - if: always()
-        run: docker logout ghcr.io
-      - name: Discard the compiler cache before installing the community catalog
-        run: |
-          set -euo pipefail
-          docker buildx rm lean-builder
-          df -h "$RUNNER_TEMP"
-          core="$RUNNER_TEMP/core"
-          digest=$(jq -er 'select(.manifests | length == 1) | .manifests[0].digest' "$core/index.json")
-          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-          echo "${digest#sha256:}  $core/blobs/sha256/${digest#sha256:}" | sha256sum -c -
-          docker buildx create --name catalog-builder --driver docker-container --use
-          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore catalog |
-            docker buildx build --platform linux/arm64 --provenance=false --target app \
-              --build-context "verified-runtime=oci-layout://$core@$digest" \
-              --build-arg APP_RUNTIME=verified-runtime \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
-          docker buildx rm catalog-builder
-          rm -rf "$core"
+          docker buildx rm lean-builder
           du -sh "$RUNNER_TEMP/runtime"
       - name: Load the OCI layout for testing
         timeout-minutes: 15
