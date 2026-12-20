@@ -129,7 +129,7 @@ jobs:
             .[0].RootFS.Layers[:-1] == $base[0].rootfs.diff_ids and .[0].Config.Cmd == ["lean4game-server"]'
           docker run --rm --network none --read-only --tmpfs /tmp:exec \
             -v "$PWD/deploy/public/test.sh:/test.sh:ro" lean4game:player sh /test.sh
-      - name: Verify all 12 games offline with Bubblewrap and read-only app files
+      - name: Verify all bundled games offline with Bubblewrap and read-only app files
         run: |
           image=lean4game:verified
           if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REPOSITORY == veryshyjelly/lean4game ]]; then

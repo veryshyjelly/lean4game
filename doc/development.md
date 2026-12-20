@@ -65,6 +65,7 @@ network access. It leaves empty package mount points and writes allowlists
 outside the game trees. At runtime Bubblewrap mounts the engine at `/lean`
 and only the permitted packages under `/game/.lake/packages` read-only.
 Only `verify` receives Cslib; only `proofs-verbose` receives Verbose.
+`quantum` needs only GameServer's dependencies, without Mathlib.
 The old compiled-game image is not used.
 
 Bundled games live outside the installed games volume and take priority
@@ -90,7 +91,7 @@ workflow; refresh infrastructure approvals separately before deployment.
 
 `public.yml` checks the installer on relevant pull requests. On upstream `main`
 pushes, `test.yml` adds one `/opt/lean4game` layer to the locally loaded ARM64
-runtime, verifies the layer ancestry and tests all twelve games offline on that
+runtime, verifies the layer ancestry and tests all bundled games offline on that
 final image. The same runner pushes the tested revision to Docker Hub. It checks
 the pushed digest against an anonymous registry read. There is no server image
 archive or second runtime download in GitHub Actions.
@@ -140,7 +141,7 @@ PR checks use the **whole merge diff**, not the last commit. Documentation
 alone skips the builds. CLI code runs the native and TestGame checks; game
 sources run the ARM64 job. Shared code, workflow edits, dependency inputs
 used by both jobs, and unrecognized paths run both. Every main push runs
-both jobs. ARM64 always tests all twelve games, including on a cache hit.
+both jobs. ARM64 always tests all bundled games, including on a cache hit.
 
 `Dockerfile` gives each game a stage based on the same engine. Two locked
 BuildKit mounts limit compilation to two games at a time; they contain no

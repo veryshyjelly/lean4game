@@ -58,7 +58,8 @@ function verifySharedLibraries(ids) {
   for (const id of ids) {
     const dir = `/app/server/bundled-games/${id}`
     const packages = readFileSync(`/app/server/bindings/${id}`, 'utf8').trim().split('\n')
-    assert(packages.includes('mathlib') && packages.includes('i18n'), id)
+    assert(packages.includes('i18n'), id)
+    assert.equal(packages.includes('mathlib'), id !== 'quantum', id)
     assert.equal(packages.includes('verbose'), id === 'proofs-verbose', id)
     assert.equal(packages.includes('cslib'), id === verification, id)
     for (const name of packages) {
@@ -89,14 +90,15 @@ function verifySharedLibraries(ids) {
 async function verifyCommunity(catalog) {
   const root = 'server/bundled-games'
   const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
-  assert.equal(new Set(ids).size, 12)
-  assert.ok(ids.includes('nng4'))
+  assert.equal(new Set(ids).size, 14)
+  const openings = new Map([['nng4', 'Tutorial'], ['quantum', 'Amplitudes'], ['vector', 'Vectors']])
+  for (const name of openings.keys()) assert.ok(ids.includes(name), name)
   assert.deepEqual(catalog, [...ids].sort())
   verifySharedLibraries(ids)
   await inPairs(ids, async name => {
-    const nng = name === 'nng4'
+    const opening = openings.get(name)
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)
-    const world = nng ? 'Tutorial' : files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
+    const world = opening ?? files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
     assert.ok(world, `No first level: ${name}`)
     console.log(`Community game: ${name}, ${world}/1`)
     const level = await request(`/api/data/${name}/level/${encodeURIComponent(world)}/1`)
@@ -106,10 +108,10 @@ async function verifyCommunity(catalog) {
     try {
       // Exercise the actual Lean RPC, not just the game metadata.
       const result = await request(`${instance}/check`, {
-        world, level: 1, tactics: nng ? ['rfl'] : [], difficulty: 2, inventory: [],
+        world, level: 1, tactics: opening ? ['rfl'] : [], difficulty: 2, inventory: [],
       })
       assert.ok(Array.isArray(result.steps), name)
-      if (nng) assert.equal(result.completed, true, name)
+      if (opening) assert.equal(result.completed, true, name)
     } finally {
       await request(`${instance}/stop`, {})
     }

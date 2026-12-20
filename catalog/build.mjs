@@ -21,7 +21,8 @@ function lock(dir) {
   return packages
 }
 const shared = lock(base)
-for (const [name, pkg] of lock('/app/server/lean')) {
+const engine = lock('/app/server/lean')
+for (const [name, pkg] of engine) {
   assert.deepEqual(shared.get(name), pkg, `Incompatible ${name} in GameServer`)
 }
 const ids = JSON.parse(read('/catalog.json'))
@@ -36,7 +37,9 @@ const games = ids.map(id => {
   assert.equal(packages.get('GameServer')?.dir, '../../lean', id)
   packages.delete('GameServer')
   const mounts = [...packages.keys()]
-  for (const [name, pkg] of shared) {
+  // Quantum uses only GameServer's dependencies, not Mathlib.
+  const required = id === 'quantum' ? engine : shared
+  for (const [name, pkg] of required) {
     if (name === 'cslib' && id !== 'verify') continue
     if (name === 'verbose' && id !== 'proofs-verbose') continue
     assert.deepEqual(packages.get(name), pkg, `Incompatible ${name} in ${id}`)

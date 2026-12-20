@@ -8,7 +8,9 @@
   "number-theory",
   "proofs",
   "proofs-verbose",
+  "quantum",
   "robo",
   "stg4",
+  "vector",
   "verify"
 ]
