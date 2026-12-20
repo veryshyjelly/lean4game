@@ -10,3 +10,5 @@
 server/data
 games/
 server/config.json
+
+**/target

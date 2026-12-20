@@ -42,3 +42,5 @@ config-hhu.json
 
 # Claude
 .claude
+
+/target/
