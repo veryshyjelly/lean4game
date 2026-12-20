@@ -12,4 +12,7 @@ cp deploy/public/install.sh README.md LICENSE "$kit/"
 git archive --format=tar.gz --prefix=lean4game/ HEAD -- \
   Dockerfile .dockerignore Cargo.toml Cargo.lock LICENSE licenses README.md \
   cli shared zed lean games catalog server/Cargo.toml server/src server/scripts/bubblewrap.sh \
-  deploy/docker/config.json deploy/public > "$kit/source.tar.gz"
+  deploy/docker/config.json deploy/public/Dockerfile deploy/public/install.sh deploy/public/kit.sh > "$kit/source.tar.gz"
+
+# BuildKit local outputs can have owner-only directories. The server runs as player.
+chmod -R a+rX "$kit"

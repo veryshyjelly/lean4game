@@ -87,6 +87,38 @@ Cantor. Only main uploads the app archive. No login is needed to fetch the
 base. On upgrades, review the base digest, locks, Dockerfile and workflow;
 refresh infrastructure approvals separately before deployment.
 
+### Public player image
+
+`public.yml` tests the installer on ARM64 PRs that affect the clients. Only a
+successful `test.yml` **push** run for the current `main` commit in this repo
+can trigger release. The publisher downloads that run's exact OCI artifact,
+checks its revision and platform, then adds one `/opt/lean4game` layer. The
+private deployment still uses the original verified OCI image. GitHub access
+is not required by players. No cache blobs are copied into the player kit.
+
+`deploy/public/kit.sh` selects tracked corresponding source, licenses and build
+files with `git archive`. **Everything in that allowlist becomes public**, as
+do the original image layers. Review both before merging. The cross-build
+uses only the three iconv API declarations in `cli/package/iconv.tbd`. Linux
+CI checks the Mach-O header; test the macOS binary and Zed UI on a Mac before
+advertising those as tested. To check the installer in Docker on ARM64:
+
+```sh
+out=$(mktemp -d)
+bash deploy/public/kit.sh "$out/kit"
+docker run --rm --network none --read-only --tmpfs /tmp:exec \
+  -v "$out/kit:/opt/lean4game:ro" -v "$PWD/deploy/public/test.sh:/test.sh:ro" \
+  debian:bookworm-slim sh /test.sh
+```
+
+`DOCKERHUB_TOKEN` must allow pushes and metadata edits on the public
+`veryshyjelly/lean4game` repository. If creation is not allowed, create it
+as public manually. An existing private repository will not be converted.
+The publisher checks anonymous manifest access on the commit tag before
+promoting `latest`, then mirrors the README section above “Hosting with Docker”.
+Retry the publishing workflow while its upstream artifact is available;
+otherwise rerun verification on current main.
+
 ### PR checks and the private build cache
 
 PR checks use the **whole merge diff**, not the last commit. Documentation

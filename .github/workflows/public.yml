@@ -1,0 +1,66 @@
+name: Public player image
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/public.yml', 'deploy/public/**', 'cli/**', 'zed/**', 'shared/**', 'Cargo.*', 'Dockerfile']
+  workflow_run:
+    workflows: [Verify Lean4Game]
+    branches: [main]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: player-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  package:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.repository == 'veryshyjelly/lean4game' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.path == '.github/workflows/test.yml' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Package and test the offline installer
+        run: |
+          mkdir "$RUNNER_TEMP/player"
+          bash deploy/public/kit.sh "$RUNNER_TEMP/player/kit"
+          docker run --rm --network none --read-only --tmpfs /tmp:exec \
+            -v "$RUNNER_TEMP/player/kit:/opt/lean4game:ro" \
+            -v "$PWD/deploy/public/test.sh:/test.sh:ro" debian:bookworm-slim sh /test.sh
+      - name: Add the player kit to the matching verified runtime
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
+          gh run download "$RUN_ID" --name "oci-lean4game-$GITHUB_SHA-$ATTEMPT" --dir "$RUNNER_TEMP/input"
+          src="oci-archive:$RUNNER_TEMP/input/lean4game.tar"
+          skopeo inspect --config "$src" > "$RUNNER_TEMP/config.json"
+          jq -e --arg rev "$GITHUB_SHA" '.architecture == "arm64" and .os == "linux" and
+            .config.Labels["org.opencontainers.image.revision"] == $rev' "$RUNNER_TEMP/config.json"
+          skopeo copy "$src" docker-daemon:lean4game:verified
+          docker build --provenance=false -t lean4game:player -f deploy/public/Dockerfile "$RUNNER_TEMP/player"
+          docker inspect lean4game:player | jq -e --slurpfile base "$RUNNER_TEMP/config.json" '
+            .[0].RootFS.Layers[:-1] == $base[0].rootfs.diff_ids and .[0].Config.Cmd == ["lean4game-server"]'
+          docker run --rm --network none --read-only --tmpfs /tmp:exec \
+            -v "$PWD/deploy/public/test.sh:/test.sh:ro" lean4game:player sh /test.sh
+      - name: Publish the verified revision, then latest and the quick start
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: bash deploy/public/publish.sh
