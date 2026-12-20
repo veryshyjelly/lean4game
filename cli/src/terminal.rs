@@ -138,7 +138,7 @@ async fn command(
     }
     Ok(())
 }
-pub async fn run(ws: &Workspace, client: &mut Client, file: Option<&Path>) -> Result<()> {
+pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -> Result<()> {
     if let Some(path) = file {
         client
             .send(json!({"focus":ws.registered(path)?.path}))
@@ -156,6 +156,7 @@ pub async fn run(ws: &Workspace, client: &mut Client, file: Option<&Path>) -> Re
     loop {
         let cmd = tokio::select! {
             event=client.events.recv()=>{let msg=event.context("Session disconnected")?;
+                if msg["refresh"] == true { *ws=ws.reload()?;checked=None;continue; }
                 if let Some(name)=msg["command"].as_str(){name.to_owned()}else{
                     if let Some(e)=msg["error"].as_str(){eprintln!("{}",clean(e));continue}
                     checked=serde_json::from_value::<Option<Checked>>(msg["checked"].clone())?;

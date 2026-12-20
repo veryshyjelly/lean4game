@@ -81,7 +81,8 @@ impl Player {
             preview: None,
         })
     }
-    async fn verify(&mut self, check: &Check) -> Result<Proof> {
+    async fn verify(&mut self, check: &Check, shutdown: impl Future<Output = ()>) -> Result<Proof> {
+        tokio::pin!(shutdown);
         if let Some((key, result)) = &self.preview
             && check == key
         {
@@ -99,22 +100,29 @@ impl Player {
                 let data: Value = r.json().await?;
                 self.id = Some(data["id"].as_str().context("Missing session ID")?.into())
             }
-            let r = self
+            // Always collect a started session's ID before cancelling. Stop can then
+            // retire Lean immediately, even if this check hasn't returned yet.
+            let request = self
                 .api
                 .client
                 .post(
                     self.api
                         .url(&["lean", "instances", self.id.as_ref().unwrap(), "check"])?,
                 )
-                .json(check)
-                .send()
-                .await?;
-            if r.status() == StatusCode::NOT_FOUND && attempt == 0 {
-                self.id = None;
-                continue;
-            }
-            ensure!(r.status().is_success(), "Lean returned {}", r.status());
-            let result: Proof = r.json().await?;
+                .json(check);
+            let result: Proof = tokio::select! {
+                biased;
+                _ = &mut shutdown => anyhow::bail!("Session closed"),
+                response = request.send() => {
+                    let r = response?;
+                    if r.status() == StatusCode::NOT_FOUND && attempt == 0 {
+                        self.id = None;
+                        continue;
+                    }
+                    ensure!(r.status().is_success(), "Lean returned {}", r.status());
+                    r.json().await?
+                }
+            };
             ensure!(!result.steps.is_empty(), "No proof state returned");
             self.preview = Some((check.clone(), result.clone()));
             return Ok(result);
@@ -159,6 +167,7 @@ impl Player {
         f: &Level,
         buffer: Option<&str>,
         current: impl Fn() -> bool,
+        shutdown: impl Future<Output = ()>,
     ) -> Result<Checked> {
         let disk = ws.read(f)?;
         let text = buffer.unwrap_or(&disk);
@@ -185,7 +194,7 @@ impl Player {
             tactics: document.tactics.clone(),
             hovers: false,
         };
-        let result = self.verify(&input).await?;
+        let result = self.verify(&input, shutdown).await?;
         ensure!(current(), "Superseded");
         let unsaved = buffer.is_some() && disk != text;
         let progress = if unsaved {

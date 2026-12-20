@@ -161,17 +161,38 @@ async fn attach_existing(path: &Path, role: &str) -> Result<Client> {
 }
 async fn handshake(stream: UnixStream, role: &str) -> Result<Client> {
     let mut client = connect(stream);
+    // A pre-upgrade coordinator can still be serving a different endpoint.
+    // Require it to reload the trusted route before it can receive a proof.
+    request(&mut client, json!({"refresh":true})).await.context(
+        "Cannot refresh the running helper. Quit the old terminal and restart the Lean4Game language server in Zed",
+    )?;
     client.send(json!({"role":role})).await?;
     let msg = client.events.recv().await.context("Coordinator closed")?;
     ensure!(msg["ready"] == true, "{role} already connected");
     Ok(client)
 }
+// Only a trusted open can change the selected server. Never accept a URL over IPC.
+pub async fn refresh(ws: &Workspace) -> Result<()> {
+    match UnixStream::connect(socket(ws)?).await {
+        Ok(stream) => request(&mut connect(stream), json!({"refresh":true})).await,
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
 pub async fn control(ws: &Workspace, msg: Value) -> Result<()> {
-    let mut c = connect(
-        UnixStream::connect(socket(ws)?)
-            .await
-            .context("No running workspace")?,
-    );
+    let stream = UnixStream::connect(socket(ws)?)
+        .await
+        .context("No running workspace")?;
+    request(&mut connect(stream), msg).await
+}
+async fn request(c: &mut Client, msg: Value) -> Result<()> {
     c.send(msg).await?;
     let reply = c.events.recv().await.context("Disconnected")?;
     ensure!(
@@ -225,7 +246,8 @@ async fn worker(
                 if r.is_err(){break}
                 let rev=input.borrow_and_update().clone();
                 let f=ws.registered(Path::new(&rev.path))?;
-                let result=player.check(&ws,f,rev.text.as_deref(),||matches!(input.has_changed(),Ok(false))).await;
+                let result = player.check(&ws, f, rev.text.as_deref(),
+                    || matches!(input.has_changed(), Ok(false)), output.closed()).await;
                 if matches!(input.has_changed(),Ok(false)) && output.send((rev,result)).await.is_err(){break}
             },
             _=tokio::time::sleep(Duration::from_secs(45))=>{let _=player.keep_alive().await;}
@@ -239,7 +261,8 @@ struct Room {
     buffers: HashMap<String, (i64, String)>,
     active: String,
     disk: Option<String>,
-    checked: Option<Checked>,
+    // Late clients must distinguish an unfinished check from a failed one.
+    result: Option<Result<Checked>>,
     version: Option<i64>,
 }
 impl Room {
@@ -257,7 +280,14 @@ impl Room {
         }
     }
     fn view(&self) -> Value {
-        json!({"path":self.active,"version":self.version,"checked":self.checked})
+        match &self.result {
+            Some(Err(e)) => {
+                json!({"path":self.active,"version":self.version,"error":e.to_string()})
+            }
+            result => {
+                json!({"path":self.active,"version":self.version,"checked":result.as_ref().and_then(|r| r.as_ref().ok())})
+            }
+        }
     }
     fn select(&mut self, ws: &Workspace, path: String, tx: &watch::Sender<Revision>) -> Result<()> {
         let disk = ws.read(ws.registered(Path::new(&path))?)?;
@@ -265,7 +295,7 @@ impl Room {
         self.version = buffer.map(|b| b.0);
         self.disk = Some(disk);
         self.active = path.clone();
-        self.checked = None;
+        self.result = None;
         if self.clients.contains_key("terminal") {
             atomic(&ws.pin.with_extension("sock.last"), &path)?;
         }
@@ -297,10 +327,7 @@ impl Room {
                     atomic(&ws.pin.with_extension("sock.last"), &self.active)?;
                 }
             } else if role == "terminal" {
-                let last =
-                    fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
-                let f = ws.progress()?.resume(&ws.manifest, &last)?;
-                self.focus(ws, &f.path, tx).await?;
+                self.resume(ws, tx).await?;
             }
             return Ok(());
         }
@@ -310,7 +337,11 @@ impl Room {
         } else if let Some(path) = m["focus"].as_str() {
             self.focus(ws, path, tx).await?;
         } else if m["hint"] == true {
-            let c = self.checked.as_mut().context("No checked proof")?;
+            let c = self
+                .result
+                .as_mut()
+                .and_then(|r| r.as_mut().ok())
+                .context("No checked proof")?;
             c.progress = ws.update(|p| {
                 ensure!(
                     !c.unsaved && ws.read(&c.file)? == c.text,
@@ -320,7 +351,11 @@ impl Room {
             })?;
             self.publish(self.view());
         } else if m["retry"] == true {
-            self.select(ws, self.active.clone(), tx)?;
+            if self.active.is_empty() {
+                self.resume(ws, tx).await?;
+            } else {
+                self.select(ws, self.active.clone(), tx)?;
+            }
         } else {
             ensure!(
                 self.clients.get("editor").is_some_and(|c| c.0 == r.peer),
@@ -343,6 +378,11 @@ impl Room {
         }
         Ok(())
     }
+    async fn resume(&mut self, ws: &Workspace, tx: &watch::Sender<Revision>) -> Result<()> {
+        let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
+        let f = ws.progress()?.resume(&ws.manifest, &last)?;
+        self.focus(ws, &f.path, tx).await
+    }
     async fn focus(
         &mut self,
         ws: &Workspace,
@@ -360,11 +400,31 @@ impl Room {
         Ok(())
     }
 }
-async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
+struct Worker {
+    input: watch::Sender<Revision>,
+    results: mpsc::Receiver<(Revision, Result<Checked>)>,
+    job: tokio::task::JoinHandle<Result<()>>,
+}
+impl Worker {
+    fn start(ws: Arc<Workspace>) -> Self {
+        let (input, rx) = watch::channel(Revision::default());
+        let (out, results) = mpsc::channel(1);
+        let job = tokio::spawn(worker(ws, rx, out));
+        Self {
+            input,
+            results,
+            job,
+        }
+    }
+    async fn stop(self) -> Result<()> {
+        drop(self.input);
+        drop(self.results);
+        self.job.await?
+    }
+}
+async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
     let (tx, mut messages) = mpsc::channel(32);
-    let (input, rx) = watch::channel(Revision::default());
-    let (out, mut results) = mpsc::channel(1);
-    let job = tokio::spawn(worker(ws.clone(), rx, out));
+    let mut worker = Worker::start(ws.clone());
     let mut count = 0;
     let mut last = None;
     let startup = tokio::time::sleep(Duration::from_secs(5));
@@ -382,25 +442,88 @@ async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>>
                     let ack=(!r.msg.is_null()).then_some(r.reply);
                     if room.clients.is_empty(){last=ack;break}
                     if let Some(reply)=ack {let _=reply.try_send(json!({"detached":true}));}
-                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&input)?;}}
+                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&worker.input)?;}}
                     continue
                 }
-                let answer=room.request(&ws,&r,&input).await;
+                if r.msg["refresh"] == true {
+                    let next = ws.reload()?;
+                    if next.manifest.server != ws.manifest.server {
+                        // Dropping the old input invalidates pending saves. A fresh channel
+                        // also discards queued results with the same path and LSP version.
+                        ws = Arc::new(next);
+                        let old = std::mem::replace(&mut worker, Worker::start(ws.clone()));
+                        let _ = tokio::time::timeout(Duration::from_secs(1), old.stop()).await;
+                        room.result = None;
+                        room.publish(json!({"refresh":true}));
+                        if !room.active.is_empty() {
+                            room.select(&ws,room.active.clone(),&worker.input)?;
+                        }
+                    }
+                    let _ = r.reply.try_send(json!({"ok":true}));
+                    continue;
+                }
+                let answer=room.request(&ws,&r,&worker.input).await;
                 if let Err(e)=answer{let _=r.reply.try_send(json!({"error":e.to_string()}));}
                 else if !room.clients.values().any(|v|v.0==r.peer){let _=r.reply.try_send(json!({"ok":true}));}
             },
-            result=results.recv()=>{
+            result=worker.results.recv()=>{
                 let Some((rev,result))=result else{break};
                 if rev.path!=room.active || rev.version!=room.version {continue}
-                match result{Ok(c)=>{room.checked=Some(c);room.publish(room.view());},Err(e)=>room.publish(json!({"path":room.active,"version":room.version,"error":e.to_string()}))}
+                room.result = Some(result);
+                room.publish(room.view());
             },
             _=poll.tick(),if !room.active.is_empty() && room.version.is_none()=>{
                 let f=ws.registered(Path::new(&room.active))?;
-                if let Ok(text)=ws.read(f) && room.disk.as_ref()!=Some(&text){room.select(&ws,f.path.clone(),&input)?;}
+                if let Ok(text)=ws.read(f) && room.disk.as_ref()!=Some(&text){room.select(&ws,f.path.clone(),&worker.input)?;}
             }
         }
     }
-    drop(input);
-    job.await??;
+    worker.stop().await?;
     Ok(last)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn late_terminal_receives_failed_check() -> Result<()> {
+        let mut room = Room {
+            active: "A/01.leangame".into(),
+            result: Some(Err(anyhow::anyhow!("Lean unavailable"))),
+            ..Default::default()
+        };
+        let dir = tempfile::tempdir()?;
+        let ws = Workspace {
+            root: dir.path().into(),
+            pin: dir.path().join("pin.json"),
+            manifest: serde_json::from_value(
+                json!({"version":2,"game":"test","server":"http://localhost","files":[]}),
+            )?,
+        };
+        let (tx, _rx) = watch::channel(Revision::default());
+        let (reply, mut events) = mpsc::channel(2);
+        let r = Request {
+            peer: 1,
+            reply,
+            msg: json!({"role":"terminal"}),
+        };
+        room.request(&ws, &r, &tx).await?;
+        assert_eq!(events.try_recv()?["ready"], true);
+        assert_eq!(events.try_recv()?["error"], "Lean unavailable");
+        Ok(())
+    }
+    #[tokio::test]
+    async fn incompatible_helper_is_rejected_before_attach() -> Result<()> {
+        let (a, b) = UnixStream::pair()?;
+        let mut old = connect(b);
+        let server = tokio::spawn(async move {
+            assert_eq!(old.events.recv().await.unwrap(), json!({"refresh":true}));
+            old.send(json!({"error":"Not the editor"})).await.unwrap();
+            assert!(old.events.recv().await.is_none());
+        });
+        let err = handshake(a, "terminal").await.err().unwrap();
+        assert!(err.to_string().contains("restart"));
+        server.await?;
+        Ok(())
+    }
 }

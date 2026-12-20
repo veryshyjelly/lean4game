@@ -98,21 +98,21 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     }
     match &cmd {
         Action::Lsp { root } => {
-            let ws = if let Some(path) = root {
+            let mut ws = if let Some(path) = root {
                 Workspace::load(path, &trust)?
             } else {
                 Workspace::find(&trust)?
             };
             let mut c = coordinator::attach(&ws, "editor").await?;
-            let result = editor::run(&ws, &mut c).await;
+            let result = editor::run(&mut ws, &mut c).await;
             c.detach().await?;
             result?;
             return Ok(ExitCode::SUCCESS);
         }
         Action::Tui { file } => {
-            let ws = Workspace::find(&trust)?;
+            let mut ws = Workspace::find(&trust)?;
             let mut c = coordinator::attach(&ws, "terminal").await?;
-            let result = terminal::run(&ws, &mut c, file.as_deref()).await;
+            let result = terminal::run(&mut ws, &mut c, file.as_deref()).await;
             c.detach().await?;
             result?;
             return Ok(ExitCode::SUCCESS);
@@ -133,7 +133,9 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         let ws = Workspace::find(&trust)?;
         let level = ws.registered(&file)?;
         let mut player = player::Player::new(&ws)?;
-        let pending = player.check(&ws, level, None, || true).await;
+        let pending = player
+            .check(&ws, level, None, || true, std::future::pending())
+            .await;
         let closed = player.close().await;
         let checked = pending?;
         closed?;
@@ -219,19 +221,17 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             no_editor,
             ..
         } => {
-            let ws = Workspace::open(library, &trust, &server, game).await?;
-            let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
-            let first = ws.progress()?.resume(&ws.manifest, &last)?;
-            ws.materialize(first, &Api::new(&server)?).await?;
-            println!(
-                "Workspace: {}\nProof:     {}",
-                ws.root.display(),
-                first.path
-            );
+            let (ws, path) = Workspace::open(library, &trust, &server, game).await?;
+            if coordinator::refresh(&ws).await.is_err() {
+                eprintln!(
+                    "Restart the running editor language server and terminal to use the updated workspace."
+                );
+            }
+            println!("Workspace: {}\nProof:     {path}", ws.root.display());
             if !no_editor {
                 match Command::new("zed")
                     .arg(&ws.root)
-                    .arg(ws.root.join(&first.path))
+                    .arg(ws.root.join(&path))
                     .status()
                 {
                     Ok(status) => ensure!(status.success(), "Editor failed"),

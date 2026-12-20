@@ -12,4 +12,5 @@ lean4game open SHORTNAME --server http://localhost:8000
 ```
 
 The server reads prebuilt data; rebuild outside the running deployment after
-editing game sources. Do not switch servers in an existing proof folder.
+editing game sources. Reopen the same game with `--server URL` to switch
+servers while keeping your proof folder and progress.

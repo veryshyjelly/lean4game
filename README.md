@@ -130,8 +130,15 @@ listed command there. Each release names the matching Docker tag.
 | `lean4game-zed.tar.gz` | Zed extension and grammar; requires the CLI | `sh install-zed.sh` |
 | `lean4game-kit.tar.gz` | Both clients and the Zed extension | `sh install.sh --zed` |
 
-For another server, set `lean4game config --server https://your-server` before
-opening a game. Use a separate workspace directory for each server.
+To switch servers, reopen the same game. Your proof files, progress and unlocks
+stay in the same folder. Only use a server you trust: live checks send the active
+proof, including unsaved edits.
+
+```sh
+lean4game open nng4 --server https://your-server  # use this server for NNG
+lean4game config --server http://127.0.0.1:8000  # set the default for ls and open
+lean4game open nng4                              # switch NNG back to the default
+```
 
 ### Troubleshooting
 
@@ -139,10 +146,6 @@ opening a game. Use a separate workspace directory for each server.
   `curl -fsS http://127.0.0.1:8000/api/games` and `lean4game config`. Upgrades
   retain saved settings. To use a different port, change only the first `8000`
   in the port mapping and configure that port on the CLI.
-- **This workspace belongs to another server:** don't edit its manifest. To
-  keep existing defaults and create a separate local library, run
-  `lean4game open nng4 --server http://127.0.0.1:8000 --workspace "$HOME/Lean4GameLocal"`.
-  To change defaults for future games use `lean4game config --server http://127.0.0.1:8000`.
 - **No editor diagnostics:** check `command -v lean4game` inside Zed, restart
   Zed and open the generated game folder, not a single file or its parent.
 - **`ls` works but checks fail:** look for Bubblewrap errors in `docker logs lean4game`.

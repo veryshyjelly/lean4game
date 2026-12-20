@@ -24,6 +24,7 @@ pub struct Level {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Manifest {
     version: u8,
+    // Routing for this library after the last successful open, not part of its identity.
     pub server: String,
     pub game: String,
     pub files: Vec<Level>,
@@ -216,7 +217,18 @@ impl Workspace {
             pin,
         })
     }
-    pub async fn open(dir: &Path, trust: &Path, server: &str, id: &str) -> Result<Self> {
+    pub fn reload(&self) -> Result<Self> {
+        let next = Self::load(
+            &self.root,
+            self.pin.parent().context("Missing trust directory")?,
+        )?;
+        ensure!(
+            next.pin == self.pin && next.manifest.game == self.manifest.game,
+            "Workspace changed"
+        );
+        Ok(next)
+    }
+    pub async fn open(dir: &Path, trust: &Path, server: &str, id: &str) -> Result<(Self, String)> {
         let server = server_root(server)?;
         let game = game_id(id)?.to_string();
         let root = library_folder(dir, &game)?;
@@ -225,10 +237,7 @@ impl Workspace {
         let mut registered = HashMap::new();
         if has_manifest(&root)? {
             let prev = Self::load(&root, trust)?.manifest;
-            ensure!(
-                prev.game == game && prev.server == server,
-                "This workspace belongs to another game or server"
-            );
+            ensure!(prev.game == game, "This workspace belongs to another game");
             for f in prev.files {
                 registered.insert((f.world, f.level), f.path);
             }
@@ -263,19 +272,25 @@ impl Workspace {
             root,
             manifest,
         };
-        let start = ws
-            .manifest
-            .files
-            .iter()
-            .find(|f| !ws.manifest.edges.iter().any(|(_, to)| to == &f.world))
-            .context("No starting world")?;
-        ws.materialize(start, &api).await?;
+        // Finish all fallible server requests before switching the trusted endpoint.
+        ensure!(
+            ws.manifest.files.iter().any(|f| !ws
+                .manifest
+                .edges
+                .iter()
+                .any(|(_, to)| to == &f.world)),
+            "No starting world"
+        );
+        mkdir(&ws.root.join(".lean4game"))?;
+        let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
+        let first = ws.progress()?.resume(&ws.manifest, &last)?;
+        ws.materialize(first, &api).await?;
+        let path = first.path.clone();
         let raw = serde_json::to_string_pretty(&ws.manifest)? + "\n";
         mkdir(trust)?;
-        mkdir(&ws.root.join(".lean4game"))?;
         atomic(&ws.pin, &raw)?;
         atomic(&ws.root.join(".lean4game/manifest.json"), &raw)?;
-        Ok(ws)
+        Ok((ws, path))
     }
     pub async fn materialize(&self, file: &Level, api: &Api) -> Result<()> {
         let p = self.root.join(&file.path);
