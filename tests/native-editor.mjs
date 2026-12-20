@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import {spawn} from 'node:child_process'
+import {spawn, execFile} from 'node:child_process'
+import {createServer, request} from 'node:http'
+import {promisify} from 'node:util'
 import {once} from 'node:events'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
@@ -46,6 +48,46 @@ let terminal
 const results=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
 const until=async fn=>{while(!fn())await new Promise(resolve=>setTimeout(resolve,15))}
+// A second origin backed by the same real Lean fixture. Record the actual routes
+// so serving stale results from the original session cannot pass this test.
+async function switchServer() {
+  const calls=[]
+  const relay=createServer((req,res)=>{
+    calls.push(req.url)
+    if(req.url.startsWith('/offline/')) { res.writeHead(503).end(); return }
+    const forward=request({host:'127.0.0.1',port:8000,path:req.url,method:req.method,headers:req.headers},up=>{
+      res.writeHead(up.statusCode,up.headers);up.pipe(res)
+    })
+    forward.on('error',()=>res.writeHead(502).end())
+    req.pipe(forward)
+  })
+  relay.listen(0,'127.0.0.1'); await once(relay,'listening')
+  const url=`http://127.0.0.1:${relay.address().port}`
+  const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
+  const open=()=>cli('open','testgame','--no-editor')
+  const manifest=()=>readFileSync('.lean4game/manifest.json','utf8')
+  const proof=readFileSync(path), save=readFileSync('.lean4game/progress.json')
+  try {
+    await cli('config','--server',url)
+    await open()
+    await until(()=>calls.some(p=>p.endsWith('/check')))
+    assert.equal(JSON.parse(manifest()).server,url)
+    assert.ok(calls.includes('/api/lean/start/testgame'))
+    assert.ok(calls.includes('/api/data/testgame/level/HelloWorld/1'))
+    const working=manifest()
+    await assert.rejects(cli('open','testgame','--server',url+'/offline','--no-editor'),/503/)
+    assert.equal(manifest(),working)
+    await cli('open','testgame','--server','http://127.0.0.1:8000','--no-editor')
+    assert.ok(calls.some(p=>p.endsWith('/stop')))
+    assert.equal(JSON.parse(manifest()).server,'http://127.0.0.1:8000')
+    assert.deepEqual(readFileSync(path),proof)
+    assert.deepEqual(readFileSync('.lean4game/progress.json'),save)
+    console.log('Live server switch, failed switch, fresh Lean session and unchanged proof/save passed')
+  } finally {
+    relay.close()
+    await cli('config','--server','http://127.0.0.1:8000')
+  }
+}
 try {
   const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{}})
   assert.equal(capabilities.textDocumentSync.change,1)
@@ -56,6 +98,12 @@ try {
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)
   await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
+  if(process.argv.includes('--editor-first')) {
+    log=''
+    await switchServer()
+    await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
+    assert.equal(progress().completed,false)
+  }
   const items=await rpc.sendRequest('textDocument/completion',{textDocument:{uri},position:{line:1,character:0}})
   assert.ok(items.some(i=>i.label==='h'))
   const action=await rpc.sendRequest('textDocument/codeAction',{textDocument:{uri},context:{}})

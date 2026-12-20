@@ -166,12 +166,29 @@ async fn handshake(stream: UnixStream, role: &str) -> Result<Client> {
     ensure!(msg["ready"] == true, "{role} already connected");
     Ok(client)
 }
+// Only a trusted open can change the selected server. Never accept a URL over IPC.
+pub async fn refresh(ws: &Workspace) -> Result<()> {
+    match UnixStream::connect(socket(ws)?).await {
+        Ok(stream) => request(stream, json!({"refresh":true})).await,
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            Ok(())
+        }
+        Err(e) => Err(e.into()),
+    }
+}
 pub async fn control(ws: &Workspace, msg: Value) -> Result<()> {
-    let mut c = connect(
-        UnixStream::connect(socket(ws)?)
-            .await
-            .context("No running workspace")?,
-    );
+    let stream = UnixStream::connect(socket(ws)?)
+        .await
+        .context("No running workspace")?;
+    request(stream, msg).await
+}
+async fn request(stream: UnixStream, msg: Value) -> Result<()> {
+    let mut c = connect(stream);
     c.send(msg).await?;
     let reply = c.events.recv().await.context("Disconnected")?;
     ensure!(
@@ -225,7 +242,8 @@ async fn worker(
                 if r.is_err(){break}
                 let rev=input.borrow_and_update().clone();
                 let f=ws.registered(Path::new(&rev.path))?;
-                let result=player.check(&ws,f,rev.text.as_deref(),||matches!(input.has_changed(),Ok(false))).await;
+                let result = player.check(&ws, f, rev.text.as_deref(),
+                    || matches!(input.has_changed(), Ok(false)), output.closed()).await;
                 if matches!(input.has_changed(),Ok(false)) && output.send((rev,result)).await.is_err(){break}
             },
             _=tokio::time::sleep(Duration::from_secs(45))=>{let _=player.keep_alive().await;}
@@ -360,11 +378,31 @@ impl Room {
         Ok(())
     }
 }
-async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
+struct Worker {
+    input: watch::Sender<Revision>,
+    results: mpsc::Receiver<(Revision, Result<Checked>)>,
+    job: tokio::task::JoinHandle<Result<()>>,
+}
+impl Worker {
+    fn start(ws: Arc<Workspace>) -> Self {
+        let (input, rx) = watch::channel(Revision::default());
+        let (out, results) = mpsc::channel(1);
+        let job = tokio::spawn(worker(ws, rx, out));
+        Self {
+            input,
+            results,
+            job,
+        }
+    }
+    async fn stop(self) -> Result<()> {
+        drop(self.input);
+        drop(self.results);
+        self.job.await?
+    }
+}
+async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
     let (tx, mut messages) = mpsc::channel(32);
-    let (input, rx) = watch::channel(Revision::default());
-    let (out, mut results) = mpsc::channel(1);
-    let job = tokio::spawn(worker(ws.clone(), rx, out));
+    let mut worker = Worker::start(ws.clone());
     let mut count = 0;
     let mut last = None;
     let startup = tokio::time::sleep(Duration::from_secs(5));
@@ -382,25 +420,41 @@ async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>>
                     let ack=(!r.msg.is_null()).then_some(r.reply);
                     if room.clients.is_empty(){last=ack;break}
                     if let Some(reply)=ack {let _=reply.try_send(json!({"detached":true}));}
-                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&input)?;}}
+                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&worker.input)?;}}
                     continue
                 }
-                let answer=room.request(&ws,&r,&input).await;
+                if r.msg["refresh"] == true {
+                    let next = ws.reload()?;
+                    if next.manifest.server != ws.manifest.server {
+                        // Dropping the old input invalidates pending saves. A fresh channel
+                        // also discards queued results with the same path and LSP version.
+                        ws = Arc::new(next);
+                        let old = std::mem::replace(&mut worker, Worker::start(ws.clone()));
+                        let _ = tokio::time::timeout(Duration::from_secs(1), old.stop()).await;
+                        room.checked = None;
+                        room.publish(json!({"refresh":true}));
+                        if !room.active.is_empty() {
+                            room.select(&ws,room.active.clone(),&worker.input)?;
+                        }
+                    }
+                    let _ = r.reply.try_send(json!({"ok":true}));
+                    continue;
+                }
+                let answer=room.request(&ws,&r,&worker.input).await;
                 if let Err(e)=answer{let _=r.reply.try_send(json!({"error":e.to_string()}));}
                 else if !room.clients.values().any(|v|v.0==r.peer){let _=r.reply.try_send(json!({"ok":true}));}
             },
-            result=results.recv()=>{
+            result=worker.results.recv()=>{
                 let Some((rev,result))=result else{break};
                 if rev.path!=room.active || rev.version!=room.version {continue}
                 match result{Ok(c)=>{room.checked=Some(c);room.publish(room.view());},Err(e)=>room.publish(json!({"path":room.active,"version":room.version,"error":e.to_string()}))}
             },
             _=poll.tick(),if !room.active.is_empty() && room.version.is_none()=>{
                 let f=ws.registered(Path::new(&room.active))?;
-                if let Ok(text)=ws.read(f) && room.disk.as_ref()!=Some(&text){room.select(&ws,f.path.clone(),&input)?;}
+                if let Ok(text)=ws.read(f) && room.disk.as_ref()!=Some(&text){room.select(&ws,f.path.clone(),&worker.input)?;}
             }
         }
     }
-    drop(input);
-    job.await??;
+    worker.stop().await?;
     Ok(last)
 }

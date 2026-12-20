@@ -625,7 +625,7 @@ impl Drop for Restore {
         let _ = ratatui::try_restore();
     }
 }
-pub async fn run(ws: &Workspace, client: &mut Client) -> Result<()> {
+pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     let mut term = ratatui::try_init()?;
     let _restore = Restore;
     execute!(stdout(), EnableMouseCapture)?;
@@ -652,6 +652,7 @@ pub async fn run(ws: &Workspace, client: &mut Client) -> Result<()> {
         let command = tokio::select! {
             e=events.recv()=>state.input(e.context("Terminal closed")?).to_string(),
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
+                if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();continue; }
                 if let Some(cmd)=msg["command"].as_str(){cmd.to_owned()}else{state.receive(msg)?;continue}}
         };
         if command == "quit" {

@@ -96,7 +96,7 @@ async fn request(
     };
     json!({"contents":{"kind":"plaintext","value":text}})
 }
-pub async fn run(ws: &Workspace, client: &mut Client) -> Result<()> {
+pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     // A read must never be cancelled part-way through a Content-Length frame.
     let (tx, mut messages) = mpsc::channel(16);
     tokio::spawn(async move {
@@ -119,6 +119,14 @@ pub async fn run(ws: &Workspace, client: &mut Client) -> Result<()> {
             m=messages.recv()=>if let Some(m)=m{m}else{break},
             event=client.events.recv()=>{
                 let v=event.context("Coordinator disconnected")?;
+                if v["refresh"] == true {
+                    *ws=ws.reload()?;
+                    for doc in docs.values_mut() {
+                        doc.checked=None;
+                        publish(&mut out,doc,true).await?;
+                    }
+                    continue;
+                }
                 if let Some(error)=v["error"].as_str(){lsp::write(&mut out,&json!({"jsonrpc":"2.0","method":"window/showMessage","params":{"type":1,"message":error}})).await?;}
                 if show && let Some(f)=v["show"].as_str() && let Ok(uri)=Url::from_file_path(ws.root.join(f)){
                     serial+=1;lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":serial,"method":"window/showDocument","params":{"uri":uri.as_str(),"takeFocus":true}})).await?;
