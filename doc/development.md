@@ -149,3 +149,18 @@ builder before a second builder adds the catalog to the digest-pinned runtime.
 It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 12 offline games, then
 packages the verified blobs using host tar with progress and a size bound.
 Only main publishes the app archive. Cantor requires a successful complete run.
+
+### Verify the self-contained ARM64 catalog locally
+
+With Docker Desktop on Apple Silicon, the unseeded build can check the same
+12 games without access to the private seed. This downloads the two catalog
+layers if uncached. No normal development volumes are attached.
+
+```sh
+docker build --target app -t lean4game-local .
+catalog/check.sh lean4game-local
+```
+
+This verifies the alphabetical list, metadata, sandboxed Lean checks and
+metrics with networking disabled. CI separately requires the private base
+and checks the shared dependency mounts and Cslib imports.

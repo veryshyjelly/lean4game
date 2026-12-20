@@ -88,8 +88,17 @@ async function verifyCommunity(catalog) {
   const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
   assert.equal(new Set(ids).size, 12)
   assert.ok(ids.includes('nng4'))
-  assert.deepEqual(catalog.sort(), ids.sort())
-  verifySharedLibraries(ids)
+  assert.deepEqual(catalog, [...ids].sort())
+  // Shared-library verification remains mandatory in CI. Local unseeded
+  // images have complete per-game packages rather than shared mount points.
+  if (process.argv[2] === '--standalone') {
+    assert(!existsSync('server/shared-lean'), 'Do not skip shared-library checks on a seeded image')
+    for (const id of ids) {
+      assert(existsSync(`${root}/${id}/.lake/packages/mathlib/lake-manifest.json`), id)
+    }
+  } else {
+    verifySharedLibraries(ids)
+  }
   await inPairs(ids, async name => {
     const nng = name === 'nng4'
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)
