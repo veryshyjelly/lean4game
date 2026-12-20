@@ -10,7 +10,7 @@ const uri=pathToFileURL(path).href
 const textDocument={uri,version:1,languageId:'leangame',text:'rw [g]\nrw [h]'}
 const editor=spawn('lean4game',['lsp',process.cwd()],{stdio:['pipe','pipe','inherit']})
 // Keep the client independent of the implementation and of npm. LSP lengths are bytes.
-let buffer = Buffer.alloc(0), serial = 0
+let buffer = Buffer.alloc(0), serial = 0, refreshes = 0
 const pending = new Map()
 function send(message) {
   const body = JSON.stringify({jsonrpc:'2.0', ...message})
@@ -37,7 +37,10 @@ editor.stdout.on('data', bytes => {
     buffer = buffer.subarray(end)
     if (msg.method === 'textDocument/publishDiagnostics') results.push(msg.params)
     else if (msg.method === 'window/showMessage') assert.fail(msg.params.message)
-    else if (pending.has(msg.id)) {
+    else if (msg.method === 'workspace/semanticTokens/refresh') {
+      refreshes++
+      send({id:msg.id,result:null})
+    } else if (pending.has(msg.id)) {
       const req = pending.get(msg.id); pending.delete(msg.id)
       if (msg.error) req.reject(new Error(msg.error.message)); else req.resolve(msg.result)
     }
@@ -89,11 +92,14 @@ async function switchServer() {
   }
 }
 try {
-  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{}})
+  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{workspace:{semanticTokens:{refreshSupport:true}}}})
+  assert.deepEqual(capabilities.semanticTokensProvider,{legend:{tokenTypes:['function'],tokenModifiers:[]},full:true})
+  const tokens=()=>rpc.sendRequest('textDocument/semanticTokens/full',{textDocument:{uri}})
   assert.equal(capabilities.textDocumentSync.change,1)
   await rpc.sendNotification('initialized',{})
   await rpc.sendNotification('textDocument/didOpen',{textDocument})
-  await until(()=>results.some(r=>r.version===1))
+  await until(()=>results.some(r=>r.version===1) && refreshes===1)
+  assert.deepEqual((await tokens()).data,[0,0,2,0,0,1,0,2,0,0])
   assert.equal(progress().completed,false)
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)
@@ -101,6 +107,7 @@ try {
   if(process.argv.includes('--editor-first')) {
     log=''
     await switchServer()
+    await until(()=>refreshes>=3)
     await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
     assert.equal(progress().completed,false)
   }
@@ -113,6 +120,7 @@ try {
   await rpc.sendNotification('textDocument/didSave',{textDocument:{uri}})
   await until(()=>progress().completed)
   await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
+  assert.deepEqual((await tokens()).data,[]) // Current buffer, not the last saved proof.
   await until(()=>results.some(r=>r.version===3 && r.diagnostics.length))
   assert.equal(results.find(r=>r.version===3 && r.diagnostics.length).diagnostics[0].range.start.line,2)
   const closeEditor = async () => {
