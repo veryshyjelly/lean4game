@@ -20,7 +20,10 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use serde_json::{Value, json};
-use std::{io::stdout, time::Duration};
+use std::{
+    io::stdout,
+    time::{Duration, Instant},
+};
 use tokio::sync::mpsc;
 
 const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Prerequisite / successor\nEnter   Open selection\n/       Search inventory\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
@@ -34,7 +37,8 @@ enum Tab {
 #[derive(Default)]
 struct Dock {
     checked: Option<Checked>,
-    busy: bool,
+    checking: Option<Instant>,
+    failure: Option<String>,
     tab: Tab,
     help: bool,
     search: bool,
@@ -319,9 +323,13 @@ impl Dock {
         } else if let Some(doc) = &self.detail {
             lines(&mut content, doc, Color::Reset);
             footer = "[Esc] Inventory".into()
+        } else if let Some(reason) = &self.failure {
+            lines(&mut content, "Check failed", Color::LightRed);
+            lines(&mut content, reason, Color::Reset);
+            footer = "[r] Retry   [q] Quit".into();
         } else if let Some(c) = &self.checked {
             if self.tab == Tab::Chat {
-                let status = if self.busy {
+                let status = if self.checking.is_some() {
                     "Checking…"
                 } else if c.unsaved {
                     "Unsaved preview"
@@ -387,7 +395,13 @@ impl Dock {
                 }
             }
         } else {
-            lines(&mut content, "Checking…", Color::Yellow)
+            let elapsed = self.checking.map_or(0, |t| t.elapsed().as_secs());
+            lines(
+                &mut content,
+                &format!("Checking… {elapsed}s"),
+                Color::Yellow,
+            );
+            lines(&mut content, &ws.manifest.server, Color::DarkGray);
         }
         let paragraph = Paragraph::new(content).wrap(wrap);
         let height = body.height as usize;
@@ -595,12 +609,19 @@ impl Dock {
     }
     fn receive(&mut self, msg: Value) -> Result<()> {
         if let Some(e) = msg["error"].as_str() {
-            self.error = format!("{e} · r Retry");
-            self.busy = false;
+            if msg["path"].is_string() || self.checked.is_none() {
+                self.failure = Some(e.into());
+                self.checked = None;
+                self.checking = None;
+                self.error.clear();
+            } else {
+                self.error = e.into();
+            }
             return Ok(());
         }
         self.error.clear();
-        self.busy = msg["checked"].is_null();
+        self.failure = None;
+        self.checking = msg["checked"].is_null().then(Instant::now);
         if self
             .checked
             .as_ref()
@@ -609,7 +630,7 @@ impl Dock {
             self.checked = None;
             self.switch(Tab::Chat);
         }
-        if !self.busy {
+        if self.checking.is_none() {
             self.checked = Some(serde_json::from_value(msg["checked"].clone())?);
             if self.tab == Tab::Chat {
                 self.scroll = 0
@@ -650,6 +671,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     loop {
         term.draw(|f| state.draw(f, ws))?;
         let command = tokio::select! {
+            _=tokio::time::sleep(Duration::from_secs(1)), if state.checking.is_some() && state.checked.is_none()=>continue,
             e=events.recv()=>state.input(e.context("Terminal closed")?).to_string(),
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
                 if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();continue; }
@@ -697,6 +719,22 @@ mod tests {
             .iter()
             .map(|v| v.symbol())
             .collect()
+    }
+    #[test]
+    fn failed_check_replaces_spinner_until_retry() {
+        let (ws, mut dock) = fixture();
+        dock.receive(json!({"path":"W/01.leangame","error":"Lean unavailable"}))
+            .unwrap();
+        let error = render(&ws, &mut dock, 40, 9);
+        assert!(
+            error.contains("Lean unavailable")
+                && error.contains("Retry")
+                && !error.contains("Checking")
+        );
+        dock.receive(json!({"path":"W/01.leangame","checked":null}))
+            .unwrap();
+        let retry = render(&ws, &mut dock, 40, 9);
+        assert!(retry.contains("Checking") && !retry.contains("unavailable"));
     }
     #[test]
     fn narrow_panels_and_wrapped_hits() {
