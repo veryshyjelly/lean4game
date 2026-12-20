@@ -25,15 +25,6 @@ Then, depending on the setup you use, do one of the following:
 
   If you have troubles that `lake` changes your toolchain to unwanted versions, add `--keep-toolchain` to all `lake update` commands.
 
-  - Additionally, if you have a local copy of the server `leangame`,
-    you should update this one to the matching version. Run the following in the folder `leangame/`:
-    ```
-    git fetch
-    git checkout {VERSION_TAG}
-    npm install
-    ```
-    where `{VERSION_TAG}` is the tag from above of the form `v4.X.0`
-
 This will update your game (and the mathlib version you might be using) to the new lean version.
 
 ## Newest developing setup
