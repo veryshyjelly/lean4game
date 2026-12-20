@@ -22,17 +22,26 @@ COPY --chown=node:node lean/lean-toolchain lean/
 RUN elan toolchain install "$(cat lean/lean-toolchain)"
 
 # Native builds are independent of the Lean toolchain and installed catalog.
-FROM rust:1.92-slim-bookworm AS sources
+FROM rust:1.92-slim-bookworm AS workspace
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY catalog/aliases.json catalog/
 COPY cli/Cargo.toml cli/
 COPY server/Cargo.toml server/
 COPY shared/Cargo.toml shared/
-COPY cli/src/*.rs cli/src/
-COPY cli/unicode/ cli/unicode/
 COPY server/src/*.rs server/src/
 COPY shared/src/*.rs shared/src/
+
+FROM workspace AS server-release
+# Cargo resolves all workspace manifests, but this target needs no CLI code.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    mkdir -p cli/src /out && touch cli/src/main.rs && \
+    cargo build --release --locked -p lean4game-server && cp target/release/lean4game-server /out/
+
+FROM workspace AS sources
+COPY cli/src/*.rs cli/src/
+COPY cli/unicode/ cli/unicode/
 
 FROM sources AS quick-checks
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -46,8 +55,8 @@ CMD ["/out/lean4game", "--version"]
 FROM sources AS release
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo build --workspace --locked --release && \
-    mkdir /out && cp target/release/lean4game target/release/lean4game-server /out/
+    cargo build --locked --release -p lean4game && \
+    mkdir /out && cp target/release/lean4game /out/
 
 FROM debian:trixie-slim AS cli
 COPY --from=release /out/lean4game /usr/local/bin/
@@ -102,7 +111,7 @@ COPY tests/native* tests/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
 
 # Only ARM64 ships the community games. Reuse the base's package layers in place.
-FROM ${LEAN_BASE} AS runtime-arm64
+FROM ${LEAN_BASE} AS engine
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libatomic1 \
     && rm -rf /var/lib/apt/lists/*
@@ -111,18 +120,92 @@ RUN --network=none cd /judge && lake build ImportGraph
 WORKDIR /app
 RUN useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
 USER player
-# Lake checks the Git pins of root-owned base packages as the build user.
-ARG GIT_CONFIG_COUNT=1
-ARG GIT_CONFIG_KEY_0=safe.directory
-ARG GIT_CONFIG_VALUE_0=/judge/.lake/packages/*
-ARG LEAN_NUM_THREADS=3
+# Lake checks the Git pins of the read-only base packages as the build user.
+RUN git config --global --add safe.directory '/judge/.lake/packages/*'
+ARG LEAN_NUM_THREADS=2
 COPY --chown=player:player lean/ server/lean/
 RUN --network=none cd server/lean && test "$(cat lean-toolchain)" = "$(cat /judge/lean-toolchain)" && \
     mkdir .lake && ln -s /judge/.lake/packages .lake/packages && lake build
-COPY --chown=player:player games/ server/bundled-games/
-COPY catalog/community.json server/bundled-games/
-RUN --network=none --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
+
+# Validate every lock before any game builds. Only the allowlists flow into
+# the game stages, so a source edit doesn't invalidate the other eleven.
+FROM engine AS plan
+COPY catalog/community.json /catalog.json
+RUN --network=none --mount=type=bind,source=games,target=/app/server/bundled-games \
+    --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
     --mount=type=bind,source=catalog/build.mjs,target=/build.mjs node /build.mjs
+
+FROM engine AS game
+COPY --from=plan /app/server/bindings/ server/bindings/
+COPY catalog/compile.sh /compile.sh
+
+# Empty, locked mounts act as two build slots, including on local builders.
+# Every game starts from the same parent, never from the previous game.
+FROM game AS game-analysis
+COPY --chown=player:player games/analysis/ server/bundled-games/analysis/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-geometry
+COPY --chown=player:player games/geometry/ server/bundled-games/geometry/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-knights
+COPY --chown=player:player games/knights/ server/bundled-games/knights/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-linalg
+COPY --chown=player:player games/linalg/ server/bundled-games/linalg/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-logic
+COPY --chown=player:player games/logic/ server/bundled-games/logic/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-nng4
+COPY --chown=player:player games/nng4/ server/bundled-games/nng4/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-number-theory
+COPY --chown=player:player games/number-theory/ server/bundled-games/number-theory/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-proofs
+COPY --chown=player:player games/proofs/ server/bundled-games/proofs/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-proofs-verbose
+COPY --chown=player:player games/proofs-verbose/ server/bundled-games/proofs-verbose/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-robo
+COPY --chown=player:player games/robo/ server/bundled-games/robo/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-stg4
+COPY --chown=player:player games/stg4/ server/bundled-games/stg4/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-verify
+COPY --chown=player:player games/verify/ server/bundled-games/verify/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM engine AS runtime-arm64
+COPY --from=plan /app/server/bindings/ server/bindings/
+COPY catalog/community.json server/bundled-games/
+COPY --link --from=game-analysis /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-geometry /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-knights /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-linalg /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-logic /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-nng4 /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-number-theory /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-proofs /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-proofs-verbose /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-robo /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-stg4 /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-verify /app/server/bundled-games/ /app/server/bundled-games/
+RUN --network=none for binding in server/bindings/*; do \
+    test -s "server/bundled-games/${binding##*/}/.lake/gamedata/game.json" || exit 1; done
 
 FROM debian:trixie-slim AS runtime-amd64
 WORKDIR /app
@@ -134,7 +217,7 @@ COPY --from=toolchain --chown=player:player /home/node/.elan/toolchains/ /home/p
 
 FROM runtime-${TARGETARCH} AS app
 ENV LEAN4GAME_OFFLINE_TOOLCHAIN=true BWRAP_BIND_PROC=true PORT=8000
-COPY --from=release /out/lean4game-server /usr/local/bin/
+COPY --from=server-release /out/lean4game-server /usr/local/bin/
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 EXPOSE 8000
