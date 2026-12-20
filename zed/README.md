@@ -8,7 +8,7 @@ game server. **Unsaved edits to registered proof files are sent there.**
 ## Build and install on macOS
 
 First [install the companion](../cli/README.md#install). Zed needs
-`lean4game-lsp` and `lean4game` on PATH. Neither requires Docker at runtime.
+`lean4game` on PATH. The extension starts `lean4game lsp`; playing does not require Docker.
 Quit Zed before installing the extension. To build the extension from source:
 
 ```sh

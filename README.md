@@ -1,5 +1,5 @@
 [![Lean](https://img.shields.io/badge/Lean-v4.36.0-blue)](https://github.com/veryshyjelly/lean4game/blob/main/lean/lean-toolchain)
-[![Node](https://img.shields.io/badge/Node-26-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![Rust](https://img.shields.io/badge/Rust-1.92-orange)](https://rust-lang.org/)
 [![GitHub license](https://img.shields.io/badge/License-GPL_3.0-blue.svg)](https://github.com/veryshyjelly/lean4game/blob/main/LICENSE)
 [![ci status](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml/badge.svg)](https://github.com/veryshyjelly/lean4game/actions/workflows/test.yml)
 
@@ -10,7 +10,7 @@ Solve Lean proofs in your terminal and editor. [Ayush Biswas](https://github.com
 ## Play
 
 [Install the CLI](cli/README.md#install) and optionally the [Zed extension](zed/README.md).
-You need Bun, not a local Lean installation. The server checks your proof;
+One executable runs the terminal and language server. No local Lean or JavaScript runtime is required. The server checks your proof;
 your proof files and progress stay in the workspace. The editor sends unsaved
 changes in registered files to the selected server, so only use a trusted one.
 
@@ -70,9 +70,9 @@ Please follow the tutorial [Creating a Game](doc/game/create_game.md). In partic
 
 | Directory | Responsibility |
 | --- | --- |
-| `cli/` | CLI, terminal UI, workspace coordinator, LSP and installer |
+| `cli/` | Native terminal UI, gameplay, persistence, HTTP client, coordinator, LSP and installer |
 | `zed/` | Editor integration and grammar |
-| `shared/` | Protocol, HTTP client, gameplay rules and save format |
+| `shared/` | Shared Rust wire types, ID rules, source mapping and LSP framing |
 | `server/` | HTTP handlers, Lean process management and sandbox |
 | `lean/` | Independent GameServer Lake package and authoring DSL |
 | `games/` | Local game sources, one directory per short name (Git-ignored) |

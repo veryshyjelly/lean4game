@@ -8,10 +8,9 @@ and automatic startup, see the [Zed preview](../zed/README.md).
 
 ## Install
 
-Install [Bun](https://bun.sh) once (tested with 1.4.2). Both the CLI and
-Zed language server use the same `bun` on PATH or `~/.bun/bin/bun`. No
-runtime is bundled. Playing does not require Docker, Node.js, npm, Lean or a
-source checkout. Extract the portable archive into a fresh directory:
+Choose an archive for your OS and CPU. The CLI, TUI and language server use
+one native executable. You do not need Docker, Bun, Node, Rust or Lean to play.
+Extract it into a fresh directory:
 
 ```sh
 package=$(mktemp -d)
@@ -21,8 +20,7 @@ export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
-and `lean4game-lsp` to `~/.local/bin` and their shared client code to
-`~/.local/lib/lean4game`. Set `PREFIX` to change the install prefix. Close both
+and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to change the install prefix. Close both
 clients before upgrading, then rerun the installer. Configuration, proof files
 and progress are outside the installation.
 
@@ -89,15 +87,11 @@ and Lean’s goals and hypotheses after each submitted step, even after completi
 Compound tactics such as `repeat rw [h]` produce one result per submitted step. Scroll with the wheel or
 arrow keys; click a row or press Enter to open it. Esc goes back one step.
 
-- **Map** draws world dependencies from top to bottom. Click a name or its
-  progress count, or move with the arrow keys and press Enter. For dense
-  graphs or narrow panes, **Focus** shows the selected world's prerequisites
-  and successors, with other worlds below. Choose a world to see only its levels. Single-world games skip
-  the world picker. Strict mode dims locked entries. `✓` marks completions.
-- **Inventory**: click **Search** or press `/` to filter. Enter accepts the
+- **Map** lists world progress and prerequisites. Select a world to see its
+  levels. Locked levels are dimmed; `✓` marks completions.
+- **Inventory**: press `/` to filter. Enter accepts the
   filter; Esc cancels it. Open an item for the game's documentation.
-- **Chat**: `h` reveals a hint. Save a completed proof, then click **Next**
-  or press `n`. At forks choose a world. `p` goes back within a world,
+- **Chat**: `h` reveals a hint. Save a completed proof, then press `n`. At forks choose a world. `p` goes back within a world,
   `r` retries, `?` shows help, and `q` quits.
 
 Selecting a level creates its proof if needed. With an attached editor that
@@ -137,7 +131,7 @@ After running `lean4game open`, configure the LSP client to pass the absolute
 proof workspace root to the installed language server:
 
 ```sh
-lean4game-lsp "$HOME/Lean4GameProofs/testgame"
+lean4game lsp "$HOME/Lean4GameProofs/testgame"
 ```
 
 This speaks LSP, not an interactive shell. Configure the client for
@@ -175,24 +169,11 @@ other client disconnects. Do not force-stop the host while playing.
 
 ## Developer builds
 
-From the checkout root, build and smoke-test a standalone archive outside the
-checkout. The builder uses the repository's npm lockfile. A separate Bun
-stage tests the installed launchers, LSP, proof checks and interactive dock
-without network access before exporting the archive.
+Build a Linux archive for the Docker builder's CPU, outside the checkout:
 
 ```sh
-docker build -f cli/package/Dockerfile --output "type=local,dest=$HOME/Downloads" .
+docker build --target archive --output "type=local,dest=$HOME/Downloads" .
 ```
 
-Run the isolated TypeScript and file tests with
-`docker compose run --rm --build cli-checks`.
-
-
-For the opt-in Natural Number Game smoke test, use a server hosting
-`leanprover-community/nng4`. This submits only the fixture `rfl` proof from a
-disposable Docker workspace. The later fork uses simulated progress.
-
-```sh
-docker compose build cli-checks
-docker run --rm lean4game-cli-checks node cli/tests/nng-smoke.mjs https://lean4game.veryshyjelly.in
-```
+A Linux ARM64 build is not a macOS executable. See [development](../doc/development.md)
+for Docker tests and the trusted local fixture.
