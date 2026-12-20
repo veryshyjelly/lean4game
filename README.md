@@ -5,10 +5,10 @@ changed in the terminal, and unlock the next level when Lean checks your proof.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="doc/media/intro.png">
-  <img src="doc/media/intro.webp" alt="Lean4Game walkthrough: find rfl in Inventory, save the proof, and unlock Tutorial level 2 in the Natural Number Game.">
+  <img src="doc/media/intro.webp" alt="Prove a + b = b + a in Zed, follow the goals in the terminal, and unlock add_comm in the Natural Number Game.">
 </picture>
 
-[Watch with sound (30s, MP4)](doc/media/intro.mp4) · [Transcript](doc/media/README.md)
+[Watch with sound (40s, MP4)](doc/media/intro.mp4) · [Transcript](doc/media/README.md)
 
 [Quick start](#play-locally) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 

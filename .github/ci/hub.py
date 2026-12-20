@@ -39,7 +39,7 @@ def quick_start():
     if not separator or 'docker cp lean4game:' not in text or len(text) > 25000:
         raise SystemExit('Expected a self-contained Docker Hub quick start')
     # Docker Hub needs ordinary Markdown rather than GitHub's picture markup.
-    text = re.sub(r'<picture>.*?</picture>', '![Your first Lean proof](doc/media/intro.webp)',
+    text = re.sub(r'<picture>.*?</picture>', '![Proving a + b = b + a in Lean4Game](doc/media/intro.webp)',
                   text, count=1, flags=re.DOTALL)
     # Relative media links work on GitHub, but not in the Docker Hub overview.
     root = f'https://github.com/{OWNER}/{NAME}'
