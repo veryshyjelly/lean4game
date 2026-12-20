@@ -3,21 +3,50 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {readFileSync, writeFileSync} from 'node:fs'
 import {pathToFileURL} from 'node:url'
-import {createMessageConnection, StreamMessageReader, StreamMessageWriter} from 'vscode-jsonrpc/node'
 const path='HelloWorld/01_proof_api_fixture.leangame'
 const uri=pathToFileURL(path).href
 const textDocument={uri,version:1,languageId:'leangame',text:'rw [g]\nrw [h]'}
 const editor=spawn('lean4game',['lsp',process.cwd()],{stdio:['pipe','pipe','inherit']})
-const rpc=createMessageConnection(new StreamMessageReader(editor.stdout),new StreamMessageWriter(editor.stdin))
+// Keep the client independent of the implementation and of npm. LSP lengths are bytes.
+let buffer = Buffer.alloc(0), serial = 0
+const pending = new Map()
+function send(message) {
+  const body = JSON.stringify({jsonrpc:'2.0', ...message})
+  editor.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`)
+}
+const rpc = {
+  sendRequest(method, params) {
+    const id = ++serial
+    return new Promise((resolve, reject) => {
+      pending.set(id, {resolve, reject}); send({method, params, id})
+    })
+  },
+  sendNotification(method, params) { send({method, params}) },
+}
+editor.stdout.on('data', bytes => {
+  buffer = Buffer.concat([buffer, bytes])
+  for (;;) {
+    const i = buffer.indexOf('\r\n\r\n')
+    if (i < 0) return
+    const size = Number(/Content-Length: (\d+)/i.exec(buffer.toString('ascii', 0, i))[1])
+    const end = i + 4 + size
+    if (buffer.length < end) return
+    const msg = JSON.parse(buffer.toString('utf8', i + 4, end))
+    buffer = buffer.subarray(end)
+    if (msg.method === 'textDocument/publishDiagnostics') results.push(msg.params)
+    else if (msg.method === 'window/showMessage') assert.fail(msg.params.message)
+    else if (pending.has(msg.id)) {
+      const req = pending.get(msg.id); pending.delete(msg.id)
+      if (msg.error) req.reject(new Error(msg.error.message)); else req.resolve(msg.result)
+    }
+  }
+})
 const timeout=setTimeout(()=>{editor.kill();process.exit(1)},25000)
 let terminal
 const results=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
 const until=async fn=>{while(!fn())await new Promise(resolve=>setTimeout(resolve,15))}
 try {
-  rpc.onNotification('textDocument/publishDiagnostics',params=>results.push(params))
-  rpc.onNotification('window/showMessage',params=>assert.fail(params.message))
-  rpc.listen()
   const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{}})
   assert.equal(capabilities.textDocumentSync.change,1)
   await rpc.sendNotification('initialized',{})
@@ -41,4 +70,4 @@ try {
   const done=once(terminal,'exit');terminal.stdin.end('quit\n');assert.equal((await done)[0],0)
   await rpc.sendRequest('shutdown');const exit=once(editor,'exit');await rpc.sendNotification('exit');editor.stdin.end();assert.equal((await exit)[0],0)
   console.log('Native editor and terminal share a worker; previews, completion, diagnostics and saves passed')
-} finally {clearTimeout(timeout);terminal?.kill();rpc.dispose();editor.kill()}
+} finally {clearTimeout(timeout);terminal?.kill();editor.kill()}
