@@ -1,5 +1,6 @@
 mod catalog;
 mod lean;
+mod metrics;
 mod sessions;
 use anyhow::Result;
 use axum::{
@@ -79,6 +80,9 @@ async fn doc(
 async fn main() -> Result<()> {
     let host = env::var("HOST").unwrap_or("0.0.0.0".into());
     let port = env::var("PORT").unwrap_or("8000".into()).parse::<u16>()?;
+    if env::var("LEAN4GAME_METRICS").as_deref() == Ok("true") {
+        metrics::listen().await?;
+    }
     let app = Arc::new(App {
         catalog: Catalog::load().await?,
         sessions: sessions::Sessions::new()?,

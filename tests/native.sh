@@ -3,7 +3,7 @@
 set -euo pipefail
 export LEAN4GAME_TEST_GAME=true NODE_ENV=development HOST=127.0.0.1 PORT=8000
 if [[ $# == 0 ]]; then set -- node server/dist/index.js; fi
-export LEAN_MAX_SESSIONS=1
+export LEAN_MAX_SESSIONS=1 LEAN4GAME_METRICS=true
 "$@" & pid=$!
 trap 'kill "$pid" 2>/dev/null || :' EXIT
 export HOME=$(mktemp -d)

@@ -200,12 +200,14 @@ pub async fn check(
             reply,
             deadline,
         });
-    Ok(Json(
-        timeout_at(deadline, rx)
-            .await
-            .map_err(|_| TIMEOUT)?
-            .map_err(|_| GONE)??,
-    ))
+    let mut timer = crate::metrics::Timer::begin();
+    let result = match timeout_at(deadline, rx).await {
+        Err(_) => Err(TIMEOUT),
+        Ok(Err(_)) => Err(GONE),
+        Ok(Ok(v)) => v,
+    };
+    timer.finish(&result);
+    result.map(Json)
 }
 
 #[cfg(test)]
