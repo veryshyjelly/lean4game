@@ -1,6 +1,8 @@
 mod api;
+mod coordinator;
 mod player;
 mod progress;
+mod terminal;
 mod workspace;
 use anyhow::{Context, Result, ensure};
 use api::{Api, server_root};
@@ -15,10 +17,16 @@ use workspace::{Workspace, atomic, mkdir};
 #[command(version)]
 struct Args {
     #[command(subcommand)]
-    cmd: Action,
+    cmd: Option<Action>,
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Follow the editor and display the active proof.
+    Tui { file: Option<PathBuf> },
+    /// Select a registered proof in the running workspace.
+    Focus { file: PathBuf },
+    /// Send a named action to the terminal.
+    Send { command: String },
     /// Check a registered proof and save its progress.
     Check { file: PathBuf },
     /// List installed short names.
@@ -52,7 +60,7 @@ fn clean(text: &str) -> String {
 }
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
-    match run(Args::parse().cmd).await {
+    match run(Args::parse().cmd.unwrap_or(Action::Tui { file: None })).await {
         Ok(code) => code,
         Err(e) => {
             eprintln!("{}", clean(&format!("{e:#}")));
@@ -64,11 +72,35 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME required")?);
     ensure!(home.is_absolute(), "Invalid HOME");
     let trust = home.join(".lean4game");
+    match &cmd {
+        Action::Tui { file } => {
+            let ws = std::sync::Arc::new(Workspace::find(&trust)?);
+            let (mut c, host) = coordinator::attach(ws.clone(), "terminal").await?;
+            let result = terminal::run(&ws, &mut c, file.as_deref()).await;
+            drop(c);
+            if let Some(task) = host {
+                task.await??;
+            }
+            result?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        Action::Send { .. } | Action::Focus { file: _ } => {
+            let ws = Workspace::find(&trust)?;
+            let msg = match &cmd {
+                Action::Send { command } => serde_json::json!({"command":command}),
+                Action::Focus { file } => serde_json::json!({"focus":ws.registered(file)?.path}),
+                _ => unreachable!(),
+            };
+            coordinator::control(&ws, msg).await?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {}
+    }
     if let Action::Check { file } = cmd {
         let ws = Workspace::find(&trust)?;
         let level = ws.registered(&file)?;
         let mut player = player::Player::new(&ws)?;
-        let pending = player.check(&ws, level, None).await;
+        let pending = player.check(&ws, level, None, || true).await;
         let closed = player.close().await;
         let checked = pending?;
         closed?;
@@ -99,7 +131,9 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         )
     };
     let (server, workspace) = match &cmd {
-        Action::Check { .. } => unreachable!(),
+        Action::Tui { .. } | Action::Focus { .. } | Action::Send { .. } | Action::Check { .. } => {
+            unreachable!()
+        }
         Action::Ls { server } => (server, None),
         Action::Open {
             server, workspace, ..
@@ -114,7 +148,9 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
-        Action::Check { .. } => unreachable!(),
+        Action::Tui { .. } | Action::Focus { .. } | Action::Send { .. } | Action::Check { .. } => {
+            unreachable!()
+        }
         Action::Config { .. } => {
             if save {
                 mkdir(&config)?;

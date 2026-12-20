@@ -58,9 +58,14 @@ pub struct Player {
     api: Api,
     id: Option<String>,
     game: String,
+    metadata: Option<(String, Value)>,
     preview: Option<(Check, Proof)>,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Checked {
+    pub data: Value,
+    pub unsaved: bool,
+    pub text: String,
     pub result: Proof,
     pub document: Document,
     pub progress: Progress,
@@ -72,6 +77,7 @@ impl Player {
             api: Api::new(&ws.manifest.server)?,
             id: None,
             game: ws.manifest.game.clone(),
+            metadata: None,
             preview: None,
         })
     }
@@ -130,21 +136,47 @@ impl Player {
         }
         Ok(())
     }
+    pub async fn keep_alive(&mut self) -> Result<()> {
+        if let Some(id) = self.id.as_deref() {
+            let res = self
+                .api
+                .client
+                .post(self.api.url(&["lean", "instances", id, "keepalive"])?)
+                .send()
+                .await?;
+            if res.status() == StatusCode::NOT_FOUND {
+                self.id = None;
+                self.preview = None;
+            } else {
+                res.error_for_status()?;
+            }
+        }
+        Ok(())
+    }
     pub async fn check(
         &mut self,
         ws: &Workspace,
         f: &Level,
         buffer: Option<&str>,
+        current: impl Fn() -> bool,
     ) -> Result<Checked> {
         let disk = ws.read(f)?;
         let text = buffer.unwrap_or(&disk);
         ensure!(text.len() <= 102400, "Proof too large");
         let document = Document::parse(text, true);
         let snapshot = ws.progress()?;
-        let data: Value = self
-            .api
-            .get(&["data", &self.game, "level", &f.world, &f.level.to_string()])
-            .await?;
+        let data = match &self.metadata {
+            Some((path, data)) if path == &f.path => data.clone(),
+            _ => {
+                let data: Value = self
+                    .api
+                    .get(&["data", &self.game, "level", &f.world, &f.level.to_string()])
+                    .await?;
+                self.metadata = Some((f.path.clone(), data.clone()));
+                data
+            }
+        };
+        ensure!(current(), "Superseded");
         let input = Check {
             world: f.world.clone(),
             level: f.level,
@@ -154,12 +186,15 @@ impl Player {
             hovers: false,
         };
         let result = self.verify(&input).await?;
-        let progress = if buffer.is_some() && disk != text {
+        ensure!(current(), "Superseded");
+        let unsaved = buffer.is_some() && disk != text;
+        let progress = if unsaved {
             snapshot
         } else {
             ws.update(|p| {
                 ensure!(
-                    ws.read(f)? == text
+                    current()
+                        && ws.read(f)? == text
                         && p.difficulty == input.difficulty
                         && p.inventory == input.inventory,
                     "Proof or inventory changed during check; retry"
@@ -169,6 +204,9 @@ impl Player {
             })?
         };
         Ok(Checked {
+            data,
+            unsaved,
+            text: text.into(),
             file: f.clone(),
             document,
             result,

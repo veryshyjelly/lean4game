@@ -108,7 +108,7 @@ impl Proof {
 }
 
 /// Preserve physical line numbers and UTF-16 offsets even after stripping the question.
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Document {
     pub tactics: Vec<String>,
     lines: Vec<(usize, usize, usize)>,

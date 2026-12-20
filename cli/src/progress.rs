@@ -83,6 +83,28 @@ impl Progress {
             .levels
             .get(&level.level.to_string())
     }
+    pub fn reveal(&mut self, c: &crate::player::Checked) -> Result<()> {
+        let (index, step) = c.result.current().context("No proof state")?;
+        let count = step
+            .goals
+            .first()
+            .into_iter()
+            .flat_map(|g| &g.hints)
+            .filter(|h| h.hidden)
+            .count();
+        let r = self
+            .data
+            .get_mut(&c.file.world)
+            .and_then(|w| w.levels.get_mut(&c.file.level.to_string()))
+            .context("Save first")?;
+        ensure!(r.proof == c.document.tactics, "Proof changed");
+        ensure!(
+            r.help.iter().filter(|&&i| i == index).count() < count,
+            "No more hints for this step"
+        );
+        r.help.push(index);
+        Ok(())
+    }
     pub fn done(&self, f: &Level) -> bool {
         self.record(f).is_some_and(|r| r.completed)
     }

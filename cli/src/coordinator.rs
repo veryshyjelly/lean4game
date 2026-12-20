@@ -1,0 +1,334 @@
+//! One workspace, one player. A private socket lives only as long as the last UI.
+use crate::{
+    api::Api,
+    player::{Checked, Player},
+    workspace::{Workspace, atomic},
+};
+use anyhow::{Context, Result, ensure};
+use lean4game_core::lsp;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    fs,
+    os::unix::fs::{FileTypeExt, MetadataExt},
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    io::BufReader,
+    net::{UnixListener, UnixStream, unix::OwnedWriteHalf},
+    sync::{mpsc, watch},
+    task::JoinHandle,
+};
+
+pub const COMMANDS: &[&str] = &[
+    "chat",
+    "inventory",
+    "map",
+    "cycle",
+    "next",
+    "previous",
+    "hint",
+    "retry",
+    "up",
+    "down",
+    "left",
+    "right",
+    "select",
+    "back",
+    "help",
+];
+pub struct Client {
+    out: OwnedWriteHalf,
+    pub events: mpsc::Receiver<Value>,
+}
+impl Client {
+    pub async fn send(&mut self, value: Value) -> Result<()> {
+        lsp::write(&mut self.out, &value).await
+    }
+}
+fn socket(ws: &Workspace) -> Result<std::path::PathBuf> {
+    let dir = ws.pin.parent().unwrap();
+    let meta = dir.symlink_metadata()?;
+    ensure!(
+        meta.is_dir() && meta.mode() & 0o022 == 0,
+        "Unsafe trust directory"
+    );
+    let hash = ws.pin.file_stem().unwrap().to_str().unwrap();
+    let private = dir.join("ipc");
+    crate::workspace::mkdir(&private)?;
+    ensure!(
+        private.metadata()?.mode() & 0o077 == 0,
+        "Private socket directory required"
+    );
+    Ok(private.join(format!("{}.sock", &hash[..32])))
+}
+fn connect(stream: UnixStream) -> Client {
+    let (read, out) = stream.into_split();
+    let (tx, events) = mpsc::channel(16);
+    tokio::spawn(async move {
+        let mut input = BufReader::new(read);
+        while let Ok(msg) = lsp::read(&mut input).await {
+            if tx.send(msg).await.is_err() {
+                break;
+            }
+        }
+    });
+    Client { out, events }
+}
+pub async fn attach(
+    ws: Arc<Workspace>,
+    role: &str,
+) -> Result<(Client, Option<JoinHandle<Result<()>>>)> {
+    let path = socket(&ws)?;
+    let mut host = None;
+    // The file lock guards stale-socket removal and concurrent first connections.
+    let lock = fs::File::options()
+        .create(true)
+        .append(true)
+        .open(path.with_extension("lock"))?;
+    if lock.try_lock().is_ok() {
+        if let Ok(stat) = path.symlink_metadata() {
+            ensure!(stat.file_type().is_socket(), "Unexpected IPC file");
+            fs::remove_file(&path)?;
+        }
+        let listener = UnixListener::bind(&path)?;
+        let name = path.clone();
+        host = Some(tokio::spawn(async move {
+            let result = serve(ws, listener).await;
+            let _ = fs::remove_file(name);
+            drop(lock);
+            result
+        }));
+    }
+    let mut client = connect(UnixStream::connect(&path).await?);
+    client.send(json!({"role":role})).await?;
+    let msg = client.events.recv().await.context("Coordinator closed")?;
+    ensure!(msg["ready"] == true, "{role} already connected");
+    Ok((client, host))
+}
+pub async fn control(ws: &Workspace, msg: Value) -> Result<()> {
+    let mut c = connect(
+        UnixStream::connect(socket(ws)?)
+            .await
+            .context("No running workspace")?,
+    );
+    c.send(msg).await?;
+    let reply = c.events.recv().await.context("Disconnected")?;
+    ensure!(
+        reply["ok"] == true,
+        "{}",
+        reply["error"].as_str().unwrap_or("No terminal")
+    );
+    Ok(())
+}
+type Tx = mpsc::Sender<Value>;
+struct Request {
+    peer: u64,
+    reply: Tx,
+    msg: Value,
+}
+async fn peer(peer: u64, stream: UnixStream, tx: mpsc::Sender<Request>) {
+    let mut c = connect(stream);
+    let (reply, mut recv) = mpsc::channel(16);
+    loop {
+        tokio::select! {
+            Some(value)=recv.recv()=>if c.send(value).await.is_err(){break},
+            value=c.events.recv()=>{let Some(msg)=value else{break};if tx.send(Request{peer,reply:reply.clone(),msg}).await.is_err(){return}}
+        }
+    }
+    let _ = tx
+        .send(Request {
+            peer,
+            reply,
+            msg: Value::Null,
+        })
+        .await;
+}
+#[derive(Clone, Default)]
+struct Revision {
+    path: String,
+    text: Option<String>,
+    version: Option<i64>,
+}
+async fn worker(
+    ws: Arc<Workspace>,
+    mut input: watch::Receiver<Revision>,
+    output: mpsc::Sender<(Revision, Result<Checked>)>,
+) -> Result<()> {
+    let mut player = Player::new(&ws)?;
+    loop {
+        tokio::select! {
+            r=input.changed()=>{
+                if r.is_err(){break}
+                let rev=input.borrow_and_update().clone();
+                let f=ws.registered(Path::new(&rev.path))?;
+                let result=player.check(&ws,f,rev.text.as_deref(),||matches!(input.has_changed(),Ok(false))).await;
+                if matches!(input.has_changed(),Ok(false)) && output.send((rev,result)).await.is_err(){break}
+            },
+            _=tokio::time::sleep(Duration::from_secs(45))=>{let _=player.keep_alive().await;}
+        }
+    }
+    player.close().await
+}
+#[derive(Default)]
+struct Room {
+    clients: HashMap<String, (u64, Tx)>,
+    buffers: HashMap<String, (i64, String)>,
+    active: String,
+    disk: Option<String>,
+    checked: Option<Checked>,
+    version: Option<i64>,
+}
+impl Room {
+    fn emit(&self, role: &str, msg: Value) -> Result<()> {
+        self.clients
+            .get(role)
+            .context("Client not connected")?
+            .1
+            .try_send(msg)
+            .context("Client unavailable")
+    }
+    fn publish(&self, msg: Value) {
+        for (_, tx) in self.clients.values() {
+            let _ = tx.try_send(msg.clone());
+        }
+    }
+    fn view(&self) -> Value {
+        json!({"path":self.active,"version":self.version,"checked":self.checked})
+    }
+    fn select(&mut self, ws: &Workspace, path: String, tx: &watch::Sender<Revision>) -> Result<()> {
+        let disk = ws.read(ws.registered(Path::new(&path))?)?;
+        let buffer = self.buffers.get(&path);
+        self.version = buffer.map(|b| b.0);
+        self.disk = Some(disk);
+        self.active = path.clone();
+        self.checked = None;
+        if self.clients.contains_key("terminal") {
+            atomic(&ws.pin.with_extension("sock.last"), &path)?;
+        }
+        self.publish(self.view());
+        tx.send_replace(Revision {
+            path,
+            text: buffer.map(|b| b.1.clone()),
+            version: self.version,
+        });
+        Ok(())
+    }
+    async fn request(
+        &mut self,
+        ws: &Workspace,
+        r: &Request,
+        tx: &watch::Sender<Revision>,
+    ) -> Result<()> {
+        let m = &r.msg;
+        if let Some(role) = m["role"].as_str() {
+            ensure!(
+                matches!(role, "terminal" | "editor") && !self.clients.contains_key(role),
+                "Already attached"
+            );
+            self.clients.insert(role.into(), (r.peer, r.reply.clone()));
+            r.reply.try_send(json!({"ready":true}))?;
+            if !self.active.is_empty() {
+                r.reply.try_send(self.view())?;
+                if role == "terminal" {
+                    atomic(&ws.pin.with_extension("sock.last"), &self.active)?;
+                }
+            } else if role == "terminal" {
+                let last =
+                    fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
+                let f = ws.progress()?.resume(&ws.manifest, &last)?;
+                self.focus(ws, &f.path, tx).await?;
+            }
+            return Ok(());
+        }
+        if let Some(cmd) = m["command"].as_str() {
+            ensure!(COMMANDS.contains(&cmd), "Unknown dock command");
+            self.emit("terminal", m.clone())?;
+        } else if let Some(path) = m["focus"].as_str() {
+            self.focus(ws, path, tx).await?;
+        } else if m["hint"] == true {
+            let c = self.checked.as_mut().context("No checked proof")?;
+            c.progress = ws.update(|p| {
+                ensure!(
+                    !c.unsaved && ws.read(&c.file)? == c.text,
+                    "Save before revealing hints"
+                );
+                p.reveal(c)
+            })?;
+            self.publish(self.view());
+        } else if m["retry"] == true {
+            self.select(ws, self.active.clone(), tx)?;
+        } else {
+            ensure!(
+                self.clients.get("editor").is_some_and(|c| c.0 == r.peer),
+                "Not the editor"
+            );
+            let path = m["path"].as_str().context("Missing path")?.to_owned();
+            ws.registered(Path::new(&path))?;
+            if let Some(text) = m["text"].as_str() {
+                ensure!(text.len() <= 102400, "Proof too large");
+                let version = m["version"].as_i64().context("Version required")?;
+                self.buffers
+                    .insert(path.clone(), (version, text.to_owned()));
+            } else if m["close"] == true {
+                self.buffers.remove(&path);
+                if path != self.active {
+                    return Ok(());
+                }
+            }
+            self.select(ws, path, tx)?;
+        }
+        Ok(())
+    }
+    async fn focus(
+        &mut self,
+        ws: &Workspace,
+        path: &str,
+        tx: &watch::Sender<Revision>,
+    ) -> Result<()> {
+        let f = ws.registered(Path::new(path))?;
+        ensure!(
+            ws.progress()?.available(&ws.manifest, f) || ws.read(f).is_ok(),
+            "Level is locked"
+        );
+        ws.materialize(f, &Api::new(&ws.manifest.server)?).await?;
+        self.select(ws, f.path.clone(), tx)?;
+        let _ = self.emit("editor", json!({"show":f.path}));
+        Ok(())
+    }
+}
+async fn serve(ws: Arc<Workspace>, listener: UnixListener) -> Result<()> {
+    let (tx, mut messages) = mpsc::channel(32);
+    let (input, rx) = watch::channel(Revision::default());
+    let (out, mut results) = mpsc::channel(1);
+    let job = tokio::spawn(worker(ws.clone(), rx, out));
+    let mut count = 0;
+    let mut room = Room::default();
+    let mut poll = tokio::time::interval(Duration::from_millis(250));
+    loop {
+        tokio::select! {
+            incoming=listener.accept()=>{count+=1;tokio::spawn(peer(count,incoming?.0,tx.clone()));},
+            Some(r)=messages.recv()=>{
+                if r.msg.is_null(){let editor=room.clients.get("editor").is_some_and(|v|v.0==r.peer);room.clients.retain(|_,v|v.0!=r.peer);
+                    if room.clients.is_empty(){break}
+                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&input)?;}}continue}
+                let answer=room.request(&ws,&r,&input).await;
+                if let Err(e)=answer{let _=r.reply.try_send(json!({"error":e.to_string()}));}
+                else if !room.clients.values().any(|v|v.0==r.peer){let _=r.reply.try_send(json!({"ok":true}));}
+            },
+            result=results.recv()=>{
+                let Some((rev,result))=result else{break};
+                if rev.path!=room.active || rev.version!=room.version {continue}
+                match result{Ok(c)=>{room.checked=Some(c);room.publish(room.view());},Err(e)=>room.publish(json!({"path":room.active,"version":room.version,"error":e.to_string()}))}
+            },
+            _=poll.tick(),if !room.active.is_empty() && room.version.is_none()=>{
+                let f=ws.registered(Path::new(&room.active))?;
+                if let Ok(text)=ws.read(f) && room.disk.as_ref()!=Some(&text){room.select(&ws,f.path.clone(),&input)?;}
+            }
+        }
+    }
+    drop(input);
+    job.await?
+}
