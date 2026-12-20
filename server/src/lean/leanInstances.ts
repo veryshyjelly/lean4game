@@ -37,7 +37,8 @@ export function startInstance(
 ): LeanInstance {
   const child = spawnGame(
     gamePath,
-    ['lake', 'serve', '--'],
+    // Clients schedule edits; don't debounce completed diagnostics again in Lean.
+    ['lake', 'serve', '--', '-Dserver.reportDelayMs=0'],
     sharedGameServerMount,
   )
 
@@ -123,7 +124,7 @@ export function stopInstance(id: string): boolean {
 }
 
 // Stops the instances of players who have left without stopping their instance, e.g. by
-// closing the tab, and forgets instances which have exited a while ago
+// disconnecting a terminal, and forgets instances which exited a while ago
 setInterval(() => {
   const now = Date.now()
   for (const instance of instances.values()) {
