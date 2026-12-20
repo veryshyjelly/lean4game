@@ -51,10 +51,18 @@ Use `proofs` for Reintroduction to Proofs and `proofs-verbose` for its Verbose v
 Reopening a renamed game reuses its trusted proof folder in place.
 
 The defaults are `~/Lean4GameProofs` and `http://127.0.0.1:8000`. Use the short
-name from `ls`. Games are listed alphabetically. Open an existing trusted workspace again to migrate its game key without changing proof paths or progress. Choose a different workspace base for a name collision. Changing the
-base does not move existing proofs. `config` (also `configure`) stores settings
-under `$XDG_CONFIG_HOME/lean4game` or `~/.config/lean4game`. Pass `--server`
-to `open` or `ls` for a one-command override. Existing workspaces keep their exact server URL; use a new workspace base to switch servers.
+name from `ls`. Changing the library base does not move existing proofs.
+`config` (also `configure`) stores defaults under `$XDG_CONFIG_HOME/lean4game`
+or `~/.config/lean4game`.
+
+- `config --server URL` sets the default for `ls` and `open`. Reopen a game
+  to apply it. `ls --server URL` just queries the catalog.
+- `open nng4 --server URL` switches the existing NNG workspace without changing
+  the default. `check`, the terminal and the editor use the last successfully
+  opened server. Run `open nng4` to return to the default.
+- Switching starts a new Lean session for the active proof, including unsaved
+  edits. If the new server cannot load the game, the previous selection remains.
+  Use a separate `--workspace` if two unrelated games share a short name.
 
 Run `lean4game` in the opened project's terminal to play. If the `zed` command
 is unavailable, open the printed folder and proof in your preferred editor.
@@ -161,13 +169,12 @@ other client disconnects. Do not force-stop the host while playing.
 
 ## Files and trust
 
-- Choose the server explicitly. For another deployment, substitute its HTTPS
-  server root and short name, and use a different proof directory.
-  `open` fetches the game graph and creates only the starting proof. `check`, `tui` and `lsp` send the selected proof, its level,
+- `open` fetches the game graph and creates the resume proof if needed.
+  `check`, `tui` and `lsp` send the selected proof, its level,
   inventory and difficulty, not the rest of the folder.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
-  Repeating it refreshes the mapping without renaming existing paths or replacing solutions. Close both clients before refreshing. Unrelated files
-  are not adopted. Restore a renamed proof to its original path to check it.
+  Reopening preserves existing paths and solutions for matching worlds and
+  level numbers. Unrelated files are not adopted. Restore a renamed proof to its original path to check it.
 - `~/.lean4game` holds a separate trusted copy and local session sockets. A changed
   manifest, moved workspace or lost trust record may require opening a fresh
   directory and copying your own proofs and progress into it. Do not copy a
