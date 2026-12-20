@@ -2,7 +2,7 @@
 use crate::{
     api::Api,
     coordinator::{COMMANDS, Client},
-    language,
+    highlighting, language,
     player::Checked,
     workspace::{Workspace, question},
 };
@@ -64,6 +64,10 @@ async fn request(
     let Some(c) = &doc.checked else {
         return Value::Null;
     };
+    if method == "textDocument/semanticTokens/full" {
+        let data = highlighting::tokens(&doc.text, &highlighting::tactics(c));
+        return json!({"data":data});
+    }
     if method == "textDocument/codeAction" {
         if doc.text.trim_start().starts_with("--")
             || p["context"]["only"].as_array().is_some_and(|a| {
@@ -95,6 +99,15 @@ async fn request(
     };
     json!({"contents":{"kind":"plaintext","value":text}})
 }
+async fn refresh_tokens(out: &mut Stdout, serial: &mut u64) -> Result<()> {
+    *serial += 1;
+    lsp::write(
+        out,
+        &json!({"jsonrpc":"2.0","id":*serial,"method":"workspace/semanticTokens/refresh"}),
+    )
+    .await
+}
+
 pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     // A read must never be cancelled part-way through a Content-Length frame.
     let (tx, mut messages) = mpsc::channel(16);
@@ -111,6 +124,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     let mut docs = HashMap::<String, Doc>::new();
     let mut snippets = false;
     let mut show = false;
+    let mut refresh = false;
     let mut serial = 0u64;
     let mut shutdown = false;
     loop {
@@ -124,6 +138,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                         doc.checked=None;
                         publish(&mut out,doc,true).await?;
                     }
+                    if refresh {refresh_tokens(&mut out, &mut serial).await?;}
                     continue;
                 }
                 if let Some(error)=v["error"].as_str(){lsp::write(&mut out,&json!({"jsonrpc":"2.0","method":"window/showMessage","params":{"type":1,"message":error}})).await?;}
@@ -131,7 +146,13 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     serial+=1;lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":serial,"method":"window/showDocument","params":{"uri":uri.as_str(),"takeFocus":true}})).await?;
                 }
                 if let Some(doc)=v["path"].as_str().and_then(|path|docs.get_mut(path)) && v["version"]==doc.version && !v["checked"].is_null(){
-                    doc.checked=Some(serde_json::from_value(v["checked"].clone())?);publish(&mut out,doc,false).await?;
+                    let next = serde_json::from_value(v["checked"].clone())?;
+                    // Zed may have requested tokens before the first check returned.
+                    let changed = refresh && doc.checked.as_ref().is_none_or(|prev|
+                        highlighting::tactics(prev) != highlighting::tactics(&next));
+                    doc.checked=Some(next);
+                    publish(&mut out,doc,false).await?;
+                    if changed {refresh_tokens(&mut out, &mut serial).await?;}
                 }
                 continue
             }
@@ -156,7 +177,8 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 snippets =
                     caps["textDocument"]["completion"]["completionItem"]["snippetSupport"] == true;
                 show = caps["window"]["showDocument"]["support"] == true;
-                json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},"hoverProvider":true,"completionProvider":{"triggerCharacters":["\\"]},"codeActionProvider":{"codeActionKinds":["refactor.rewrite"]},"executeCommandProvider":{"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}}})
+                refresh = caps["workspace"]["semanticTokens"]["refreshSupport"] == true;
+                json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},"hoverProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["function"],"tokenModifiers":[]},"full":true},"completionProvider":{"triggerCharacters":["\\"]},"codeActionProvider":{"codeActionKinds":["refactor.rewrite"]},"executeCommandProvider":{"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}}})
             }
             "shutdown" => {
                 shutdown = true;
@@ -231,7 +253,10 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 Value::Null
             }
-            "textDocument/hover" | "textDocument/completion" | "textDocument/codeAction" => {
+            "textDocument/hover"
+            | "textDocument/completion"
+            | "textDocument/codeAction"
+            | "textDocument/semanticTokens/full" => {
                 request(
                     file.as_ref().and_then(|path| docs.get(path)),
                     method,

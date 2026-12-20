@@ -101,7 +101,7 @@ fn locals<'a>(c: &'a Checked, text: &str, line: usize) -> Vec<(&'a str, &'a str)
         .flat_map(|h| h.names.iter().map(|name| (name.as_str(), h.ty.as_str())))
         .collect()
 }
-fn ident(c: char) -> bool {
+pub(crate) fn ident(c: char) -> bool {
     c.is_alphanumeric() || "_'.!?".contains(c)
 }
 fn namespace(name: &str) -> &str {
