@@ -10,6 +10,14 @@ use ratatui::{
 use serde_json::Value;
 use std::{collections::HashSet, time::Duration};
 
+pub(crate) fn display_name(tile: &Value) -> &str {
+    tile["displayName"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .or_else(|| tile["name"].as_str())
+        .unwrap_or_default()
+}
+
 fn gloss(name: &str) -> &'static str {
     match name {
         "rfl" => "Close equal expressions",
@@ -130,10 +138,7 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
         }
         let selected = i == selected;
         let id = tile["name"].as_str().unwrap();
-        let name = tile["displayName"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or(id);
+        let name = display_name(tile);
         let summary = tile["altTitle"].as_str().unwrap_or("").trim();
         let style = if selected {
             Style::new().bold().black().on_cyan()
@@ -195,10 +200,7 @@ pub async fn detail(
     let (kind, item) = *items(c, filter).get(selected).context("No item")?;
     let id = item["name"].as_str().unwrap();
     let doc = tokio::time::timeout(Duration::from_secs(2), documentation(ws, kind, id)).await??;
-    let name = item["displayName"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .unwrap_or(id);
+    let name = display_name(item);
     let mut lines = vec![Line::styled(clean(name), Style::new().cyan().bold())];
     if let Some(signature) = doc["statement"].as_str().filter(|s| !s.is_empty()) {
         lines.push(Line::default());

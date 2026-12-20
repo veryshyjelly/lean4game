@@ -161,7 +161,7 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
             .filter(|(k, t)| {
                 t["new"] == true || (*k == "theorem" && t["name"] == c.data["statementName"])
             })
-            .filter_map(|(_, t)| t["name"].as_str())
+            .map(|(_, tile)| inventory_view::display_name(tile))
             .collect::<Vec<_>>();
         if !earned.is_empty() {
             lines(&mut out, "\nUNLOCKED", Color::Cyan);
@@ -911,6 +911,25 @@ mod tests {
         dock.open_map(&ws);
         let levels = render(&ws, &mut dock, 30, 9);
         assert!(levels.contains("W WORLD  0/1") && levels.contains("› 01 Level"));
+    }
+
+    #[test]
+    fn unlocked_uses_inventory_labels_for_the_statement_and_new_items() {
+        let (ws, mut dock) = fixture();
+        let c = dock.checked.as_mut().unwrap();
+        c.result.completed = true;
+        c.result.steps[0].goals.clear();
+        c.data = json!({
+            "statementName": "MyNat.zero_ne_one",
+            "theorems": [
+                {"name":"MyNat.zero_ne_one", "displayName":"zero_ne_one"},
+                {"name":"MyNat.zero_ne_succ", "displayName":"zero_ne_succ", "new":true}
+            ],
+            "definitions": [{"name":"fallback", "displayName":"", "new":true}]
+        });
+        let chat = render(&ws, &mut dock, 58, 20);
+        assert!(chat.contains("zero_ne_one · zero_ne_succ · fallback"));
+        assert!(!chat.contains("MyNat."));
     }
 
     #[test]
