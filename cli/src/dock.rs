@@ -348,7 +348,9 @@ impl Dock {
                 let choices = self.choices(ws, c);
                 self.selected = self.selected.min(choices.len().saturating_sub(1));
                 if self.tab == Tab::Inventory {
-                    heading = format!("{} · {} items", ws.manifest.game, choices.len());
+                    let count = choices.len();
+                    let noun = if count == 1 { "item" } else { "items" };
+                    heading = format!("{} · {count} {noun}", ws.manifest.game);
                     footer = if self.search {
                         format!("/ {}▏", self.filter)
                     } else {
@@ -703,10 +705,12 @@ mod tests {
         assert!(render(&ws, &mut dock, 8, 2).contains("Resize"));
         dock.switch(Tab::Inventory);
         let inv = render(&ws, &mut dock, 23, 10);
+        assert!(inv.contains("1 item "));
         assert!(inv.contains("rw") && !inv.contains("secret") && inv.contains("Search"));
         assert_eq!(dock.hits[..2], [Some(0), Some(0)]);
         dock.filter = "x".into();
-        assert!(render(&ws, &mut dock, 35, 10).contains("No available"));
+        let empty = render(&ws, &mut dock, 35, 10);
+        assert!(empty.contains("0 items") && empty.contains("No available"));
         dock.switch(Tab::Map);
         assert!(render(&ws, &mut dock, 30, 9).contains("◉ W  0/1"));
     }
