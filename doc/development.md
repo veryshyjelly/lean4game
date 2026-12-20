@@ -87,6 +87,32 @@ Cantor. Only main uploads the app archive. No login is needed to fetch the
 base. On upgrades, review the base digest, locks, Dockerfile and workflow;
 refresh infrastructure approvals separately before deployment.
 
+### PR checks and the private build cache
+
+PR checks use the **whole merge diff**, not the last commit. Documentation
+alone skips the builds. CLI code runs the native and TestGame checks; game
+sources run the ARM64 job. Shared code, workflow edits, dependency inputs
+used by both jobs, and unrecognized paths run both. Every main push runs
+both jobs. ARM64 always tests all twelve games, including on a cache hit.
+
+`Dockerfile` gives each game a stage based on the same engine. Two locked
+BuildKit mounts limit compilation to two games at a time; they contain no
+outputs. Each game's actual outputs are normal layers. If adding a game,
+update `community.json`, add a stage and matching final `COPY --link`, and
+update the catalog count in `runtime.mjs`. Changes to the engine, toolchain
+or shared allowlists can invalidate all games.
+
+`docker.io/veryshyjelly/lean4game-cache:arm64` is a **private BuildKit
+cache**, not a deployable image. Intermediate layers can contain source.
+Same-repository PRs and main import it with `DOCKERHUB_READ_TOKEN` (read
+only). Forks and Dependabot build without credentials. A missing cache is a
+cold build. Only main stages a `mode=max` OCI cache locally and publishes it
+with `DOCKERHUB_TOKEN` (read/write) after runtime verification and packaging.
+The publisher checks Docker Hub metadata and requests a private repository
+if absent; it never pushes to a public repository. If account permissions
+prevent creation, create `veryshyjelly/lean4game-cache` as private and rerun
+the main job. Deleting the cache does not affect installed games or releases.
+
 ## Updating Lean version
 
 1. make sure `lean-i18n` has been updated

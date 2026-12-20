@@ -10,7 +10,24 @@ concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      checks: ${{ steps.paths.outputs.checks }}
+      runtime: ${{ steps.paths.outputs.runtime }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/ci/changes.sh | tee -a "$GITHUB_OUTPUT"
+        shell: bash
   checks:
+    needs: changes
+    if: needs.changes.outputs.checks == 'true'
     name: CLI, server and Lean
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -22,6 +39,8 @@ jobs:
       - run: docker build --target package-linux .
       - run: docker compose run --rm --build checks
   runtime:
+    needs: changes
+    if: needs.changes.outputs.runtime == 'true'
     name: ARM64 runtime
     env:
       LEAN_BASE: docker.io/veryshyjelly/lean-base@sha256:397c52b8f6d2e978e2e5abc77d32e80917598395b99e095e89ebd60e59a8bf05
@@ -59,20 +78,43 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
           df -h "$RUNNER_TEMP"
+      - name: Enable private cache reads for trusted builds
+        id: cache
+        if: >-
+          github.repository == 'veryshyjelly/lean4game' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) &&
+          github.actor != 'dependabot[bot]'
+        env:
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_READ_TOKEN }}
+        run: python3 .github/ci/cache.py read
       - name: Build the ARM64 server and game sources against the public Lean base
+        env:
+          CACHE_REF: ${{ steps.cache.outputs.ref }}
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^docker\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
           docker buildx create --name lean-builder --driver docker-container --use
+          cache=()
+          if [[ -n $CACHE_REF ]]; then
+            cache+=(--cache-from "type=registry,ref=$CACHE_REF")
+          fi
+          # Stage all intermediate records locally. No registry write credentials
+          # are available during the build or while running the candidate.
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF == refs/heads/main ]]; then
+            cache+=(--cache-to "type=local,dest=$RUNNER_TEMP/cache,mode=max,oci-mediatypes=true,image-manifest=true")
+          fi
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore Cargo.toml Cargo.lock \
-            shared cli/Cargo.toml cli/src cli/unicode server/Cargo.toml server/src lean games catalog \
+            shared cli/Cargo.toml server/Cargo.toml server/src lean games catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target app \
-              --build-arg LEAN_BASE="$LEAN_BASE" \
+              --build-arg LEAN_BASE="$LEAN_BASE" "${cache[@]}" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
           docker buildx rm lean-builder
           du -sh "$RUNNER_TEMP/runtime"
+      - name: Clear cache reader credentials
+        if: always() && steps.cache.outputs.ref != ''
+        run: docker logout docker.io
       - name: Load the OCI layout for testing
         timeout-minutes: 15
         run: |
@@ -102,6 +144,7 @@ jobs:
             --tmpfs /tmp -e LEAN4GAME_OFFLINE_TOOLCHAIN=true \
             lean4game:verify /test/node /test/runtime.mjs
       - name: Package verified OCI blobs for Cantor
+        if: github.event_name == 'push'
         timeout-minutes: 10
         run: |
           set -euo pipefail
@@ -113,6 +156,13 @@ jobs:
             -cf ../lean4game.tar index.json oci-layout blobs
           test "$(stat -c %s ../lean4game.tar)" -lt "$((12 * 1024**3 - 1024**2))"
           skopeo inspect --config "oci-archive:$RUNNER_TEMP/lean4game.tar" | cmp - ../config.json
+      - name: Publish the verified private cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game'
+        env:
+          HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          trap 'docker logout docker.io' EXIT
+          python3 .github/ci/cache.py publish
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
         with:
