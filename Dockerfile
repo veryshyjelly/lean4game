@@ -128,7 +128,7 @@ RUN --network=none cd server/lean && test "$(cat lean-toolchain)" = "$(cat /judg
     mkdir .lake && ln -s /judge/.lake/packages .lake/packages && lake build
 
 # Validate every lock before any game builds. Only the allowlists flow into
-# the game stages, so a source edit doesn't invalidate the other eleven.
+# the game stages, so a source edit doesn't invalidate the other games.
 FROM engine AS plan
 COPY catalog/community.json /catalog.json
 RUN --network=none --mount=type=bind,source=games,target=/app/server/bundled-games \
@@ -177,6 +177,10 @@ FROM game AS game-proofs-verbose
 COPY --chown=player:player games/proofs-verbose/ server/bundled-games/proofs-verbose/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
+FROM game AS game-quantum
+COPY --chown=player:player games/quantum/ server/bundled-games/quantum/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
 FROM game AS game-robo
 COPY --chown=player:player games/robo/ server/bundled-games/robo/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
@@ -184,6 +188,10 @@ RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.
 FROM game AS game-stg4
 COPY --chown=player:player games/stg4/ server/bundled-games/stg4/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-vector
+COPY --chown=player:player games/vector/ server/bundled-games/vector/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
 FROM game AS game-verify
 COPY --chown=player:player games/verify/ server/bundled-games/verify/
@@ -201,8 +209,10 @@ COPY --link --from=game-nng4 /app/server/bundled-games/ /app/server/bundled-game
 COPY --link --from=game-number-theory /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-proofs /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-proofs-verbose /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-quantum /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-robo /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-stg4 /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-vector /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-verify /app/server/bundled-games/ /app/server/bundled-games/
 RUN --network=none for binding in server/bindings/*; do \
     test -s "server/bundled-games/${binding##*/}/.lake/gamedata/game.json" || exit 1; done

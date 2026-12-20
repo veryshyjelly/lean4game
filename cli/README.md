@@ -46,7 +46,7 @@ lean4game config --server http://127.0.0.1:8000
 ```
 
 Bundled IDs: `analysis`, `geometry`, `knights`, `linalg`, `logic`, `nng4`,
-`number-theory`, `proofs`, `proofs-verbose`, `robo`, `stg4`, `verify`.
+`number-theory`, `proofs`, `proofs-verbose`, `quantum`, `robo`, `stg4`, `vector`, `verify`.
 Use `proofs` for Reintroduction to Proofs and `proofs-verbose` for its Verbose variant.
 Reopening a renamed game reuses its trusted proof folder in place.
 
