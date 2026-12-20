@@ -46,7 +46,8 @@ COPY shared/src/*.rs shared/src/
 FROM sources AS quick-checks
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
-    cargo test --workspace --locked && cargo build --workspace --locked && \
+    cargo test --workspace --locked && \
+    cargo build --locked -p lean4game && cargo build --locked -p lean4game-server && \
     mkdir /out && cp target/debug/lean4game target/debug/lean4game-server /out/
 
 CMD ["/out/lean4game", "--version"]
