@@ -54,4 +54,12 @@ if __name__ == '__main__':
     token = hub('auth/token', method='POST', identifier=OWNER, secret=os.environ['HUB_TOKEN'])['access_token']
     ensure_public(token)
     if sys.argv[1] == 'readme':
-        hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=quick_start())
+        # A registry push token may not have permission to edit Hub metadata.
+        # Only the overview is optional; authentication and visibility checks above are not.
+        try:
+            hub(f'{REPOS}/{NAME}', token, 'PATCH', full_description=quick_start())
+        except HTTPError as error:
+            if error.code != 403:
+                raise
+            print('::warning::Docker Hub denied the README update (HTTP 403); '
+                  'the verified image is published, but the overview was not updated.')
