@@ -82,19 +82,26 @@ catalog/check.sh lean4game-local
 
 This checks the read-only mounts, Cslib imports, every game's first-level
 proof request, the NNG tutorial solution and metrics with networking off.
-CI runs the same checks on the final OCI image before packaging it for
-Cantor. Only main uploads the app archive. No login is needed to fetch the
-base. On upgrades, review the base digest, locks, Dockerfile and workflow;
-refresh infrastructure approvals separately before deployment.
+The ARM64 job runs the same checks before publishing. No login is needed to
+fetch the base. On upgrades, review the base digest, locks, Dockerfile and
+workflow; refresh infrastructure approvals separately before deployment.
 
 ### Public player image and GitHub Releases
 
-`public.yml` tests the installer on ARM64 PRs that affect the clients. Only a
-successful `test.yml` **push** run for the current `main` commit in this repo
-can trigger release. The publisher downloads that run's exact OCI artifact,
-checks its revision and platform, then adds one `/opt/lean4game` layer. The
-private deployment still uses the original verified OCI image. Players can install from the image without GitHub access. No cache blobs are
-copied into the player kit.
+`public.yml` checks the installer on relevant pull requests. On upstream `main`
+pushes, `test.yml` adds one `/opt/lean4game` layer to the locally loaded ARM64
+runtime, verifies the layer ancestry and tests all twelve games offline on that
+final image. The same runner pushes the tested revision to Docker Hub. It checks
+the pushed digest against an anonymous registry read. There is no server image
+archive or second runtime download in GitHub Actions.
+
+After both required jobs pass, a separate job checks the revision digest and
+current `main` before promoting the same manifest to `:latest`. The successful
+`Docker Hub sha256:…` job records the digest in the Actions jobs API. Private hosts
+should consume `docker.io/veryshyjelly/lean4game@sha256:<digest>` after review,
+not a GitHub Actions artifact or the mutable cache. Publishing a public image
+does not deploy it or change private access controls. Only the CLI and editor
+downloads pass through short-lived GitHub Actions artifact storage.
 
 Both CLI archives, the Zed extension and the combined kit are built from that
 same commit. The workflow tests the downloads offline. A separate trusted
@@ -124,8 +131,8 @@ docker run --rm --network none --read-only --tmpfs /tmp:exec \
 as public manually. An existing private repository will not be converted.
 The publisher checks anonymous manifest access on the commit tag before
 promoting `latest`, then mirrors the README section above “Hosting with Docker”.
-Retry the publishing workflow while its upstream artifact is available;
-otherwise rerun verification on current main.
+If promotion fails, rerun failed jobs on current main. If the one-day client
+downloads expired, rerun the complete workflow on current main.
 
 ### PR checks and the public build cache
 
