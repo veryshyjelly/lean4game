@@ -8,8 +8,14 @@ and automatic startup, see the [Zed extension](../zed/README.md).
 
 ## Install
 
-Follow the [local quick start](../README.md#play-locally) to pull the ARM64
-image and start the server named `lean4game`. In a host terminal:
+Follow the [quick start](../README.md#play-locally) to run the local server and
+install the combined kit. For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
+(Apple Silicon) or `lean4game-linux-arm64.tar.gz` (Linux ARM64 glibc) from
+[GitHub Releases](https://github.com/veryshyjelly/lean4game/releases/latest).
+Check `SHA256SUMS`, extract the archive to a fresh directory, then run
+`sh install.sh` in that directory. Both include the terminal and language server.
+
+Alternatively, install from a running container without downloading anything else:
 
 ```sh
 kit=$(mktemp -d)
@@ -19,10 +25,9 @@ export PATH="$HOME/.local/bin:$PATH"
 lean4game ls
 ```
 
-The CLI, terminal and language server share one native executable. The local
-server needs Docker, the client itself doesn't. If you already have a trusted
-standalone archive for your OS and CPU, extract it to a fresh directory and run
-`sh install.sh` there instead. The standalone archive doesn't include Zed.
+The local server needs Docker, the client itself does not. If you already have
+access to a trusted server, set `lean4game config --server https://your-server`
+before opening your first game.
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
 and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to change the install prefix. Close both

@@ -1,15 +1,21 @@
 ---
-name: Software bugs and features
-about: Raise issues regarding the software powering the Lean Game Server
-title: ''
-labels: ''
-assignees: ''
+name: Lean4Game bug or feature
+about: Report a problem with the CLI, Zed extension, Docker image or server
 ---
 
-<!--
-Please use this form only to report issues regarding the leangame software, not regarding contents of individual games.  It may be worth checking first whether the bug you want to report or the feature you'd like to request is still/already present in the development version of leangame at:
+<!-- For vulnerabilities, follow SECURITY.md instead of posting details here.
+For questions about a game’s content, contact its maintainer. -->
 
-    https://adam-dev.math.hhu.de/
+## What happened or what would you like to change?
 
-In case of a server outage of security issues, please also email us at adam@math.hhu.de.
--->
+## How to reproduce
+
+## Environment
+
+- OS and CPU:
+- `lean4game --version` and release tag:
+- Docker image tag or digest:
+- Zed version (if applicable):
+- Game, world and level:
+
+<!-- Redact credentials, session IDs, private hostnames and personal data from logs. -->

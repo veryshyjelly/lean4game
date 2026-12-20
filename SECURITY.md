@@ -1,12 +1,13 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+Use the [latest matching release](https://github.com/veryshyjelly/lean4game/releases/latest)
+of the Docker image, CLI and extension. Bind the API to loopback; remote
+installations require separate access controls. Never disable the proof sandbox.
 
-We only support the latest version of the game server. Older versions are encouraged to stay updated.
+## Reporting a vulnerability
 
-## Reporting a Vulnerability
-
-Please use the github feature to report a security vulnerability ([report vulnerability](https://github.com/leanprover-community/lean4game/security/advisories/new))
-or email adam@math.hhu.de
-
-We will try to get back to you as soon as possible.
+Do not post exploit details, proof files, credentials or session URLs in a
+public issue. Use [private vulnerability reporting for this fork](https://github.com/veryshyjelly/lean4game/security/advisories/new)
+if available. Otherwise [contact the maintainer](https://github.com/veryshyjelly)
+to arrange a private channel before sharing details. Include the affected
+release or commit, platform and a minimal reproduction in the private report.

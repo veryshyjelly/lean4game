@@ -5,6 +5,15 @@ use the LeanGame language. The extension supplies lexical highlighting and
 starts the [companion](../cli/README.md) over stdio. Lean runs on the
 game server. **Unsaved edits to registered proof files are sent there.**
 
+## Install from GitHub Releases
+
+Already installed the [CLI](../cli/README.md#install)? Quit Zed. Download
+`lean4game-zed.tar.gz` from the [matching release](https://github.com/veryshyjelly/lean4game/releases/latest),
+verify it against `SHA256SUMS`, extract to a fresh folder and run
+`sh install-zed.sh` there. No Rust toolchain, local Lean or extension build is
+needed. Restart Zed with `lean4game` on PATH. If you used the combined kit's
+`--zed` option, skip straight to [playing](#play-and-check-the-installation).
+
 ## Install from the image
 
 Start the [local server](../README.md#play-locally). Quit Zed and run the
