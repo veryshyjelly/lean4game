@@ -38,10 +38,10 @@ def quick_start():
     text, separator, _ = Path('README.md').read_text().partition('## Hosting with Docker')
     if not separator or 'docker cp lean4game:' not in text or len(text) > 25000:
         raise SystemExit('Expected a self-contained Docker Hub quick start')
-    # Docker Hub needs ordinary Markdown rather than GitHub's picture markup.
-    text = re.sub(r'<a href="doc/media/intro\.mp4[^"]*">\s*<picture>.*?</picture>\s*</a>',
+    # Docker Hub needs ordinary Markdown instead of GitHub’s native video player.
+    text = re.sub(r'^https://github\.com/user-attachments/assets/[a-f0-9-]+$',
                   '[![Play the Lean4Game intro](doc/media/intro.webp)](doc/media/intro.mp4)',
-                  text, count=1, flags=re.DOTALL)
+                  text, count=1, flags=re.MULTILINE)
     # Relative media links work on GitHub, but not in the Docker Hub overview.
     root = f'https://github.com/{OWNER}/{NAME}'
     return (text.replace('(doc/media/README.md)', f'({root}/blob/main/doc/media/README.md)')

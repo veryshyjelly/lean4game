@@ -1,6 +1,8 @@
 # Does order matter? · 40 seconds
 
-[Intro video](intro.mp4?raw=true) · [Play locally](../../README.md#play-locally)
+https://github.com/user-attachments/assets/734ee1b2-f0f9-431a-95f2-4a5555c83c6b
+
+[Play locally](../../README.md#play-locally)
 
 Two dots and three dots make five, whichever group comes first. Can you prove
 that swapping **any** two natural numbers leaves their sum unchanged?

@@ -3,12 +3,7 @@
 **Learn Lean 4 by solving small proofs in your editor.** Write a tactic, see what
 changed in the terminal, and unlock the next level when Lean checks your proof.
 
-<a href="doc/media/intro.mp4?raw=true">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="doc/media/intro.png">
-    <img src="doc/media/intro.webp" alt="Play the 40-second intro: prove a + b = b + a in Zed, follow the goals in the terminal, and unlock add_comm in the Natural Number Game.">
-  </picture>
-</a>
+https://github.com/user-attachments/assets/734ee1b2-f0f9-431a-95f2-4a5555c83c6b
 
 [Quick start](#play-locally) · [Intro transcript](doc/media/README.md) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
