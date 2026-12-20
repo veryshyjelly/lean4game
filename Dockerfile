@@ -76,6 +76,27 @@ RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
 FROM scratch AS archive
 COPY --from=package-linux /tmp/lean4game.tar.gz /
 
+# Optional cross build. Zig supplies the system library definitions except iconv.
+FROM sources AS package-darwin
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip && \
+    pip install --break-system-packages --no-cache-dir ziglang==0.14.1 && \
+    rustup target add aarch64-apple-darwin
+COPY cli/package/darwin-cc /usr/local/bin/
+ENV CC_aarch64_apple_darwin=/usr/local/bin/darwin-cc \
+    CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/local/bin/darwin-cc \
+    MACOSX_DEPLOYMENT_TARGET=13.0
+COPY LICENSE cli/package/install.sh /package/
+COPY cli/unicode/LICENSE /package/UNICODE-LICENSE
+RUN --mount=type=secret,id=iconv,required=true,target=/tmp/sdk/libiconv.tbd \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=darwin-target,target=/src/target \
+    cargo build --release --locked -p lean4game --target aarch64-apple-darwin && \
+    install -m755 target/aarch64-apple-darwin/release/lean4game /package/ && \
+    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+
+FROM scratch AS archive-darwin
+COPY --from=package-darwin /tmp/lean4game-darwin-arm64.tar.gz /
+
 # Build the fixture once. Runtime checks must work with the network off.
 FROM toolchain AS fixture
 COPY --chown=node:node lean/ lean/

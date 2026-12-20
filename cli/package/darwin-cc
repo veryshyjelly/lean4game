@@ -1,0 +1,11 @@
+#!/bin/bash
+# cc-rs and rustc supply Clang triples. Zig needs its own spelling, once.
+set -eu
+args=()
+for arg; do
+  case $arg in
+    --target=*|-target|arm64-apple-*|aarch64-apple-*|-mmacosx-version-min=*) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec python3 -m ziglang cc -target aarch64-macos.13.0 -L/tmp/sdk "${args[@]}"

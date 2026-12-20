@@ -177,3 +177,17 @@ docker build --target archive --output "type=local,dest=$HOME/Downloads" .
 
 A Linux ARM64 build is not a macOS executable. See [development](../doc/development.md)
 for Docker tests and the trusted local fixture.
+
+On an Apple Silicon Mac with Command Line Tools, cross-build for **macOS 13+**
+using Docker. Supply only the local iconv link stub as a BuildKit secret:
+
+```sh
+docker build --target archive-darwin \
+  --secret "id=iconv,src=$(xcrun --sdk macosx --show-sdk-path)/usr/lib/libiconv.2.tbd" \
+  --output "type=local,dest=$HOME/Downloads" .
+```
+
+Use `lean4game-darwin-arm64.tar.gz` instead of `lean4game.tar.gz` in the
+installation instructions. This is a local, ad-hoc signed build, not a
+notarized distribution. Cross-compilation doesn't test macOS execution. The
+installer checks `--version` before switching your existing binary.
