@@ -26,7 +26,10 @@ impl Workspace {
         anyhow::bail!("Not inside a trusted workspace")
     }
     pub fn registered(&self, path: &Path) -> Result<&Level> {
+        // `find` and shell completion often supply ./World/file. Match the
+        // registered path lexically; never resolve parent components or links.
         let input = path.strip_prefix(&self.root).unwrap_or(path);
+        let input = input.strip_prefix(".").unwrap_or(input);
         self.manifest
             .files
             .iter()
@@ -288,6 +291,17 @@ mod tests {
         };
         let p = root.join("A/01.leangame");
         let f = ws.registered(&p)?;
+        for path in ["A/01.leangame", "./A/01.leangame", "././A/01.leangame"] {
+            assert_eq!(ws.registered(Path::new(path))?.path, f.path);
+        }
+        for path in [
+            "./../A/01.leangame",
+            "A/../A/01.leangame",
+            "./other",
+            "/A/01.leangame",
+        ] {
+            assert!(ws.registered(Path::new(path)).is_err());
+        }
         fs::write(&p, "rw [g]")?;
         assert_eq!(ws.read(f)?, "rw [g]");
         fs::hard_link(&p, root.join("other"))?;
