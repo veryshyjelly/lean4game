@@ -13,11 +13,15 @@ export -n HUB_TOKEN
 printf '%s' "$HUB_TOKEN" | docker login docker.io -u veryshyjelly --password-stdin
 case ${1:?expected revision or latest} in
   revision)
-    docker tag lean4game:player "$repo:$GITHUB_SHA"
-    docker push "$repo:$GITHUB_SHA" | tee "$RUNNER_TEMP/push.log"
-    digest=$(public_digest "$GITHUB_SHA")
-    [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
-    grep -Fq "digest: $digest" "$RUNNER_TEMP/push.log"
+    # docker push can emit Docker schema 2, which OCI-only mirrors reject.
+    # Select OCI before recording the digest; consumers must never rewrite it.
+    target="docker://docker.io/$repo:$GITHUB_SHA"
+    skopeo copy --format oci --digestfile "$RUNNER_TEMP/player.digest" \
+      docker-daemon:lean4game:player "$target"
+    digest=$(cat "$RUNNER_TEMP/player.digest")
+    [[ $digest =~ ^sha256:[0-9a-f]{64}$ && $(public_digest "$GITHUB_SHA") == "$digest" ]]
+    skopeo inspect --no-creds --raw "docker://docker.io/$repo@$digest" | \
+      jq -e '.mediaType == "application/vnd.oci.image.manifest.v1+json"'
     echo "digest=$digest" >> "$GITHUB_OUTPUT"
     skopeo copy --preserve-digests "oci:$RUNNER_TEMP/cache:latest" "docker://$CACHE_REF"
     ;;
