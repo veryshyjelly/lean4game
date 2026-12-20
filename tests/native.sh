@@ -43,5 +43,7 @@ assert.equal(progress.data.HelloWorld[1].completed,true)
 assert.deepEqual(progress.data.HelloWorld[1].proof,['rw [g]','rw [h]'])
 for(const item of ['rw','Nat.add_comm']) assert.ok(progress.inventory.includes(item))
 JS
-lean4game open testgame --no-editor | grep -F 'HelloWorld/02_'
+# The terminal remembered level one, even though it was solved.
+lean4game open testgame --no-editor | grep -F "$f"
 node /app/tests/native-terminal.mjs
+lean4game open testgame --no-editor | grep -F 'HelloWorld/02_'
