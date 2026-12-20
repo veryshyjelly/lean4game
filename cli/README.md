@@ -105,10 +105,16 @@ and Lean’s goals and hypotheses after each submitted step, even after completi
 Compound tactics such as `repeat rw [h]` produce one result per submitted step. Scroll with the wheel or
 arrow keys; click a row or press Enter to open it. Esc goes back one step.
 
-- **Map** lists world progress and prerequisites. Select a world to see its
-  levels. Locked levels are dimmed; `✓` marks completions.
-- **Inventory**: press `/` to filter. Enter accepts the
-  filter; Esc cancels it. Open an item for the game's documentation.
+- **Map** draws paths from prerequisites down to the worlds they unlock.
+  Follow a path with `↑` / `↓` or change branches with `←` / `→`. Click a
+  world or press Enter to see its levels. `✓` means complete, `◉` active,
+  `◇` open and `○` locked. In a narrow pane, **Focus** shows nearby paths
+  and keeps the other worlds accessible. Single-world games open their
+  level list directly.
+- **Inventory** groups tactics, theorems and definitions. Press `/` to
+  search by name or display symbol. Enter accepts the filter; Esc clears
+  it. Click a name or its statement, or press Enter on the selected item,
+  to open its documentation. Esc returns to the filtered list.
 - **Chat**: `h` reveals a hint. Save a completed proof, then press `n`. At forks choose a world. `p` goes back within a world,
   `r` retries, `?` shows help, and `q` quits.
 

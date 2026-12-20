@@ -42,15 +42,10 @@ fn path(ws: &Workspace, uri: &str) -> Option<String> {
     let f = ws.registered(path.strip_prefix(&ws.root).ok()?).ok()?;
     Some(f.path.clone())
 }
-pub async fn documentation(ws: &Workspace, kind: &str, name: &str) -> Result<String> {
-    let doc: Value = Api::new(&ws.manifest.server)?
+pub async fn documentation(ws: &Workspace, kind: &str, name: &str) -> Result<Value> {
+    Api::new(&ws.manifest.server)?
         .get(&["data", &ws.manifest.game, "doc", kind, name])
-        .await?;
-    Ok(["statement", "content"]
-        .iter()
-        .filter_map(|k| doc[*k].as_str())
-        .collect::<Vec<_>>()
-        .join("\n\n"))
+        .await
 }
 async fn request(
     doc: Option<&Doc>,
@@ -89,7 +84,11 @@ async fn request(
         )
         .await
         {
-            Ok(Ok(s)) => s,
+            Ok(Ok(doc)) => ["statement", "content"]
+                .iter()
+                .filter_map(|k| doc[*k].as_str())
+                .collect::<Vec<_>>()
+                .join("\n\n"),
             _ => return Value::Null,
         },
         None => return Value::Null,
