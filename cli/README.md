@@ -118,6 +118,13 @@ arrow keys; click a row or press Enter to open it. Esc goes back one step.
 - **Chat**: `h` reveals a hint. Save a completed proof, then press `n`. At forks choose a world. `p` goes back within a world,
   `r` retries, `?` shows help, and `q` quits.
 
+The terminal renders `$…$` and `$$…$$` in guides, titles and inventory docs
+as Unicode math using [techxt](https://docs.rs/techxt/). For example,
+`$\forall x \in \mathbb{R}, x^2 \geq 0$` becomes `∀x ∈ ℝ, x² ≥ 0`.
+This is text rendering, not full TeX typesetting. Formulas that report a
+conversion problem stay readable as source. Lean signatures, proofs and
+Markdown code spans stay literal.
+
 Selecting a level creates its proof if needed. With an attached editor that
 supports LSP `window/showDocument`, navigation requests that tab. Otherwise
 open the path shown in Chat. Restarting `lean4game` follows the live editor
