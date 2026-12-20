@@ -826,6 +826,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "techxt",
  "tempfile",
  "tokio",
  "url",
@@ -1510,6 +1511,48 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "techxt"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0884eef151d878489118633bb4bc9eb164a86e6aebcbb11c1af71e1ecd95c52"
+dependencies = [
+ "techy",
+ "techy-xp",
+ "unicode-width 0.2.0",
+]
+
+[[package]]
+name = "techy"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "281655e03fb33837b42232108a96894ed7ac21a3d97b04917726c54c08e1ef5d"
+dependencies = [
+ "hashbrown 0.15.5",
+ "techy-derive",
+]
+
+[[package]]
+name = "techy-derive"
+version = "0.1.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e9617266e675484b455e3b19cde3ae33ff2966240b918343c4b9e6f5758606c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "techy-xp"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "111a3309c1f05d3fff4b26401d7675920a0b45d5174e29c224d2ae510f1869a9"
+dependencies = [
+ "hashbrown 0.15.5",
+ "techy",
 ]
 
 [[package]]

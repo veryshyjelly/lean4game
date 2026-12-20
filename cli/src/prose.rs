@@ -2,6 +2,73 @@
 use crate::clean;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use ratatui::prelude::*;
+use std::{borrow::Cow, sync::LazyLock};
+use techxt::{Converter, convert::FontStyle};
+
+// Reuse the definition tables. Upright variables match the surrounding Lean
+// text, while explicit alphabets such as \mathbb still carry their meaning.
+static MATH: LazyLock<Converter> = LazyLock::new(|| {
+    Converter::builder()
+        .math_font(FontStyle::Default)
+        .build()
+        .expect("valid built-in math definitions")
+});
+
+fn math(source: &str) -> String {
+    // Do not silently drop an unknown operator or show a partially parsed proof.
+    if let Ok(output) = MATH.latex_to_text(&format!("${source}$"))
+        && output.diagnostics.is_empty()
+        && !output.text.trim().is_empty()
+    {
+        clean(output.text.trim())
+    } else {
+        clean(source)
+    }
+}
+
+// Game authors sometimes put whitespace just inside single dollars. CommonMark
+// treats those as literal text. Normalize only paired, literal dollar events,
+// leaving code, escaped dollars, and already recognized math to the parser.
+fn normalize_math(source: &str) -> Cow<'_, str> {
+    if !source.contains("$ ") && !source.contains(" $") {
+        return Cow::Borrowed(source);
+    }
+    let mut open = None;
+    let mut output = String::new();
+    let mut copied = 0;
+    for (event, range) in Parser::new_ext(source, Options::ENABLE_MATH).into_offset_iter() {
+        match event {
+            Event::Text(ref text)
+                if text.as_ref() == "$"
+                    && &source[range.clone()] == "$"
+                    && !source[..range.start].ends_with('\\') =>
+            {
+                let Some(start) = open.take() else {
+                    open = Some(range.end);
+                    continue;
+                };
+                let body = &source[start..range.start];
+                let trimmed = body.trim();
+                if trimmed.len() == body.len()
+                    || trimmed.is_empty()
+                    || source[range.end..].starts_with(|c: char| c.is_ascii_digit())
+                {
+                    continue;
+                }
+                output.push_str(&source[copied..start]);
+                output.push_str(trimmed);
+                copied = range.start;
+            }
+            Event::Text(_) | Event::SoftBreak => {}
+            _ => open = None,
+        }
+    }
+    if copied == 0 {
+        return Cow::Borrowed(source);
+    }
+    output.push_str(&source[copied..]);
+    Cow::Owned(output)
+}
 
 pub fn title(source: &str) -> String {
     render(source)
@@ -32,7 +99,8 @@ pub fn render(source: &str) -> Vec<Line<'static>> {
             rows.push(std::mem::take(line));
         }
     };
-    for event in Parser::new_ext(source, Options::ENABLE_MATH) {
+    let source = normalize_math(source);
+    for event in Parser::new_ext(&source, Options::ENABLE_MATH) {
         match event {
             Event::Start(tag) => {
                 styles.push(style);
@@ -86,7 +154,13 @@ pub fn render(source: &str) -> Vec<Line<'static>> {
             Event::Text(text) => row.push_span(Span::styled(clean(&text), style)),
             Event::Code(s) => row.push_span(Span::styled(clean(&s), style.light_magenta())),
             Event::InlineMath(s) | Event::DisplayMath(s) => {
-                row.push_span(Span::styled(clean(&s), style.yellow()))
+                let text = math(&s);
+                for (i, line) in text.lines().enumerate() {
+                    if i > 0 {
+                        finish(&mut rows, &mut row);
+                    }
+                    row.push_span(Span::styled(line.to_owned(), style.yellow()));
+                }
             }
             Event::SoftBreak => row.push_span(" "),
             Event::HardBreak => finish(&mut rows, &mut row),
@@ -127,5 +201,42 @@ mod tests {
         );
         assert!(!text.contains(['`', '\x1b', '#']) && !text.contains("docstring"));
         assert_eq!(title("**Show** `x * y * z`"), "Show x * y * z");
+    }
+
+    #[test]
+    fn nng_succ_inj_uses_readable_operators_with_or_without_padding() {
+        let text = title(
+            r"`succ_inj a b` proves $ (\operatorname{succ}(a) = \operatorname{succ}(b)) \implies a=b$. In other words, $\forall a, b \in  \mathbb{N}, ( \operatorname{succ}(a) = \operatorname{succ}(b)) \implies a=b$.",
+        );
+        assert_eq!(
+            text,
+            "succ_inj a b proves (succ(a) = succ(b)) ⟹ a = b. In other words, ∀a, b ∈ ℕ, (succ(a) = succ(b)) ⟹ a = b."
+        );
+    }
+
+    #[test]
+    fn game_math_includes_inline_and_display_notation() {
+        assert_eq!(
+            title(r"$$\frac{a+b}{2}$$ and $ x_i^2 $"),
+            "(a + b)/2 and xᵢ²"
+        );
+        assert_eq!(title(r"$x \equiv y \pmod{n}$"), "x ≡ y (mod n)");
+        assert_eq!(title(r"$\sqrt{x^2+y^2}$"), "√(x² + y²)");
+    }
+
+    #[test]
+    fn unknown_commands_code_and_prices_are_not_reinterpreted() {
+        assert_eq!(
+            title(r"$\unknown{a}$ and $\frac{a}{$"),
+            r"\unknown{a} and $\frac{a}{$"
+        );
+        assert_eq!(title(r"`$ \alpha $` and $\alpha$"), r"$ \alpha $ and α");
+        assert_eq!(title(r"\$5 and \$10"), "$5 and $10");
+        assert_eq!(title("$5 and $10"), "$5 and $10");
+        assert_eq!(
+            title("```lean\n-- $ \\forall x $\n```"),
+            r"-- $ \forall x $"
+        );
+        assert_eq!(title("unclosed $ math"), "unclosed $ math");
     }
 }
