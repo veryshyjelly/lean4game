@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run as node during image assembly. Never run the old image's server or scripts.
+# Run unprivileged during image assembly. Never run the old image's server or scripts.
 set -euo pipefail
 [[ $1 == arm64 ]] || exit 0
 cd /app/server/bundled-games
@@ -28,7 +28,7 @@ cp /catalog/community.json .
 node --input-type=module - "$stage" <<'JS'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, renameSync } from 'node:fs'
-import { gameId } from '/app/shared/api.ts'
+const aliases = new Map(Object.entries(JSON.parse(readFileSync('/catalog/aliases.json', 'utf8'))))
 const read = file => readFileSync(file, 'utf8').trim()
 const games = JSON.parse(read('community.json'))
 assert.equal(games.length, 12)
@@ -38,7 +38,7 @@ for (const parent of readdirSync(stage, { withFileTypes: true })) {
   assert(parent.isDirectory(), parent.name)
   const folder = `${stage}/${parent.name}`
   for (const entry of readdirSync(folder, { withFileTypes: true })) {
-    const id = gameId(entry.name)
+    const id = aliases.get(entry.name) ?? entry.name
     assert(entry.isDirectory() && games.includes(id) && !existsSync(id), `Unexpected or duplicate game: ${id}`)
     renameSync(`${folder}/${entry.name}`, id)
   }

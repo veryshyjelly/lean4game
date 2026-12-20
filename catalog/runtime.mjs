@@ -5,13 +5,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 
 assert.notEqual(process.env.NO_BWRAP, 'true')
-assert.equal(process.env.NODE_ENV, 'production')
+assert.equal(process.env.LEAN4GAME_OFFLINE_TOOLCHAIN, 'true')
 // A stale installation must neither duplicate nor override the bundled game.
 const games = await mkdtemp('/tmp/lean4game-catalog-')
 const collision = `${games}/nng4/.lake/gamedata`
 await mkdir(collision, { recursive: true })
 await writeFile(`${collision}/game.json`, '{}')
-const server = spawn(process.execPath, ['server/dist/index.js'], {
+const server = spawn('lean4game-server', [], {
   stdio: 'inherit', env: { ...process.env, GAMES_DIR: games, LEAN4GAME_METRICS: 'true' },
 })
 const base = `http://127.0.0.1:${process.env.PORT ?? 8000}`

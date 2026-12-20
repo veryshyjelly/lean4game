@@ -3,16 +3,10 @@ pub mod lsp;
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 
-const RENAMES: &[(&str, &str)] = &[
-    ("realanalysisgame", "analysis"),
-    ("knightsandknaves-lean4game", "knights"),
-    ("linearalgebragame", "linalg"),
-    ("lean4game-logic", "logic"),
-    ("numbertheorygame", "number-theory"),
-    ("reintroductiontoproofs", "proofs"),
-    ("verbosereintroductiontoproofs", "proofs-verbose"),
-    ("programverificationgame", "verify"),
-];
+use std::{collections::BTreeMap, sync::LazyLock};
+static RENAMES: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../catalog/aliases.json")).expect("bundled game aliases")
+});
 
 pub fn game_id(id: &str) -> Result<&str> {
     let valid = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_';
@@ -21,13 +15,13 @@ pub fn game_id(id: &str) -> Result<&str> {
             && id.bytes().all(|b| valid(b) || matches!(b, b'.' | b'-')),
         "Expected a short game name"
     );
-    Ok(RENAMES
-        .iter()
-        .find(|(old, _)| *old == id)
-        .map_or(id, |p| p.1))
+    Ok(RENAMES.get(id).copied().unwrap_or(id))
 }
 pub fn previous_id(id: &str) -> Option<&'static str> {
-    RENAMES.iter().find(|(_, short)| *short == id).map(|p| p.0)
+    RENAMES
+        .iter()
+        .find(|(_, short)| **short == id)
+        .map(|p| *p.0)
 }
 pub fn valid_world(s: &str) -> bool {
     !s.trim().is_empty() && !s.contains(['/', '\\', '"']) && !s.contains(char::is_control)
@@ -152,7 +146,7 @@ mod tests {
         for bad in ["", "a/b", "-x", "..", "a\n", "Hello"] {
             assert!(game_id(bad).is_err())
         }
-        for &(old, id) in RENAMES {
+        for (&old, &id) in RENAMES.iter() {
             assert_eq!(game_id(old).unwrap(), id);
             assert_eq!(previous_id(id), Some(old))
         }

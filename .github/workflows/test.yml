@@ -81,8 +81,8 @@ jobs:
           (while sleep 45; do df -h "$RUNNER_TEMP"; done) &
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore package.json package-lock.json \
-            shared cli/package.json server/package.json server/tsconfig.json lean/lean-toolchain server/src catalog \
+          git archive "$GITHUB_SHA" -- Dockerfile .dockerignore Cargo.toml Cargo.lock \
+            shared cli/Cargo.toml cli/src cli/unicode server/Cargo.toml server/src lean/lean-toolchain catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
             docker buildx build --platform linux/arm64 --provenance=false --target runtime \
               --build-arg LEAN_BASE="$LEAN_BASE" \
@@ -130,11 +130,15 @@ jobs:
 
       - name: Verify all 12 games offline with Bubblewrap and read-only app files
         run: |
+          helper=$(docker create node:26-trixie-slim)
+          docker cp "$helper:/usr/local/bin/node" "$RUNNER_TEMP/node"
+          docker rm "$helper"
           docker run --rm --init --network none --cap-drop ALL --read-only \
+            -v "$RUNNER_TEMP/node:/test/node:ro" -v "$PWD/catalog/runtime.mjs:/test/runtime.mjs:ro" \
             --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp -e LEAN4GAME_OFFLINE_TOOLCHAIN=true \
-            lean4game:verify node catalog/runtime.mjs
+            lean4game:verify /test/node /test/runtime.mjs
       - name: Package verified OCI blobs for Cantor
         timeout-minutes: 10
         run: |

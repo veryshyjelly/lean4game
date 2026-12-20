@@ -1,0 +1,10 @@
+{
+  "realanalysisgame": "analysis",
+  "knightsandknaves-lean4game": "knights",
+  "linearalgebragame": "linalg",
+  "lean4game-logic": "logic",
+  "numbertheorygame": "number-theory",
+  "reintroductiontoproofs": "proofs",
+  "verbosereintroductiontoproofs": "proofs-verbose",
+  "programverificationgame": "verify"
+}

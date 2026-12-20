@@ -87,6 +87,7 @@ CMD ["npm", "test"]
 FROM rust:1.92-slim-bookworm AS sources
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
+COPY catalog/aliases.json catalog/
 COPY cli/Cargo.toml cli/
 COPY server/Cargo.toml server/
 COPY shared/Cargo.toml shared/
@@ -131,26 +132,29 @@ COPY --from=native /out/ /usr/local/bin/
 COPY tests/native* tests/
 CMD ["bash", "tests/native.sh", "lean4game-server"]
 
-FROM manifests AS production-dependencies
-RUN npm ci --omit=dev --omit=optional --workspace server --ignore-scripts
-RUN node -e 'require("express"); require("vscode-jsonrpc")'
-
-FROM toolchain AS runtime
+# Node is mounted only for catalog assembly. The serving image contains no JS runtime.
+FROM debian:trixie-slim AS runtime
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bubblewrap ca-certificates curl git libatomic1 libstdc++6 zstd \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games /app/server/bundled-games
+USER player
+COPY --from=toolchain --chown=player:player /home/node/.elan/toolchains/ /home/player/.elan/toolchains/
+COPY lean/lean-toolchain lean/
 RUN --mount=type=bind,from=seed,target=/seed \
+    --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
     --mount=type=bind,source=catalog,target=/catalog \
     if [ -x /seed/opt/lean/bin/lean ]; then node /catalog/share.mjs seed; fi
-ENV NODE_ENV=production BWRAP_BIND_PROC=true PORT=8000
-COPY --from=production-dependencies /app/node_modules/ node_modules/
-COPY --from=build /app/shared/ shared/
-COPY --from=build /app/server/package.json server/package.json
-COPY --from=build /app/server/dist/ server/dist/
+ENV LEAN4GAME_OFFLINE_TOOLCHAIN=true BWRAP_BIND_PROC=true PORT=8000
+COPY --from=release /out/lean4game-server /usr/local/bin/
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 EXPOSE 8000
-CMD ["node", "server/dist/index.js"]
+CMD ["lean4game-server"]
 
 FROM ${APP_RUNTIME} AS app
 ARG TARGETARCH
-COPY catalog/runtime.mjs catalog/runtime.mjs
-RUN --mount=type=bind,source=catalog,target=/catalog \
+RUN --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
+    --mount=type=bind,source=catalog,target=/catalog \
     bash /catalog/install.sh "$TARGETARCH"
