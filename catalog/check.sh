@@ -10,5 +10,5 @@ trap 'docker rm "$helper" >/dev/null; rm -rf "$dir"' EXIT
 docker cp "$helper:/usr/local/bin/node" "$dir/node"
 docker run --rm --init --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --security-opt seccomp=unconfined --tmpfs /tmp \
-  -v "$dir/node:/test/node:ro" -v "$PWD/catalog/runtime.mjs:/test/runtime.mjs:ro" \
-  "$image" /test/node /test/runtime.mjs
+  -v "$dir/node:/test/node:ro" -v "$PWD/catalog:/test/catalog:ro" \
+  "$image" /test/node /test/catalog/runtime.mjs

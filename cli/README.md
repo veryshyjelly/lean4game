@@ -45,8 +45,7 @@ lean4game config --workspace "$HOME/Math Proofs"
 lean4game config --server http://127.0.0.1:8000
 ```
 
-Bundled IDs: `analysis`, `geometry`, `knights`, `linalg`, `logic`, `nng4`,
-`number-theory`, `proofs`, `proofs-verbose`, `quantum`, `robo`, `stg4`, `vector`, `verify`.
+See the [bundled game index](../catalog/README.md) for IDs and sources.
 Use `proofs` for Reintroduction to Proofs and `proofs-verbose` for its Verbose variant.
 Reopening a renamed game reuses its trusted proof folder in place.
 
@@ -149,7 +148,7 @@ Mouse controls require a terminal that forwards SGR mouse reports.
 
 From a second shell in the game folder, `lean4game focus HelloWorld/02.leangame`
 asks the running terminal to switch through a private Unix socket. The path is
-relative to the proof workspace. No Zed extension is required.
+relative to the proof workspace. A leading `./` is optional. No Zed extension is required.
 
 For a single check instead of a persistent terminal, use
 `lean4game check HelloWorld/01.leangame`. Exit codes: 0 for success, 1 for an

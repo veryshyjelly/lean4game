@@ -1,6 +1,7 @@
 // Build-time only. Resolve all dependencies against one read-only base, then
 // leave empty mount points for the subset each sandbox is allowed to see.
 import assert from 'node:assert/strict'
+import { games, ids } from './manifest.mjs'
 import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 
 const base = '/judge'
@@ -25,10 +26,8 @@ const engine = lock('/app/server/lean')
 for (const [name, pkg] of engine) {
   assert.deepEqual(shared.get(name), pkg, `Incompatible ${name} in GameServer`)
 }
-const ids = JSON.parse(read('/catalog.json'))
 assert.deepEqual(ids, readdirSync(root).sort())
-const games = ids.map(id => {
-  assert.match(id, /^[a-z0-9-]+$/)
+const plans = games.map(({ id, dependencies }) => {
   const dir = `${root}/${id}`
   assert.equal(realpathSync(dir), dir)
   assert.equal(read(`${dir}/lean-toolchain`), toolchain, id)
@@ -37,11 +36,9 @@ const games = ids.map(id => {
   assert.equal(packages.get('GameServer')?.dir, '../../lean', id)
   packages.delete('GameServer')
   const mounts = [...packages.keys()]
-  // Quantum uses only GameServer's dependencies, not Mathlib.
-  const required = id === 'quantum' ? engine : shared
+  const required = dependencies === 'engine' ? engine : shared
   for (const [name, pkg] of required) {
-    if (name === 'cslib' && id !== 'verify') continue
-    if (name === 'verbose' && id !== 'proofs-verbose') continue
+    if (['cslib', 'verbose'].includes(name) && name !== dependencies) continue
     assert.deepEqual(packages.get(name), pkg, `Incompatible ${name} in ${id}`)
     packages.delete(name)
   }
@@ -51,6 +48,7 @@ const games = ids.map(id => {
 
 // Finish every lock check before invoking any game build.
 mkdirSync(bindings)
-for (const {id, mounts} of games) {
+writeFileSync('/app/server/community.json', JSON.stringify(ids) + '\n', {flag: 'wx'})
+for (const {id, mounts} of plans) {
   writeFileSync(`${bindings}/${id}`, mounts.join('\n') + '\n', {flag: 'wx'})
 }

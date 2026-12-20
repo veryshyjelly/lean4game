@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { games as entries, ids } from './manifest.mjs'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -52,36 +53,39 @@ async function inPairs(items, run) {
   }
 }
 
-function verifySharedLibraries(ids) {
-  const verification = 'verify'
+function verifySharedLibraries() {
   const wrapper = '/app/server/scripts/bubblewrap.sh'
-  for (const id of ids) {
+  for (const { id, dependencies } of entries) {
     const dir = `/app/server/bundled-games/${id}`
     const packages = readFileSync(`/app/server/bindings/${id}`, 'utf8').trim().split('\n')
     assert(packages.includes('i18n'), id)
-    assert.equal(packages.includes('mathlib'), id !== 'quantum', id)
-    assert.equal(packages.includes('verbose'), id === 'proofs-verbose', id)
-    assert.equal(packages.includes('cslib'), id === verification, id)
+    assert.equal(packages.includes('mathlib'), dependencies !== 'engine', id)
+    assert.equal(packages.includes('verbose'), dependencies === 'verbose', id)
+    assert.equal(packages.includes('cslib'), dependencies === 'cslib', id)
     for (const name of packages) {
       assert.deepEqual(readdirSync(`${dir}/.lake/packages/${name}`), [], `${id}: duplicate ${name}`)
     }
     const mounts = execFileSync(wrapper, [dir, '--', 'cat', '/proc/self/mountinfo'], { encoding: 'utf8' })
       .trim().split('\n').map(line => line.split(' '))
     assert(mounts.some(row => row[4] === '/lean' && row[5].split(',').includes('ro')), id)
-    assert.equal(mounts.some(row => row[4] === '/game/.lake/packages/verbose'), id === 'proofs-verbose')
+    const prefix = '/game/.lake/packages/'
+    const mounted = mounts.filter(row => row[4].startsWith(prefix)).map(row => row[4].slice(prefix.length))
+    assert.deepEqual(mounted.sort(), [...packages].sort(), `${id}: sandbox mounts differ from bindings`)
     for (const name of packages) {
       const mount = mounts.find(row => row[4] === `/game/.lake/packages/${name}`)
       assert(mount?.[5].split(',').includes('ro'), `${id}: missing read-only ${name}`)
     }
-    if (id !== verification) {
+    if (dependencies !== 'cslib') {
       execFileSync(wrapper, [dir, '--', 'test', '!', '-e', '.lake/packages/cslib'])
     }
   }
+  const verification = entries.find(game => game.dependencies === 'cslib')
+  if (!verification) return
   const modules = [
     'Algorithms.Lean.Sort.Insertion', 'Algorithms.Lean.TimeM', 'Computability.Automata.DA.Basic',
     ...['Basic', 'Bisimulation', 'Simulation', 'TraceEq'].map(name => `Foundations.Semantics.LTS.${name}`),
   ]
-  execFileSync(wrapper, [`/app/server/bundled-games/${verification}`, '--', 'lake', 'env', 'lean', '--stdin'], {
+  execFileSync(wrapper, [`/app/server/bundled-games/${verification.id}`, '--', 'lake', 'env', 'lean', '--stdin'], {
     input: modules.map(name => `import Cslib.${name}\n`).join(''), timeout: 120_000,
   })
   console.log('Read-only shared libraries and Program Verification Cslib imports passed')
@@ -89,16 +93,12 @@ function verifySharedLibraries(ids) {
 
 async function verifyCommunity(catalog) {
   const root = 'server/bundled-games'
-  const ids = JSON.parse(readFileSync(`${root}/community.json`, 'utf8'))
-  assert.equal(new Set(ids).size, 14)
-  const openings = new Map([['nng4', 'Tutorial'], ['quantum', 'Amplitudes'], ['vector', 'Vectors']])
-  for (const name of openings.keys()) assert.ok(ids.includes(name), name)
-  assert.deepEqual(catalog, [...ids].sort())
-  verifySharedLibraries(ids)
-  await inPairs(ids, async name => {
-    const opening = openings.get(name)
+  assert.deepEqual(JSON.parse(readFileSync(`${root}/community.json`, 'utf8')), ids)
+  assert.deepEqual(catalog, ids)
+  verifySharedLibraries()
+  await inPairs(entries, async ({ id: name, smoke }) => {
     const files = readdirSync(`${root}/${name}/.lake/gamedata`)
-    const world = opening ?? files.map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
+    const world = smoke?.world ?? files.sort().map(f => /^level__(.+)__1\.json$/.exec(f)).find(Boolean)?.[1]
     assert.ok(world, `No first level: ${name}`)
     console.log(`Community game: ${name}, ${world}/1`)
     const level = await request(`/api/data/${name}/level/${encodeURIComponent(world)}/1`)
@@ -108,10 +108,10 @@ async function verifyCommunity(catalog) {
     try {
       // Exercise the actual Lean RPC, not just the game metadata.
       const result = await request(`${instance}/check`, {
-        world, level: 1, tactics: opening ? ['rfl'] : [], difficulty: 2, inventory: [],
+        world, level: 1, tactics: smoke?.tactics ?? [], difficulty: 2, inventory: [],
       })
       assert.ok(Array.isArray(result.steps), name)
-      if (opening) assert.equal(result.completed, true, name)
+      if (smoke) assert.equal(result.completed, true, name)
     } finally {
       await request(`${instance}/stop`, {})
     }
