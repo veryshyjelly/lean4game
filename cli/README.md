@@ -4,20 +4,25 @@ The CLI opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation
 or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
-and automatic startup, see the [Zed preview](../zed/README.md).
+and automatic startup, see the [Zed extension](../zed/README.md).
 
 ## Install
 
-Choose an archive for your OS and CPU. The CLI, TUI and language server use
-one native executable. You do not need Docker, Bun, Node, Rust or Lean to play.
-Extract it into a fresh directory:
+Follow the [local quick start](../README.md#play-locally) to pull the ARM64
+image and start the server named `lean4game`. In a host terminal:
 
 ```sh
-package=$(mktemp -d)
-tar -xzf lean4game.tar.gz -C "$package"
-sh "$package/install.sh"
+kit=$(mktemp -d)
+docker cp lean4game:/opt/lean4game/. "$kit/"
+sh "$kit/install.sh"             # or: sh "$kit/install.sh" --zed (quit Zed first)
 export PATH="$HOME/.local/bin:$PATH"
+lean4game ls
 ```
+
+The CLI, terminal and language server share one native executable. The local
+server needs Docker, the client itself doesn't. If you already have a trusted
+standalone archive for your OS and CPU, extract it to a fresh directory and run
+`sh install.sh` there instead. The standalone archive doesn't include Zed.
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
 and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to change the install prefix. Close both
@@ -32,7 +37,7 @@ lean4game open nng4                # create or resume; open the proof in Zed
 lean4game open nng4 --no-editor
 lean4game config                   # show current settings
 lean4game config --workspace "$HOME/Math Proofs"
-lean4game config --server https://lean4game.veryshyjelly.in
+lean4game config --server http://127.0.0.1:8000
 ```
 
 Bundled IDs: `analysis`, `geometry`, `knights`, `linalg`, `logic`, `nng4`,
@@ -40,11 +45,11 @@ Bundled IDs: `analysis`, `geometry`, `knights`, `linalg`, `logic`, `nng4`,
 Use `proofs` for Reintroduction to Proofs and `proofs-verbose` for its Verbose variant.
 Reopening a renamed game reuses its trusted proof folder in place.
 
-The defaults are `~/Lean4GameProofs` and `https://lean4game.veryshyjelly.in`. Use the short
+The defaults are `~/Lean4GameProofs` and `http://127.0.0.1:8000`. Use the short
 name from `ls`. Games are listed alphabetically. Open an existing trusted workspace again to migrate its game key without changing proof paths or progress. Choose a different workspace base for a name collision. Changing the
 base does not move existing proofs. `config` (also `configure`) stores settings
 under `$XDG_CONFIG_HOME/lean4game` or `~/.config/lean4game`. Pass `--server`
-to `open` or `ls` for a one-command override. Use `http://localhost:8000` for a server on your Mac.
+to `open` or `ls` for a one-command override. Existing workspaces keep their exact server URL; use a new workspace base to switch servers.
 
 Run `lean4game` in the opened project's terminal to play. If the `zed` command
 is unavailable, open the printed folder and proof in your preferred editor.
@@ -55,10 +60,10 @@ Only open games on servers you trust: live proof checks send unsaved edits.
 If you have a TestGame preview running locally on port 8000, try:
 
 ```sh
-lean4game open testgame --server http://localhost:8000
+lean4game open testgame --server http://127.0.0.1:8000
 ```
 
-TestGame is not part of the hosted catalog. Run `lean4game` inside the
+TestGame is not part of the published image. Run `lean4game` inside the
 printed game folder. Open the starting file in your editor, enter just
 these tactics below the commented question and save:
 
@@ -98,7 +103,7 @@ Selecting a level creates its proof if needed. With an attached editor that
 supports LSP `window/showDocument`, navigation requests that tab. Otherwise
 open the path shown in Chat. Restarting `lean4game` follows the live editor
 session if present, otherwise restores the last eligible terminal proof and
-rechecks it. The last path lives in the private companion trust volume.
+rechecks it. The last path lives under `~/.lean4game`.
 
 Mouse controls require a terminal that forwards SGR mouse reports.
 
@@ -178,12 +183,12 @@ docker build --target archive --output "type=local,dest=$HOME/Downloads" .
 A Linux ARM64 build is not a macOS executable. See [development](../doc/development.md)
 for Docker tests and the trusted local fixture.
 
-On an Apple Silicon Mac with Command Line Tools, cross-build for **macOS 13+**
-using Docker. Supply only the local iconv link stub as a BuildKit secret:
+Cross-build for **macOS 13+ on Apple Silicon** using Docker. The checked-in
+linker stub describes the system iconv ABI; no Apple SDK is packaged:
 
 ```sh
 docker build --target archive-darwin \
-  --secret "id=iconv,src=$(xcrun --sdk macosx --show-sdk-path)/usr/lib/libiconv.2.tbd" \
+  --secret id=iconv,src=cli/package/iconv.tbd \
   --output "type=local,dest=$HOME/Downloads" .
 ```
 
