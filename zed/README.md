@@ -54,10 +54,28 @@ cd "$ZED_WORKTREE_ROOT" && lean4game focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
 ```
 
 The first client hosts the coordinator until the last client leaves. Close
-both before rebuilding the companion. Highlighting knows common tactics, not
-the current inventory. Completion includes permitted tactics even when the game hides them in the
-inventory. Hidden theorems and definitions stay hidden. Suggestions use the
+both before rebuilding the companion. Completion includes permitted tactics
+even when the game hides them in the inventory. Hidden theorems and definitions stay hidden. Suggestions use the
 last matching proof steps, not full Lean elaboration at the cursor.
+
+## Game-aware highlighting
+
+In Zed settings, add this entry under `languages` and restart the Lean4Game
+language server. Zed defaults to syntax-only highlighting.
+
+```json
+{
+  "languages": {
+    "LeanGame": { "semantic_tokens": "combined" }
+  }
+}
+```
+
+Tree-sitter handles comments, strings and base syntax. Once a level is checked,
+the language server highlights tactic names from that level's completion
+inventory, including game-specific names. It uses your current buffer and the
+level data already returned for the proof; coloring does not issue another
+proof check. Highlighting a name is not confirmation that the proof is valid.
 
 ## Vim shortcuts without leaving the proof
 
