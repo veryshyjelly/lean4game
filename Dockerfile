@@ -83,6 +83,26 @@ COPY --chown=node:node server/tsconfig.json server/
 COPY --chown=node:node oxfmt.config.ts oxlint.config.ts ./
 CMD ["npm", "test"]
 
+# Native builds are independent of the Lean toolchain and installed catalog.
+FROM rust:1.92-slim-bookworm AS native
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY cli/Cargo.toml cli/
+COPY server/Cargo.toml server/
+COPY shared/Cargo.toml shared/
+COPY cli/src/*.rs cli/src/
+COPY server/src/*.rs server/src/
+COPY shared/src/*.rs shared/src/
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo test --workspace --locked && cargo build --workspace --locked && \
+    mkdir /out && cp target/debug/lean4game target/debug/lean4game-server /out/
+
+FROM checks AS native-checks
+COPY --from=native /out/ /usr/local/bin/
+COPY tests/native* tests/
+CMD ["bash", "tests/native.sh", "lean4game-server"]
+
 FROM manifests AS production-dependencies
 RUN npm ci --omit=dev --omit=optional --workspace server --ignore-scripts
 RUN node -e 'require("express"); require("vscode-jsonrpc")'

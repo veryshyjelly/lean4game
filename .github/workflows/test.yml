@@ -22,6 +22,7 @@ jobs:
       - run: docker compose run --rm --build cli-checks
       - run: docker build -f cli/package/Dockerfile --target tested .
       - run: docker compose run --rm --build checks
+      - run: docker compose run --rm --build native-checks
   runtime:
     name: ARM64 runtime
     permissions:

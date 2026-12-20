@@ -146,3 +146,11 @@ builder before a second builder adds the catalog to the digest-pinned runtime.
 It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 12 offline games, then
 packages the verified blobs using host tar with progress and a size bound.
 Only main publishes the app archive. Cantor requires a successful complete run.
+
+### Native migration checks
+
+`docker compose run --rm --build native-checks` builds the locked Rust workspace,
+runs its unit tests and exercises the binaries against the bundled Lean TestGame
+in an offline container. The one-session limit is deliberate: a second session or
+a slot not released by `stop` fails the test. To exercise the Rust client against
+the reference HTTP service, append `bash tests/native.sh` to the same command.
