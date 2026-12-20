@@ -2,10 +2,12 @@
 use crate::{
     clean,
     coordinator::Client,
-    editor::documentation,
+    inventory_view,
     player::Checked,
-    terminal::{inventory, label, neighbor},
+    prose::{self, title},
+    terminal::{inventory, neighbor},
     workspace::Workspace,
+    world_map::{self, Map},
 };
 use anyhow::{Context, Result};
 use crossterm::{
@@ -26,7 +28,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Prerequisite / successor\nEnter   Open selection\n/       Search inventory\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
+const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search inventory\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
     #[default]
@@ -43,8 +45,12 @@ struct Dock {
     help: bool,
     search: bool,
     filter: String,
-    detail: Option<String>,
+    detail: Option<Vec<Line<'static>>>,
     world: Option<String>,
+    map: Option<Map>,
+    active_path: String,
+    body: Rect,
+    footer_y: u16,
     selected: usize,
     scroll: usize,
     error: String,
@@ -52,11 +58,35 @@ struct Dock {
     hits: Vec<Option<usize>>,
     tabs: Vec<(u16, Tab)>,
 }
-fn title(text: &str) -> String {
-    clean(text).replace(['`', '*'], "").replace('\n', " ")
-}
 fn lines(out: &mut Vec<Line<'static>>, s: &str, color: Color) {
     out.extend(clean(s).lines().map(|s| Line::styled(s.to_owned(), color)));
+}
+fn goals(step: &lean4game_core::Step, indent: &str) -> Vec<Line<'static>> {
+    let mut out = vec![];
+    for (i, g) in step.goals.iter().enumerate() {
+        if let Some(name) = &g.name {
+            lines(&mut out, &format!("{indent}case {name}"), Color::Cyan);
+        } else if step.goals.len() > 1 {
+            lines(
+                &mut out,
+                &format!("{indent}Goal {} / {}", i + 1, step.goals.len()),
+                Color::Cyan,
+            );
+        }
+        for h in &g.hyps {
+            let val = h
+                .value
+                .as_ref()
+                .map_or(String::new(), |v| format!(" := {v}"));
+            lines(
+                &mut out,
+                &format!("  {} : {}{val}", h.names.join(" "), h.ty),
+                Color::Reset,
+            );
+        }
+        lines(&mut out, &format!("{indent}⊢ {}", g.ty), Color::Yellow);
+    }
+    out
 }
 fn chat(c: &Checked) -> Vec<Line<'static>> {
     let mut out = vec![];
@@ -72,28 +102,6 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
             .record(&c.file)
             .map_or(0, |r| r.help.iter().filter(|&&v| v == index).count());
         for (i, g) in step.goals.iter().enumerate() {
-            if let Some(name) = &g.name {
-                lines(&mut out, name, Color::Cyan)
-            } else if step.goals.len() > 1 {
-                lines(
-                    &mut out,
-                    &format!("Goal {} / {}", i + 1, step.goals.len()),
-                    Color::Cyan,
-                )
-            }
-            for h in &g.hyps {
-                let val = h
-                    .value
-                    .as_ref()
-                    .map(|v| format!(" := {v}"))
-                    .unwrap_or_default();
-                lines(
-                    &mut out,
-                    &format!("{} : {}{val}", h.names.join(" "), h.ty),
-                    Color::Reset,
-                )
-            }
-            lines(&mut out, &format!("⊢ {}", g.ty), Color::Yellow);
             for hint in &g.hints {
                 if hint.hidden {
                     if i != 0 || reveal == 0 {
@@ -141,9 +149,7 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
             } else if s.goals.is_empty() {
                 lines(&mut out, "  ✓ No goals", Color::Green)
             }
-            for g in &s.goals {
-                lines(&mut out, &format!("  ⊢ {}", g.ty), Color::DarkGray)
-            }
+            out.extend(goals(s, "  "));
         }
     }
     if c.result.solved() && !c.unsaved {
@@ -163,25 +169,10 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
         }
     }
     if !guide.is_empty() {
-        lines(&mut out, "\nGUIDE", Color::Magenta);
-        lines(&mut out, &guide.join("\n\n"), Color::Reset)
+        lines(&mut out, "\nLEVEL GUIDE", Color::Magenta);
+        out.extend(prose::render(&guide.join("\n\n")))
     }
     out
-}
-fn worlds(ws: &Workspace) -> Vec<&str> {
-    ws.manifest
-        .files
-        .iter()
-        .filter(|f| f.level == 1)
-        .map(|f| f.world.as_str())
-        .collect()
-}
-fn items<'a>(c: &'a Checked, filter: &str) -> Vec<(&'static str, &'a Value)> {
-    let q = filter.to_lowercase();
-    inventory(c, false)
-        .into_iter()
-        .filter(|(_, t)| t["name"].as_str().unwrap().to_lowercase().contains(&q))
-        .collect()
 }
 impl Dock {
     fn switch(&mut self, tab: Tab) {
@@ -196,96 +187,107 @@ impl Dock {
     fn listing(&self) -> bool {
         !self.help && self.tab != Tab::Chat && self.detail.is_none()
     }
-    fn choices(&self, ws: &Workspace, c: &Checked) -> Vec<String> {
-        match self.tab {
-            Tab::Chat => vec![],
-            Tab::Inventory => items(c, &self.filter)
+    fn open_map(&mut self, ws: &Workspace) {
+        self.switch(Tab::Map);
+        let worlds = world_map::order(&ws.manifest);
+        let file = self.checked.as_ref().map(|c| &c.file).or_else(|| {
+            ws.manifest
+                .files
                 .iter()
-                .map(|(kind, t)| {
-                    let name = t["displayName"]
-                        .as_str()
-                        .unwrap_or_else(|| t["name"].as_str().unwrap());
-                    let desc = t["altTitle"].as_str().unwrap_or("");
-                    title(&format!("{name}  · {kind}  {desc}"))
-                })
-                .collect(),
-            Tab::Map => {
-                if let Some(world) = &self.world {
-                    ws.manifest
-                        .files
-                        .iter()
-                        .filter(|f| f.world == *world)
-                        .map(|f| {
-                            let mark = if c.progress.done(f) {
-                                "✓"
-                            } else if f.path == c.file.path {
-                                "◉"
-                            } else if c.progress.available(&ws.manifest, f) {
-                                "◇"
-                            } else {
-                                "○"
-                            };
-                            format!(
-                                "{mark} {:02}  {}",
-                                f.level,
-                                title(f.title.as_deref().unwrap_or("Level"))
-                            )
-                        })
-                        .collect()
-                } else {
-                    worlds(ws)
-                        .iter()
-                        .map(|&world| {
-                            let levels = ws
-                                .manifest
-                                .files
-                                .iter()
-                                .filter(|f| f.world == world)
-                                .collect::<Vec<_>>();
-                            let done = levels.iter().filter(|f| c.progress.done(f)).count();
-                            let mark = if world == c.file.world {
-                                "◉"
-                            } else if done == levels.len() {
-                                "✓"
-                            } else if levels.iter().any(|l| c.progress.available(&ws.manifest, l)) {
-                                "◇"
-                            } else {
-                                "○"
-                            };
-                            let next = ws
-                                .manifest
-                                .edges
-                                .iter()
-                                .filter(|(f, _)| f == world)
-                                .map(|(_, to)| to.as_str())
-                                .collect::<Vec<_>>();
-                            let edges = if next.is_empty() {
-                                String::new()
-                            } else {
-                                format!("  → {}", next.join(", "))
-                            };
-                            format!("{mark} {world}  {done}/{}{edges}", levels.len())
-                        })
-                        .collect()
-                }
-            }
+                .find(|f| f.path == self.active_path)
+        });
+        if worlds.len() == 1 {
+            self.world = Some(worlds[0].into());
+            self.selected = file.map_or(0, |f| f.level.saturating_sub(1) as usize);
+        } else if let Some(f) = file {
+            self.selected = worlds.iter().position(|&w| w == f.world).unwrap_or(0);
         }
     }
     fn draw(&mut self, f: &mut Frame, ws: &Workspace) {
         let area = f.area();
         self.hits.clear();
+        self.map = None;
         self.tabs.clear();
         if area.height < 5 || area.width < 12 {
             f.render_widget(Paragraph::new("Resize…"), area);
             return;
         }
-        let [tabs, head, body, foot] = Layout::vertical([
+        let wrap = Wrap { trim: false };
+        let mut context = Vec::new();
+        let mut extra = vec![];
+        if let Some(c) = &self.checked {
+            let name = c.data["title"]
+                .as_str()
+                .or(c.file.title.as_deref())
+                .unwrap_or_default();
+            let name = if name.is_empty() {
+                String::new()
+            } else {
+                format!(" · {}", title(name))
+            };
+            let heading = format!(
+                "{} / {:02}{name}",
+                c.file.world.to_uppercase(),
+                c.file.level
+            );
+            context.push(Line::styled(clean(&heading), Style::new().cyan().bold()));
+            if self.checking.is_some() {
+                context.push(Line::styled("Checking… · previous result", Color::Yellow));
+            } else if c.unsaved {
+                context.push(Line::styled(
+                    if c.result.solved() {
+                        "Solved · save to finish"
+                    } else {
+                        "Unsaved preview"
+                    },
+                    Color::Yellow,
+                ));
+            } else if c.result.solved() {
+                context.push(Line::styled("✓ Completed", Color::Green));
+            } else if c.result.completed_with_warnings {
+                context.push(Line::styled("Warnings · not completed", Color::Yellow));
+            }
+            if let Some((_, step)) = c.result.current() {
+                context.extend(goals(step, ""));
+            }
+            let budget = area.height.saturating_sub(8).max(1) as usize;
+            if Paragraph::new(context.clone())
+                .wrap(wrap)
+                .line_count(area.width)
+                > budget
+            {
+                extra = std::mem::take(&mut context);
+                if let Some((_, step)) = c.result.current()
+                    && let Some(g) = step.goals.first()
+                {
+                    context.push(Line::styled(clean(&format!("⊢ {}", g.ty)), Color::Yellow));
+                } else {
+                    context.push(extra[0].clone());
+                }
+            }
+        }
+        let proof_height = Paragraph::new(context.clone())
+            .wrap(wrap)
+            .line_count(area.width)
+            .min(area.height.saturating_sub(8).max(1) as usize) as u16;
+        let separator = u16::from(proof_height > 0 && area.height >= 12);
+        let title_height = u16::from(self.tab != Tab::Chat || self.checked.is_none() || self.help);
+        let [tabs, pinned, rule, head, body, foot] = Layout::vertical([
             Constraint::Length(1),
-            Constraint::Length(1),
+            Constraint::Length(proof_height),
+            Constraint::Length(separator),
+            Constraint::Length(title_height),
             Constraint::Min(1),
             Constraint::Length(1),
         ])
         .areas(area);
+        self.body = body;
+        self.footer_y = foot.y;
+        f.render_widget(Paragraph::new(context).wrap(wrap), pinned);
+        f.render_widget(
+            Line::styled("┄".repeat(area.width as usize), Color::DarkGray),
+            rule,
+        );
         let mut names = vec![];
         let mut x = 0;
         for (tab, label) in
@@ -315,35 +317,133 @@ impl Dock {
         let mut targets = vec![];
         let mut heading = ws.manifest.game.clone();
         let mut footer = "[?] Help   [q] Quit".to_string();
-        let wrap = Wrap { trim: false };
         let mut pick = None;
         if self.help {
             lines(&mut content, HELP, Color::Reset);
             footer = "[Esc] Back".into()
         } else if let Some(doc) = &self.detail {
-            lines(&mut content, doc, Color::Reset);
+            content = doc.clone();
             footer = "[Esc] Inventory".into()
-        } else if let Some(reason) = &self.failure {
+        } else if let Some(reason) = &self.failure
+            && self.tab != Tab::Map
+        {
             lines(&mut content, "Check failed", Color::LightRed);
             lines(&mut content, reason, Color::Reset);
             footer = "[r] Retry   [q] Quit".into();
+        } else if self.tab == Tab::Map {
+            let local = if self.checked.is_none() {
+                ws.progress().ok()
+            } else {
+                None
+            };
+            if let Some(progress) = self
+                .checked
+                .as_ref()
+                .map(|c| &c.progress)
+                .or(local.as_ref())
+            {
+                let active = self.checked.as_ref().map(|c| &c.file).or_else(|| {
+                    ws.manifest
+                        .files
+                        .iter()
+                        .find(|f| f.path == self.active_path)
+                });
+                if let Some(world) = &self.world {
+                    let levels: Vec<_> = ws
+                        .manifest
+                        .files
+                        .iter()
+                        .filter(|f| &f.world == world)
+                        .collect();
+                    self.selected = self.selected.min(levels.len().saturating_sub(1));
+                    let done = levels.iter().filter(|f| progress.done(f)).count();
+                    let back = if world_map::order(&ws.manifest).len() > 1 {
+                        "‹ Map   "
+                    } else {
+                        ""
+                    };
+                    heading = format!(
+                        "{back}{} WORLD  {done}/{}",
+                        world.to_uppercase(),
+                        levels.len()
+                    );
+                    for (i, level) in levels.iter().enumerate() {
+                        let selected = i == self.selected;
+                        let done = progress.done(level);
+                        let available = progress.available(&ws.manifest, level);
+                        let mark = if selected {
+                            "›"
+                        } else if done {
+                            "✓"
+                        } else if active.is_some_and(|f| f.path == level.path) {
+                            "◉"
+                        } else if available {
+                            "·"
+                        } else {
+                            "○"
+                        };
+                        let style = if selected {
+                            Style::new().bold().light_blue()
+                        } else if done {
+                            Style::new().green()
+                        } else if available {
+                            Style::new().light_blue()
+                        } else {
+                            Style::new().dark_gray()
+                        };
+                        let text = Line::styled(
+                            format!(
+                                "{mark} {:02} {}{}",
+                                level.level,
+                                title(level.title.as_deref().unwrap_or("Level")),
+                                if done && selected { "  ✓" } else { "" }
+                            ),
+                            style,
+                        );
+                        let h = Paragraph::new(text.clone())
+                            .wrap(wrap)
+                            .line_count(body.width);
+                        if selected {
+                            pick = Some((targets.len(), h));
+                        }
+                        targets.extend(std::iter::repeat_n(Some(i), h));
+                        content.push(text);
+                    }
+                    footer = "[Esc] Back   [Enter] Open".into();
+                } else {
+                    let mut map = world_map::draw(
+                        &ws.manifest,
+                        progress,
+                        active.map_or("", |f| &f.world),
+                        self.selected,
+                        body.width,
+                    );
+                    heading = if map.focused {
+                        "WORLD MAP · FOCUS"
+                    } else {
+                        "WORLD MAP"
+                    }
+                    .into();
+                    let bounds = map.bounds(self.selected);
+                    pick = Some((bounds.y as usize, bounds.height as usize));
+                    content = std::mem::take(&mut map.lines);
+                    if body.width >= 40 {
+                        content.push(Line::default());
+                        content.push(
+                            Line::styled("✓ Done   ◉ Active   ◇ Open   ○ Locked", Color::DarkGray)
+                                .centered(),
+                        );
+                    }
+                    self.map = Some(map);
+                    footer = "[←↑↓→] Move   [Enter] Open   [Esc] Back".into();
+                }
+            } else {
+                lines(&mut content, "Cannot read progress", Color::LightRed);
+            }
         } else if let Some(c) = &self.checked {
             if self.tab == Tab::Chat {
-                let status = if self.checking.is_some() {
-                    "Checking…"
-                } else if c.unsaved {
-                    "Unsaved preview"
-                } else if c.result.solved() {
-                    "✓ Completed"
-                } else if c.result.completed_with_warnings {
-                    "Warnings · not completed"
-                } else {
-                    ""
-                };
-                heading = format!("{status}  {}", title(&label(&c.file)))
-                    .trim()
-                    .into();
-                content = chat(c);
+                content = extra;
+                content.extend(chat(c));
                 footer = if c.unsaved {
                     "Save to finish · [?] Help"
                 } else if c.result.solved() {
@@ -353,46 +453,19 @@ impl Dock {
                 }
                 .into();
             } else {
-                let choices = self.choices(ws, c);
-                self.selected = self.selected.min(choices.len().saturating_sub(1));
-                if self.tab == Tab::Inventory {
-                    let count = choices.len();
-                    let noun = if count == 1 { "item" } else { "items" };
-                    heading = format!("{} · {count} {noun}", ws.manifest.game);
-                    footer = if self.search {
-                        format!("/ {}▏", self.filter)
-                    } else {
-                        format!("[/] Search {}  [Enter] Docs", self.filter)
-                    }
+                let view = inventory_view::draw(c, &self.filter, self.selected, body.width);
+                self.selected = view.selected;
+                let count = view.count;
+                let noun = if count == 1 { "item" } else { "items" };
+                heading = format!("{} · {count} {noun}", ws.manifest.game);
+                footer = if self.search {
+                    format!("/ {}▏", self.filter)
                 } else {
-                    heading = self
-                        .world
-                        .clone()
-                        .unwrap_or_else(|| "WORLD MAP · ◇ open  ○ locked".into());
-                    footer = "[Enter] Open   [Esc] Back".into()
-                }
-                for (i, item) in choices.into_iter().enumerate() {
-                    let active = i == self.selected;
-                    let text = Line::styled(
-                        format!("{} {}", if active { "›" } else { " " }, clean(&item)),
-                        if active {
-                            Style::new().bold().light_blue()
-                        } else {
-                            Style::new()
-                        },
-                    );
-                    let height = Paragraph::new(text.clone())
-                        .wrap(wrap)
-                        .line_count(body.width);
-                    if active {
-                        pick = Some((targets.len(), height));
-                    }
-                    targets.extend(std::iter::repeat_n(Some(i), height));
-                    content.push(text)
-                }
-                if content.is_empty() {
-                    lines(&mut content, "No available items match.", Color::DarkGray)
-                }
+                    format!("[/] Search {}  [Enter] Docs", self.filter)
+                };
+                content = view.lines;
+                targets = view.targets;
+                pick = view.pick;
             }
         } else {
             let elapsed = self.checking.map_or(0, |t| t.elapsed().as_secs());
@@ -411,9 +484,10 @@ impl Dock {
                 .min(start)
                 .max((start + len.min(height)).saturating_sub(height))
         }
+        let paragraph_height = paragraph.line_count(body.width);
         self.scroll = self
             .scroll
-            .min(paragraph.line_count(body.width).saturating_sub(height))
+            .min(paragraph_height.saturating_sub(height))
             .min(u16::MAX as usize);
         self.hits = targets.into_iter().skip(self.scroll).take(height).collect();
         f.render_widget(
@@ -421,8 +495,15 @@ impl Dock {
             head,
         );
         f.render_widget(paragraph.scroll((self.scroll as u16, 0)), body);
+        let more = paragraph_height > self.scroll + height;
+        let arrows = match (self.scroll > 0, more) {
+            (true, true) => "↑↓ ",
+            (true, false) => "↑ ",
+            (false, true) => "↓ ",
+            _ => "",
+        };
         let footer = if self.error.is_empty() {
-            Line::styled(clean(&footer), Color::Gray)
+            Line::styled(format!("{arrows}{}", clean(&footer)), Color::Gray)
         } else {
             Line::styled(clean(&self.error), Color::LightRed)
         };
@@ -489,9 +570,36 @@ impl Dock {
                     Some(Tab::Map) => "map",
                     _ => "",
                 },
-                Mouse::Down(MouseButton::Left) if e.row >= 2 => {
-                    if let Some(Some(i)) = self.hits.get(e.row as usize - 2) {
-                        self.selected = *i;
+                Mouse::Down(MouseButton::Left) if e.row == self.footer_y => {
+                    if self.help || self.detail.is_some() {
+                        "back"
+                    } else if self.tab == Tab::Inventory {
+                        if e.column < 12 { "search" } else { "select" }
+                    } else if self.failure.is_some() {
+                        "retry"
+                    } else {
+                        ""
+                    }
+                }
+                Mouse::Down(MouseButton::Left)
+                    if self.world.is_some() && e.row + 1 == self.body.y && e.column < 6 =>
+                {
+                    "back"
+                }
+                Mouse::Down(MouseButton::Left)
+                    if self.body.contains(Position::new(e.column, e.row)) =>
+                {
+                    let row = e.row - self.body.y;
+                    let hit = if let Some(map) = &self.map {
+                        map.hit(
+                            e.column - self.body.x,
+                            row.saturating_add(self.scroll as u16),
+                        )
+                    } else {
+                        self.hits.get(row as usize).copied().flatten()
+                    };
+                    if let Some(i) = hit {
+                        self.selected = i;
                         "select"
                     } else {
                         ""
@@ -507,12 +615,12 @@ impl Dock {
         match cmd {
             "chat" => self.switch(Tab::Chat),
             "inventory" => self.switch(Tab::Inventory),
-            "map" => self.switch(Tab::Map),
-            "cycle" => self.switch(match self.tab {
-                Tab::Chat => Tab::Inventory,
-                Tab::Inventory => Tab::Map,
-                Tab::Map => Tab::Chat,
-            }),
+            "map" => self.open_map(ws),
+            "cycle" => match self.tab {
+                Tab::Chat => self.switch(Tab::Inventory),
+                Tab::Inventory => self.open_map(ws),
+                Tab::Map => self.switch(Tab::Chat),
+            },
             "help" => {
                 self.help = !self.help;
                 self.scroll = 0
@@ -523,8 +631,13 @@ impl Dock {
                 if self.help {
                     self.help = false
                 } else if self.detail.take().is_none() {
-                    if self.world.take().is_some() {
-                        self.selected = 0
+                    if let Some(world) = self.world.take() {
+                        let worlds = world_map::order(&ws.manifest);
+                        if worlds.len() == 1 {
+                            self.switch(Tab::Chat);
+                        } else {
+                            self.selected = worlds.iter().position(|&w| w == world).unwrap_or(0);
+                        }
                     } else if self.tab == Tab::Inventory && !self.filter.is_empty() {
                         self.filter.clear();
                         self.selected = 0
@@ -532,6 +645,9 @@ impl Dock {
                         self.switch(Tab::Chat)
                     }
                 }
+            }
+            "up" | "down" | "left" | "right" if self.map.is_some() => {
+                self.selected = self.map.as_ref().unwrap().step(self.selected, cmd);
             }
             "up" | "down" => {
                 let row = if self.listing() {
@@ -545,20 +661,6 @@ impl Dock {
                     row.saturating_add(1)
                 }
             }
-            "left" | "right" if self.tab == Tab::Map && self.world.is_none() => {
-                let worlds = worlds(ws);
-                if let Some(from) = worlds.get(self.selected) {
-                    for (a, b) in &ws.manifest.edges {
-                        let (a, b) = if cmd == "right" { (a, b) } else { (b, a) };
-                        if a == from
-                            && let Some(i) = worlds.iter().position(|w| *w == b)
-                        {
-                            self.selected = i;
-                            break;
-                        }
-                    }
-                }
-            }
             "hint" | "retry" => client.send(json!({cmd:true})).await?,
             "next" | "previous" => {
                 let c = self.checked.as_ref().context("Waiting for Lean")?;
@@ -569,23 +671,18 @@ impl Dock {
                     }
                     Err(e) => {
                         if cmd == "next" {
-                            self.switch(Tab::Map)
+                            self.open_map(ws)
                         }
                         return Err(e);
                     }
                 }
             }
             "select" if self.listing() => {
-                let c = self.checked.as_ref().context("Waiting for Lean")?;
                 if self.tab == Tab::Inventory {
-                    let (k, t) = *items(c, &self.filter)
-                        .get(self.selected)
-                        .context("No item")?;
-                    let name = t["name"].as_str().unwrap();
-                    let content =
-                        tokio::time::timeout(Duration::from_secs(2), documentation(ws, k, name))
-                            .await??;
-                    self.detail = Some(format!("{name}\n\n{content}"));
+                    let c = self.checked.as_ref().context("Waiting for Lean")?;
+                    self.detail =
+                        Some(inventory_view::detail(ws, c, &self.filter, self.selected).await?);
+                    self.search = false;
                     self.scroll = 0;
                 } else if let Some(world) = &self.world {
                     let level = ws
@@ -598,8 +695,53 @@ impl Dock {
                     client.send(json!({"focus":level.path})).await?;
                     self.switch(Tab::Chat);
                 } else {
-                    self.world = worlds(ws).get(self.selected).map(|v| v.to_string());
-                    self.selected = 0;
+                    let worlds = world_map::order(&ws.manifest);
+                    let name = *worlds.get(self.selected).context("No world")?;
+                    let local = if self.checked.is_none() {
+                        Some(ws.progress()?)
+                    } else {
+                        None
+                    };
+                    let progress = self
+                        .checked
+                        .as_ref()
+                        .map(|c| &c.progress)
+                        .or(local.as_ref())
+                        .context("Missing progress")?;
+                    let levels: Vec<_> = ws
+                        .manifest
+                        .files
+                        .iter()
+                        .filter(|f| f.world == name)
+                        .collect();
+                    if !levels.iter().any(|f| progress.available(&ws.manifest, f)) {
+                        let missing = ws
+                            .manifest
+                            .edges
+                            .iter()
+                            .filter(|(a, b)| {
+                                b == name
+                                    && ws
+                                        .manifest
+                                        .files
+                                        .iter()
+                                        .filter(|f| f.world == *a)
+                                        .any(|f| !progress.done(f))
+                            })
+                            .map(|(a, _)| a.as_str())
+                            .collect::<Vec<_>>();
+                        anyhow::bail!("Needs {}", missing.join(" + "));
+                    }
+                    self.world = Some(name.to_string());
+                    self.selected = levels
+                        .iter()
+                        .position(|f| f.path == self.active_path)
+                        .or_else(|| {
+                            levels.iter().position(|f| {
+                                !progress.done(f) && progress.available(&ws.manifest, f)
+                            })
+                        })
+                        .unwrap_or(0);
                     self.scroll = 0;
                 }
             }
@@ -608,6 +750,9 @@ impl Dock {
         Ok(())
     }
     fn receive(&mut self, msg: Value) -> Result<()> {
+        if let Some(path) = msg["path"].as_str() {
+            self.active_path = path.into();
+        }
         if let Some(e) = msg["error"].as_str() {
             if msg["path"].is_string() || self.checked.is_none() {
                 self.failure = Some(e.into());
@@ -737,6 +882,19 @@ mod tests {
         assert!(retry.contains("Checking") && !retry.contains("unavailable"));
     }
     #[test]
+    fn map_uses_local_progress_when_lean_is_unavailable() {
+        let (mut ws, mut dock) = fixture();
+        let dir = tempfile::tempdir().unwrap();
+        ws.root = dir.path().into();
+        std::fs::create_dir(ws.root.join(".lean4game")).unwrap();
+        dock.receive(json!({"path":"W/01.leangame","error":"Unavailable"}))
+            .unwrap();
+        dock.open_map(&ws);
+        assert!(render(&ws, &mut dock, 46, 15).contains("W WORLD  0/1"));
+        dock.switch(Tab::Chat);
+        assert!(render(&ws, &mut dock, 46, 15).contains("Unavailable"));
+    }
+    #[test]
     fn narrow_panels_and_wrapped_hits() {
         let (ws, mut dock) = fixture();
         let chat = render(&ws, &mut dock, 26, 9);
@@ -746,11 +904,43 @@ mod tests {
         let inv = render(&ws, &mut dock, 23, 10);
         assert!(inv.contains("1 item "));
         assert!(inv.contains("rw") && !inv.contains("secret") && inv.contains("Search"));
-        assert_eq!(dock.hits[..2], [Some(0), Some(0)]);
+        assert_eq!(dock.hits[..3], [None, Some(0), Some(0)]);
         dock.filter = "x".into();
         let empty = render(&ws, &mut dock, 35, 10);
         assert!(empty.contains("0 items") && empty.contains("No available"));
-        dock.switch(Tab::Map);
-        assert!(render(&ws, &mut dock, 30, 9).contains("◉ W  0/1"));
+        dock.open_map(&ws);
+        let levels = render(&ws, &mut dock, 30, 9);
+        assert!(levels.contains("W WORLD  0/1") && levels.contains("› 01 Level"));
+    }
+
+    #[test]
+    fn grouped_inventory_pins_goal_and_hits_statements_not_headers() {
+        let (ws, mut d) = fixture();
+        let c = d.checked.as_mut().unwrap();
+        c.data = json!({"statementName":"MyNat.test","tactics":[{"name":"rw"},{"name":"secret","hidden":true}],"theorems":[{"name":"MyNat.add_comm","displayName":"add_comm","altTitle":"(a b : ℕ) : a * b = b * a"},{"name":"MyNat.foo","altTitle":"MyNat.succ a = a + 1"}],"definitions":[{"name":"MyNat.mul","displayName":"*"}]});
+        d.switch(Tab::Inventory);
+        let text = render(&ws, &mut d, 42, 24);
+        for expected in [
+            "⊢ x = 𝕏",
+            "TACTICS",
+            "rw  Rewrite using an equality",
+            "THEOREMS",
+            "add_comm",
+            "a * b = b * a",
+            "succ a = a + 1",
+            "DEFINITIONS",
+            "  *",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+        assert!(!text.contains("secret") && !text.contains("· theorem"));
+        assert_eq!(d.hits[..6], [None, Some(0), None, None, Some(1), Some(1)]);
+        d.filter = "comm".into();
+        let text = render(&ws, &mut d, 26, 14);
+        assert!(!text.contains("TACTICS") && text.contains("add_comm"));
+        assert_eq!(d.hits.last(), Some(&Some(0)));
+        d.checked.as_mut().unwrap().data["theorems"][0] = json!({"name":"Other.succ"});
+        d.filter = "foo".into();
+        assert!(render(&ws, &mut d, 42, 14).contains("MyNat.succ a"));
     }
 }
