@@ -1,0 +1,17 @@
+[
+  {"label": "Lean4Game: chat", "command": "lean4game send chat", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: inventory", "command": "lean4game send inventory", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: map", "command": "lean4game send map", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: cycle", "command": "lean4game send cycle", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: next", "command": "lean4game send next", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: previous", "command": "lean4game send previous", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: hint", "command": "lean4game send hint", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: retry", "command": "lean4game send retry", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: up", "command": "lean4game send up", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: down", "command": "lean4game send down", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: left", "command": "lean4game send left", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: right", "command": "lean4game send right", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: select", "command": "lean4game send select", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: back", "command": "lean4game send back", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: help", "command": "lean4game send help", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"}
+]

@@ -1,0 +1,83 @@
+import Game.LevelLemmas.Logical
+
+import Game.LevelLemmas.dsl_KnightsAndKnaves
+
+World "DSL_Knights_Knaves"
+Level 9
+
+Title ""
+
+-- prob 34, problem 34
+Introduction
+"
+We have three inhabitants, `A`, `B`, and `C`.
+
+Two people are said to be of the same type if they are both knights or both knaves.
+
+`A` and `B` make the following statements:
+
+`A`: `B` is a knave.
+
+`B`: `A` and `C` are of the same type.
+"
+
+open Islander
+Statement
+{stA : A said B.isKnave}
+{stB : B said (A.isKnight ↔ C.isKnight)}
+: C.isKnave := by
+  Hint (strict := true)
+  "
+Take cases for `A`
+  "
+  Hint (hidden:=true)(strict := true)
+  "
+Remember the `knight_or_knave` tactic.
+  "
+  knight_or_knave A with AKnight AKnave
+  Hint (strict := true)
+  "
+We are in the case where `A.isKnight`
+
+Conclude that `B.isKnave`
+  "
+  have BKnave := knight_said stA AKnight
+
+  Hint (strict := true)
+  "
+Therefore, from `B`'s statement, conclude that `A` and `C` are not the same, i.e. are different.
+  "
+  have diff : ¬(A.isKnight ↔ C.isKnight)
+  intro same
+  have BKnight := said_knight stB same
+  contradiction
+
+  Hint
+  "
+Use `not_iff'`
+  "
+  rw [not_iff'] at diff
+  Hint
+  "
+Conclude `¬C.isKnight` and close the goal.
+  "
+  have CKnave := diff.mp AKnight
+  knave_interp at CKnave
+  assumption
+
+  Hint
+  "
+Now that `A` is a knave.
+We can conclude `B` is a knight.
+
+which means that `A` and `C` have the same type, obtaining that `C` is a knave and closing the goal.
+  "
+  have BKnight := knave_said stA AKnave
+  knight_interp at BKnight
+  have same := knight_said stB BKnight
+  knave_interp at same
+  exact same.mp AKnave
+
+Conclusion
+"
+"

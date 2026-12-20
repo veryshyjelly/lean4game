@@ -1,6 +1,9 @@
 services:
   app:
-    build: .
+    build:
+      context: .
+      args:
+        LEAN_BASE: ${LEAN_BASE:-docker.io/veryshyjelly/lean-base:latest}
     init: true
     ports:
       - "127.0.0.1:${LEAN4GAME_PORT:-8000}:8000"
@@ -10,7 +13,7 @@ services:
       - no-new-privileges:true
       - seccomp:unconfined
     volumes:
-      - games:/app/server/games:ro
+      - games:/app/games:ro
     develop:
       watch:
         - path: .
@@ -18,37 +21,27 @@ services:
           include:
             - Dockerfile
             - .dockerignore
-            - package.json
-            - package-lock.json
-            - client/**
+            - Cargo.toml
+            - Cargo.lock
             - shared/**
-            - companion/package.json
+            - cli/Cargo.toml
             - server/src/**
-            - server/lean/**
-            - server/bundled-games/**
+            - lean/**
+            - games/**
+            - catalog/**
             - server/scripts/bubblewrap.sh
-            - server/package.json
-            - server/tsconfig.json
+            - server/Cargo.toml
             - deploy/docker/config.json
 
-  companion:
+  cli:
     profiles: [play]
     build:
       context: .
-      target: companion
+      target: cli
     init: true
     volumes:
-      - companion-trust:/home/node/.lean4game
-
-  companion-checks:
-    profiles: [checks]
-    build:
-      context: .
-      target: companion-checks
-    network_mode: none
-    read_only: true
-    tmpfs:
-      - /tmp
+      - companion-trust:/home/player/.lean4game
+      - proofs:/home/player/Lean4GameProofs
 
   quick-checks:
     profiles: [checks]
@@ -65,8 +58,10 @@ services:
     build:
       context: .
       target: checks
+    network_mode: none
     init: true
 
 volumes:
   companion-trust:
+  proofs:
   games:

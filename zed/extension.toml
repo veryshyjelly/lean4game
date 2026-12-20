@@ -1,0 +1,22 @@
+id = "lean4game"
+name = "Lean4Game"
+version = "0.1.0"
+schema_version = 1
+authors = ["Ayush Biswas"]
+description = "Play Lean4Game in proof-only .leangame files."
+repository = "https://github.com/veryshyjelly/lean4game"
+languages = ["languages/leangame"]
+
+[lib]
+kind = "Rust"
+version = "0.7.0"
+
+[grammars.leangame]
+repository = "https://github.com/veryshyjelly/lean4game"
+rev = "79a423f1fcafa93698341f37f7ee3dff8eb9a4fe6c81ac5efc71c0b303ded697"
+# This upstream path is relative to the pinned revision, not the checkout.
+path = "extensions/zed/grammar"
+
+[language_servers.lean4game]
+name = "Lean4Game"
+languages = ["LeanGame"]

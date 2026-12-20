@@ -1,0 +1,26 @@
+import Lake
+open Lake DSL
+
+require "hhu-adam" / GameServer from "../../lean"
+require "leanprover" / cslib @ git "v4.36.0"
+
+package Game where
+  /- Used in all cases. -/
+  leanOptions := #[
+    /- linter warnings might block the player. (IMPORTANT) -/
+    ⟨`linter.all, false⟩,
+    /- to display the values of let declarations, like `:= 42` (IMPORTANT)  -/
+    ⟨`pp.showLetValues, true⟩,
+    /- make all assumptions always accessible. -/
+    ⟨`tactic.hygienic, false⟩]
+  /- Used when calling `lake build`. -/
+  moreLeanArgs := #[
+    -- TODO: replace with `lean4game.verbose`
+    "-Dtrace.debug=false"]
+  /- Used when opening a file in VSCode or when playing the game. -/
+  moreServerOptions := #[
+    -- TODO: replace with `lean4game.verbose`
+    ⟨`trace.debug, true⟩]
+
+@[default_target]
+lean_lib Game

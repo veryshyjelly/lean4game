@@ -1,8 +1,5 @@
-# Local builds bootstrap with Elan. CI supplies the digest-pinned ARM64 dependency image.
-ARG LEAN_BASE=no-seed
-ARG APP_RUNTIME=runtime
-FROM scratch AS no-seed
-FROM ${LEAN_BASE} AS seed
+ARG LEAN_BASE=docker.io/veryshyjelly/lean-base:latest
+ARG TARGETARCH
 
 FROM node:26-trixie-slim AS node-base
 WORKDIR /app
@@ -12,115 +9,216 @@ FROM node-base AS base
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bubblewrap ca-certificates curl git unzip zstd \
     && rm -rf /var/lib/apt/lists/* \
-    && install -d -o node -g node /app/server /app/server/games /app/server/bundled-games
+    && install -d -o node -g node /app/server /app/games /app/server/bundled-games
 ENV PATH="/home/node/.elan/bin:${PATH}"
 USER node
 RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh \
     && sh /tmp/elan-init.sh -y --default-toolchain none --no-modify-path \
     && rm /tmp/elan-init.sh
 
-# Keep the toolchain and compiled game on the runtime's own layer chain.
-# Neither the Node build tree nor a second copy of Mathlib belongs in it.
+# The standalone test fixture and AMD64 fallback don't need the ARM64 catalog.
 FROM base AS toolchain
-COPY --chown=node:node server/lean/lean-toolchain server/lean/
-RUN --mount=type=bind,from=seed,target=/seed \
-    if [ -x /seed/opt/lean/bin/lean ]; then \
-      test "$(cat server/lean/lean-toolchain)" = "$(cat /seed/judge/lean-toolchain)" && \
-      mkdir -p /home/node/.elan/toolchains && \
-      cp -a --no-preserve=ownership /seed/opt/lean "/home/node/.elan/toolchains/leanprover--lean4---$(cut -d: -f2 server/lean/lean-toolchain)"; \
-    else elan toolchain install "$(cat server/lean/lean-toolchain)"; fi
-COPY --chown=node:node server/lean/ server/lean/
+COPY --chown=node:node lean/lean-toolchain lean/
+RUN elan toolchain install "$(cat lean/lean-toolchain)"
 
-FROM node-base AS dependencies
-USER node
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node client/package.json client/
-COPY --chown=node:node server/package.json server/
-COPY --chown=node:node shared/package.json shared/
-COPY --chown=node:node companion/package.json companion/
-RUN CYPRESS_INSTALL_BINARY=0 npm ci
+# Native builds are independent of the Lean toolchain and installed catalog.
+FROM rust:1.92-slim-bookworm AS workspace
+WORKDIR /src
+COPY Cargo.toml Cargo.lock ./
+COPY catalog/aliases.json catalog/
+COPY cli/Cargo.toml cli/
+COPY server/Cargo.toml server/
+COPY shared/Cargo.toml shared/
+COPY server/src/*.rs server/src/
+COPY shared/src/*.rs shared/src/
 
-# Node executes the erasable TypeScript directly; no browser or Lean toolchain.
-FROM node-base AS companion-deps
-USER node
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node shared/package.json shared/
-COPY --chown=node:node companion/package.json companion/
-RUN npm ci --workspace companion --include-workspace-root=false --ignore-scripts
-COPY --chown=node:node shared/ shared/
-COPY --chown=node:node companion/src/ companion/src/
+FROM workspace AS server-release
+# Cargo resolves all workspace manifests, but this target needs no CLI code.
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
+    mkdir -p cli/src /out && touch cli/src/main.rs && \
+    cargo build --release --locked -p lean4game-server && cp target/release/lean4game-server /out/
 
-FROM companion-deps AS companion-checks
-COPY --chown=node:node companion/tsconfig.json companion/
-COPY --chown=node:node companion/tests/ companion/tests/
-CMD ["sh", "-c", "node_modules/.bin/tsc -p companion && node --test companion/tests/*.test.mjs"]
+FROM workspace AS sources
+COPY cli/src/*.rs cli/src/
+COPY cli/unicode/ cli/unicode/
 
-FROM companion-deps AS companion
-RUN mkdir -p /home/node/.lean4game /app/proofs
-WORKDIR /app/proofs
-ENTRYPOINT ["node", "/app/companion/src/cli.ts"]
+FROM sources AS quick-checks
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo test --workspace --locked && \
+    cargo build --locked -p lean4game && cargo build --locked -p lean4game-server && \
+    mkdir /out && cp target/debug/lean4game target/debug/lean4game-server /out/
 
-FROM dependencies AS build
-COPY --chown=node:node shared/ shared/
-COPY --chown=node:node client/ client/
-COPY --chown=node:node server/src/ server/src/
-COPY --chown=node:node server/tsconfig.json server/
-RUN npm run build:client && npm run build:server
+CMD ["/out/lean4game", "--version"]
 
-# No Lean toolchain, browser download, or game catalog needed for the fast loop.
-FROM build AS quick-checks
-COPY --chown=node:node server/tests/ server/tests/
-CMD ["sh", "-c", "npm run i18n:check && node --test server/tests/*.test.mjs"]
+FROM sources AS release
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/src/target \
+    cargo build --locked --release -p lean4game && \
+    mkdir /out && cp target/release/lean4game /out/
 
-FROM toolchain AS checks
-WORKDIR /app
+FROM debian:trixie-slim AS cli
+COPY --from=release /out/lean4game /usr/local/bin/
+RUN useradd -m -u 1000 player && install -d -o player -g player /home/player/.lean4game /home/player/Lean4GameProofs
+USER player
+WORKDIR /home/player/Lean4GameProofs
+ENTRYPOINT ["lean4game"]
+
+FROM cli AS package-linux
+WORKDIR /tmp/package
+COPY --from=release /out/lean4game ./
+COPY LICENSE cli/package/install.sh ./
+COPY cli/unicode/LICENSE UNICODE-LICENSE
+RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
+    ~/.local/bin/lean4game-lsp --help | grep -q "lsp \[ROOT\]" && \
+    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+
+FROM scratch AS archive
+COPY --from=package-linux /tmp/lean4game.tar.gz /
+
+# Optional cross build. Zig supplies the system library definitions except iconv.
+FROM sources AS package-darwin
+RUN apt-get update && apt-get install -y --no-install-recommends python3-pip && \
+    pip install --break-system-packages --no-cache-dir ziglang==0.14.1 && \
+    rustup target add aarch64-apple-darwin
+COPY cli/package/darwin-cc /usr/local/bin/
+ENV CC_aarch64_apple_darwin=/usr/local/bin/darwin-cc \
+    CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/local/bin/darwin-cc \
+    MACOSX_DEPLOYMENT_TARGET=13.0
+COPY LICENSE cli/package/install.sh /package/
+COPY cli/unicode/LICENSE /package/UNICODE-LICENSE
+RUN --mount=type=secret,id=iconv,required=true,target=/tmp/sdk/libiconv.tbd \
+    --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=darwin-target,target=/src/target \
+    cargo build --release --locked -p lean4game --target aarch64-apple-darwin && \
+    install -m755 target/aarch64-apple-darwin/release/lean4game /package/ && \
+    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+
+FROM scratch AS archive-darwin
+COPY --from=package-darwin /tmp/lean4game-darwin-arm64.tar.gz /
+
+# Build the fixture once. Runtime checks must work with the network off.
+FROM toolchain AS fixture
+COPY --chown=node:node lean/ lean/
+COPY --chown=node:node tests/fixtures/ tests/fixtures/
+RUN cd tests/fixtures/testgame && lake update -R -Kleangame.testgame --keep-toolchain && lake build
+RUN mkdir -p lean/.lake && ln -s /app/tests/fixtures/testgame/.lake/packages lean/.lake/packages
+
+FROM fixture AS checks
+COPY --from=quick-checks /out/ /usr/local/bin/
+COPY tests/native* tests/
+CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
+
+# Only ARM64 ships the community games. Reuse the base's package layers in place.
+FROM ${LEAN_BASE} AS engine
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    libasound2t64 libgbm1 libgtk-3-0t64 libnotify4 libnss3 libxss1 libxtst6 xvfb xauth \
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libatomic1 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=dependencies --chown=node:node /app/ /app/
-USER node
-RUN npx cypress install
-COPY --chown=node:node cypress.config.js oxfmt.config.ts oxlint.config.ts ./
-COPY --chown=node:node cypress/ cypress/
-RUN npm run test:build-game
-COPY --from=build /app/shared/ shared/
-COPY --from=build --chown=node:node /app/client/ client/
-COPY --from=build --chown=node:node /app/server/ server/
-COPY --chown=node:node server/tests/testgame.mjs server/tests/
-CMD ["sh", "-c", "node --test server/tests/testgame.mjs && npm test"]
-
-# The workspace lock marks tsx as devOptional (Vite peer). Omit both
-# classes in the server-only install; the client build needs its native peers.
-FROM node-base AS production-dependencies
-USER node
-COPY --chown=node:node package.json package-lock.json ./
-COPY --chown=node:node client/package.json client/
-COPY --chown=node:node server/package.json server/
-COPY --chown=node:node shared/package.json shared/
-COPY --chown=node:node companion/package.json companion/
-RUN npm ci --omit=dev --omit=optional --workspace server
-RUN test ! -e /app/node_modules/tsx
-RUN node -e 'require("express"); require("vscode-jsonrpc")'
-
-FROM toolchain AS runtime
-RUN --mount=type=bind,from=seed,target=/seed \
-    --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
-    if [ -x /seed/opt/lean/bin/lean ]; then node /catalog/share.mjs seed; fi
+# NNG imports the full module, not just the subset Mathlib compiled.
+RUN --network=none cd /judge && lake build ImportGraph
 WORKDIR /app
-ENV NODE_ENV=production BWRAP_BIND_PROC=true PORT=8000
-COPY --from=production-dependencies /app/node_modules/ node_modules/
-COPY --from=build /app/shared/ shared/
-COPY --from=build /app/client/dist/ client/dist/
-COPY --from=build /app/server/package.json server/package.json
-COPY --from=build /app/server/dist/ server/dist/
+RUN useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
+USER player
+# Lake checks the Git pins of the read-only base packages as the build user.
+RUN git config --global --add safe.directory '/judge/.lake/packages/*'
+ARG LEAN_NUM_THREADS=2
+COPY --chown=player:player lean/ server/lean/
+RUN --network=none cd server/lean && test "$(cat lean-toolchain)" = "$(cat /judge/lean-toolchain)" && \
+    mkdir .lake && ln -s /judge/.lake/packages .lake/packages && lake build
+
+# Validate every lock before any game builds. Only the allowlists flow into
+# the game stages, so a source edit doesn't invalidate the other eleven.
+FROM engine AS plan
+COPY catalog/community.json /catalog.json
+RUN --network=none --mount=type=bind,source=games,target=/app/server/bundled-games \
+    --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
+    --mount=type=bind,source=catalog/build.mjs,target=/build.mjs node /build.mjs
+
+FROM engine AS game
+COPY --from=plan /app/server/bindings/ server/bindings/
+COPY catalog/compile.sh /compile.sh
+
+# Empty, locked mounts act as two build slots, including on local builders.
+# Every game starts from the same parent, never from the previous game.
+FROM game AS game-analysis
+COPY --chown=player:player games/analysis/ server/bundled-games/analysis/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-geometry
+COPY --chown=player:player games/geometry/ server/bundled-games/geometry/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-knights
+COPY --chown=player:player games/knights/ server/bundled-games/knights/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-linalg
+COPY --chown=player:player games/linalg/ server/bundled-games/linalg/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-logic
+COPY --chown=player:player games/logic/ server/bundled-games/logic/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-nng4
+COPY --chown=player:player games/nng4/ server/bundled-games/nng4/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-number-theory
+COPY --chown=player:player games/number-theory/ server/bundled-games/number-theory/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-proofs
+COPY --chown=player:player games/proofs/ server/bundled-games/proofs/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-proofs-verbose
+COPY --chown=player:player games/proofs-verbose/ server/bundled-games/proofs-verbose/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-robo
+COPY --chown=player:player games/robo/ server/bundled-games/robo/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM game AS game-stg4
+COPY --chown=player:player games/stg4/ server/bundled-games/stg4/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
+FROM game AS game-verify
+COPY --chown=player:player games/verify/ server/bundled-games/verify/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
+FROM engine AS runtime-arm64
+COPY --from=plan /app/server/bindings/ server/bindings/
+COPY catalog/community.json server/bundled-games/
+COPY --link --from=game-analysis /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-geometry /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-knights /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-linalg /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-logic /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-nng4 /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-number-theory /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-proofs /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-proofs-verbose /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-robo /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-stg4 /app/server/bundled-games/ /app/server/bundled-games/
+COPY --link --from=game-verify /app/server/bundled-games/ /app/server/bundled-games/
+RUN --network=none for binding in server/bindings/*; do \
+    test -s "server/bundled-games/${binding##*/}/.lake/gamedata/game.json" || exit 1; done
+
+FROM debian:trixie-slim AS runtime-amd64
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap git libatomic1 libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
+USER player
+COPY --from=toolchain --chown=player:player /home/node/.elan/toolchains/ /home/player/.elan/toolchains/
+
+FROM runtime-${TARGETARCH} AS app
+ENV LEAN4GAME_OFFLINE_TOOLCHAIN=true BWRAP_BIND_PROC=true PORT=8000
+COPY --from=server-release /out/lean4game-server /usr/local/bin/
 COPY server/scripts/bubblewrap.sh server/scripts/
 COPY deploy/docker/config.json server/config.json
 EXPOSE 8000
-CMD ["node", "server/dist/index.js"]
-
-FROM ${APP_RUNTIME} AS app
-ARG TARGETARCH
-COPY server/bundled-games/catalog/runtime.mjs server/bundled-games/catalog/runtime.mjs
-RUN --mount=type=bind,source=server/bundled-games/catalog,target=/catalog \
-    bash /catalog/install.sh "$TARGETARCH"
+CMD ["lean4game-server"]

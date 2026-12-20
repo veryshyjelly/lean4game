@@ -1,0 +1,175 @@
+use crate::{
+    clean,
+    coordinator::Client,
+    player::Checked,
+    workspace::{Level, Workspace},
+};
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+use std::path::Path;
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+pub fn inventory(c: &Checked, completion: bool) -> Vec<(&'static str, &Value)> {
+    let mut out = vec![];
+    for kind in ["tactic", "theorem", "definition"] {
+        for tile in c.data[format!("{kind}s")].as_array().into_iter().flatten() {
+            let Some(name) = tile["name"].as_str() else {
+                continue;
+            };
+            if tile["disabled"] == true
+                || (tile["hidden"] == true && !(completion && kind == "tactic"))
+            {
+                continue;
+            }
+            if tile["locked"] == true
+                && c.progress.difficulty > 0
+                && !c.progress.inventory.iter().any(|s| s == name)
+            {
+                continue;
+            }
+            out.push((kind, tile));
+        }
+    }
+    out
+}
+pub(crate) fn label(f: &Level) -> String {
+    format!(
+        "{} · {} {}",
+        f.world,
+        f.level,
+        f.title.as_deref().unwrap_or("")
+    )
+}
+fn levels(ws: &Workspace, c: &Checked) -> Vec<String> {
+    ws.manifest
+        .files
+        .iter()
+        .enumerate()
+        .map(|(i, f)| {
+            let mark = if c.progress.done(f) {
+                "✓"
+            } else if !c.progress.available(&ws.manifest, f) {
+                "×"
+            } else {
+                "·"
+            };
+            format!(
+                "{} {:>3} {mark} {}",
+                if c.file.path == f.path { "›" } else { " " },
+                i + 1,
+                label(f)
+            )
+        })
+        .collect()
+}
+pub(crate) fn neighbor<'a>(ws: &'a Workspace, c: &Checked, next: bool) -> Result<&'a Level> {
+    let m = &ws.manifest;
+    let f = &c.file;
+    let number = if next { f.level + 1 } else { f.level - 1 };
+    if let Some(other) = m
+        .files
+        .iter()
+        .find(|l| l.world == f.world && l.level == number)
+    {
+        ensure!(
+            c.progress.available(m, other),
+            "Complete prerequisites first"
+        );
+        return Ok(other);
+    }
+    ensure!(next, "First level");
+    let mut options = m.files.iter().filter(|l| {
+        l.level == 1
+            && m.edges.contains(&(f.world.clone(), l.world.clone()))
+            && c.progress.available(m, l)
+    });
+    let first = options.next().context("No unlocked successor")?;
+    ensure!(options.next().is_none(), "Choose a world on the map");
+    Ok(first)
+}
+const HELP: &str =
+    "levels · focus NUMBER · inventory [filter] · intro · hint · next · prev · retry · quit";
+async fn command(
+    ws: &Workspace,
+    client: &mut Client,
+    checked: Option<&Checked>,
+    cmd: &str,
+) -> Result<()> {
+    let (action, arg) = cmd.trim().split_once(' ').unwrap_or((cmd.trim(), ""));
+    match action {
+        "help" | "?" => println!("{HELP}"),
+        "retry" | "hint" => client.send(json!({action:true})).await?,
+        "focus" => {
+            let f = match arg.parse::<usize>() {
+                Ok(index) => ws
+                    .manifest
+                    .files
+                    .get(index.wrapping_sub(1))
+                    .context("No such level")?,
+                Err(_) => ws.registered(Path::new(arg))?,
+            };
+            client.send(json!({"focus":f.path})).await?;
+        }
+        _ => {
+            let c = checked.context("Waiting for Lean")?;
+            match action {
+                "" | "chat" => println!("{}", c.transcript()),
+                "intro" => println!(
+                    "{}",
+                    clean(c.data["introduction"].as_str().unwrap_or_default())
+                ),
+                "levels" | "map" => println!("{}", clean(&levels(ws, c).join("\n"))),
+                "inventory" => {
+                    for (kind, tile) in inventory(c, false) {
+                        let name = tile["name"].as_str().unwrap();
+                        if name.to_lowercase().contains(&arg.to_lowercase()) {
+                            println!("{kind}  {}", clean(name))
+                        }
+                    }
+                }
+                "next" | "prev" | "previous" => {
+                    client
+                        .send(json!({"focus":neighbor(ws,c,action=="next")?.path}))
+                        .await?
+                }
+                _ => println!("{HELP}"),
+            }
+        }
+    }
+    Ok(())
+}
+pub async fn run(ws: &Workspace, client: &mut Client, file: Option<&Path>) -> Result<()> {
+    if let Some(path) = file {
+        client
+            .send(json!({"focus":ws.registered(path)?.path}))
+            .await?;
+    }
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+    {
+        return crate::dock::run(ws, client).await;
+    }
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let mut checked = None;
+    loop {
+        let cmd = tokio::select! {
+            event=client.events.recv()=>{let msg=event.context("Session disconnected")?;
+                if let Some(name)=msg["command"].as_str(){name.to_owned()}else{
+                    if let Some(e)=msg["error"].as_str(){eprintln!("{}",clean(e));continue}
+                    checked=serde_json::from_value::<Option<Checked>>(msg["checked"].clone())?;
+                    if let Some(c)=&checked{if c.unsaved{println!("Unsaved preview");}println!("{}",c.transcript())}else{println!("Checking {}",clean(msg["path"].as_str().unwrap_or("")))}continue
+                }
+            },
+            line=lines.next_line()=>{let Some(line)=line? else {break};line},
+        };
+        if matches!(cmd.trim(), "quit" | "q") {
+            break;
+        }
+        if let Err(e) = command(ws, client, checked.as_ref(), &cmd).await {
+            eprintln!("{}", clean(&e.to_string()))
+        }
+    }
+    Ok(())
+}

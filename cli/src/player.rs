@@ -1,0 +1,292 @@
+use crate::{
+    api::Api,
+    clean,
+    progress::Progress,
+    workspace::{Level, Workspace, exists},
+};
+use anyhow::{Context, Result, ensure};
+use lean4game_core::{Check, Document, Proof};
+use reqwest::StatusCode;
+use serde_json::Value;
+use std::{
+    fs::OpenOptions,
+    io::Read,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
+    path::Path,
+};
+
+impl Workspace {
+    pub fn find(trust: &Path) -> Result<Self> {
+        let cwd = std::env::current_dir()?;
+        for root in cwd.ancestors() {
+            if root.join(".lean4game/manifest.json").try_exists()? {
+                return Self::load(root, trust);
+            }
+        }
+        anyhow::bail!("Not inside a trusted workspace")
+    }
+    pub fn registered(&self, path: &Path) -> Result<&Level> {
+        let input = path.strip_prefix(&self.root).unwrap_or(path);
+        self.manifest
+            .files
+            .iter()
+            .find(|f| Path::new(&f.path) == input)
+            .context("Unregistered proof")
+    }
+    pub fn read(&self, f: &Level) -> Result<String> {
+        let path = self.root.join(&f.path);
+        ensure!(
+            exists(path.parent().unwrap(), true)? && exists(&path, false)?,
+            "Missing proof"
+        );
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(path)?;
+        let meta = file.metadata()?;
+        ensure!(
+            meta.is_file() && meta.nlink() == 1 && meta.len() <= 102400,
+            "Unsafe or oversized proof"
+        );
+        let mut text = String::new();
+        file.take(102401).read_to_string(&mut text)?;
+        ensure!(text.len() <= 102400, "Proof too large");
+        Ok(text)
+    }
+}
+pub struct Player {
+    api: Api,
+    id: Option<String>,
+    game: String,
+    metadata: Option<(String, Value)>,
+    preview: Option<(Check, Proof)>,
+}
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct Checked {
+    pub data: Value,
+    pub unsaved: bool,
+    pub text: String,
+    pub result: Proof,
+    pub document: Document,
+    pub progress: Progress,
+    pub file: Level,
+}
+impl Player {
+    pub fn new(ws: &Workspace) -> Result<Self> {
+        Ok(Self {
+            api: Api::new(&ws.manifest.server)?,
+            id: None,
+            game: ws.manifest.game.clone(),
+            metadata: None,
+            preview: None,
+        })
+    }
+    async fn verify(&mut self, check: &Check) -> Result<Proof> {
+        if let Some((key, result)) = &self.preview
+            && check == key
+        {
+            return Ok(result.clone());
+        }
+        for attempt in 0..=1 {
+            if self.id.is_none() {
+                let r = self
+                    .api
+                    .client
+                    .post(self.api.url(&["lean", "start", &self.game])?)
+                    .send()
+                    .await?;
+                ensure!(r.status().is_success(), "Cannot start Lean: {}", r.status());
+                let data: Value = r.json().await?;
+                self.id = Some(data["id"].as_str().context("Missing session ID")?.into())
+            }
+            let r = self
+                .api
+                .client
+                .post(
+                    self.api
+                        .url(&["lean", "instances", self.id.as_ref().unwrap(), "check"])?,
+                )
+                .json(check)
+                .send()
+                .await?;
+            if r.status() == StatusCode::NOT_FOUND && attempt == 0 {
+                self.id = None;
+                continue;
+            }
+            ensure!(r.status().is_success(), "Lean returned {}", r.status());
+            let result: Proof = r.json().await?;
+            ensure!(!result.steps.is_empty(), "No proof state returned");
+            self.preview = Some((check.clone(), result.clone()));
+            return Ok(result);
+        }
+        unreachable!()
+    }
+    pub async fn close(&mut self) -> Result<()> {
+        if let Some(id) = self.id.take() {
+            let r = self
+                .api
+                .client
+                .post(self.api.url(&["lean", "instances", &id, "stop"])?)
+                .send()
+                .await?;
+            ensure!(
+                r.status().is_success() || r.status() == StatusCode::NOT_FOUND,
+                "Failed to release Lean session"
+            );
+        }
+        Ok(())
+    }
+    pub async fn keep_alive(&mut self) -> Result<()> {
+        if let Some(id) = self.id.as_deref() {
+            let res = self
+                .api
+                .client
+                .post(self.api.url(&["lean", "instances", id, "keepalive"])?)
+                .send()
+                .await?;
+            if res.status() == StatusCode::NOT_FOUND {
+                self.id = None;
+                self.preview = None;
+            } else {
+                res.error_for_status()?;
+            }
+        }
+        Ok(())
+    }
+    pub async fn check(
+        &mut self,
+        ws: &Workspace,
+        f: &Level,
+        buffer: Option<&str>,
+        current: impl Fn() -> bool,
+    ) -> Result<Checked> {
+        let disk = ws.read(f)?;
+        let text = buffer.unwrap_or(&disk);
+        ensure!(text.len() <= 102400, "Proof too large");
+        let document = Document::parse(text, true);
+        let snapshot = ws.progress()?;
+        let data = match &self.metadata {
+            Some((path, data)) if path == &f.path => data.clone(),
+            _ => {
+                let data: Value = self
+                    .api
+                    .get(&["data", &self.game, "level", &f.world, &f.level.to_string()])
+                    .await?;
+                self.metadata = Some((f.path.clone(), data.clone()));
+                data
+            }
+        };
+        ensure!(current(), "Superseded");
+        let input = Check {
+            world: f.world.clone(),
+            level: f.level,
+            difficulty: snapshot.difficulty,
+            inventory: snapshot.inventory.clone(),
+            tactics: document.tactics.clone(),
+            hovers: false,
+        };
+        let result = self.verify(&input).await?;
+        ensure!(current(), "Superseded");
+        let unsaved = buffer.is_some() && disk != text;
+        let progress = if unsaved {
+            snapshot
+        } else {
+            ws.update(|p| {
+                ensure!(
+                    current()
+                        && ws.read(f)? == text
+                        && p.difficulty == input.difficulty
+                        && p.inventory == input.inventory,
+                    "Proof or inventory changed during check; retry"
+                );
+                p.save(f, document.tactics.clone(), result.solved(), &data);
+                Ok(())
+            })?
+        };
+        Ok(Checked {
+            data,
+            unsaved,
+            text: text.into(),
+            file: f.clone(),
+            document,
+            result,
+            progress,
+        })
+    }
+}
+impl Checked {
+    pub fn transcript(&self) -> String {
+        let f = &self.file;
+        let mut lines = vec![format!("{} · Level {}", f.world, f.level)];
+        for d in self.result.steps.iter().flat_map(|s| &s.diagnostics) {
+            let loc = self
+                .document
+                .position(d)
+                .map(|(l, c)| format!(":{}:{}", l + 1, c + 1))
+                .unwrap_or_default();
+            lines.push(format!("{}{loc}: {}", f.path, d.message));
+        }
+        if let Some((index, step)) = self.result.current() {
+            let mut left = self
+                .progress
+                .record(f)
+                .map(|r| r.help.iter().filter(|i| **i == index).count())
+                .unwrap_or_default();
+            for (i, goal) in step.goals.iter().enumerate() {
+                for h in &goal.hyps {
+                    lines.push(format!("{} : {}", h.names.join(" "), h.ty));
+                }
+                lines.push(format!("⊢ {}", goal.ty));
+                for hint in &goal.hints {
+                    if hint.hidden {
+                        if i != 0 || left == 0 {
+                            continue;
+                        }
+                        left -= 1;
+                    }
+                    lines.push(format!("Hint: {}", hint.text));
+                }
+            }
+        }
+        lines.push(
+            if self.result.solved() {
+                "Completed"
+            } else if self.result.completed_with_warnings {
+                "Warnings: not completed"
+            } else {
+                "Incomplete"
+            }
+            .into(),
+        );
+        clean(&lines.join("\n"))
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[test]
+    fn links() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let root = d.path();
+        fs::create_dir(root.join("A"))?;
+        let ws = Workspace {
+            root: root.into(),
+            manifest: serde_json::from_str(
+                r#"{"version":2,"game":"test","files":[{"world":"A","level":1,"path":"A/01.leangame"}],"server":"http://localhost"}"#,
+            )?,
+            pin: root.into(),
+        };
+        let p = root.join("A/01.leangame");
+        let f = ws.registered(&p)?;
+        fs::write(&p, "rw [g]")?;
+        assert_eq!(ws.read(f)?, "rw [g]");
+        fs::hard_link(&p, root.join("other"))?;
+        assert!(ws.read(f).is_err());
+        fs::remove_file(&p)?;
+        std::os::unix::fs::symlink(root.join("other"), &p)?;
+        assert!(ws.read(f).is_err());
+        assert!(ws.registered(Path::new("../other")).is_err());
+        Ok(())
+    }
+}

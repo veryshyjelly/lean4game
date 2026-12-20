@@ -1,6 +1,6 @@
 # Guide for translators
 
-This page is about translating a single game. For translating the game interface, see [this page](../client/translation-interface.md) instead. For the game maintainer's point of view, see [this page](translation-guide-for-game-maintainers.md).
+This page is about translating a single game. For the game maintainer's point of view, see [this page](translation-guide-for-game-maintainers.md).
 
 Note that you can base your translation on any existing language ([see details below](#optional-choose-a-different-source-language)).
 

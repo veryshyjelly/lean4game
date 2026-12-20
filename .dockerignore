@@ -8,7 +8,6 @@
 **/.DS_Store
 **/.env*
 server/data
-server/games/*
-cypress/screenshots
-cypress/videos
-cypress/downloads
+server/config.json
+
+**/target

@@ -2,104 +2,124 @@
 
 ## Docker development
 
-Use Docker with the Compose plugin. Edit source in your checkout, but run builds
-and tests in containers; do not install Node.js or Lean dependencies on the host.
+Edit the checkout on the host. Build and test in Docker only; do not mount the
+checkout writable. Run from the project root:
 
 ```sh
-docker compose up --build
+docker compose run --rm --build quick-checks  # locked Cargo tests + both binaries
+# The full check uses the same Rust build, then runs Lake and real proof checks offline.
+docker compose run --rm --build checks
+docker compose run --rm --build checks sh -c 'cd lean && lake test'
+docker build --target package-linux .          # test the installed native CLI
 ```
 
-Open <http://localhost:8000>. To rebuild and restart automatically after source
-changes, use `docker compose up --build --watch`. This serves the production build,
-including Bubblewrap, rather than a Vite hot-reload server.
-See [Hosting with Docker](../README.md#hosting-with-docker) for Bubblewrap host requirements.
-If port 8000 is already in use, run `LEAN4GAME_PORT=8001 docker compose up --build`
-and open <http://localhost:8001>.
+BuildKit caches compilation and unit tests. Neither test service mounts a checkout,
+games, proofs or trust records. The full check runs the terminal, editor and
+Axum server with one session slot. It exercises live Lean checks, progress,
+previews, navigation and terminal restoration. Node is a build/test tool only;
+the runtime images contain no Node or npm dependencies.
 
-For the fast loop, run `docker compose run --rm --build quick-checks`. It builds
-the client and server against the shared contracts, checks translations and tests
-the gameplay core and production HTTP router offline with temporary fixtures. It needs no Lean,
-Cypress or catalog downloads. Run the full `checks` suite before merging.
+To try the trusted fixture without a catalog:
 
-See the [gameplay core](../shared/README.md) for shared client methods, proof
-positions and session recovery. The [companion guide](../companion/README.md)
-shows how to open and check proof files without the browser.
+```sh
+docker build --target checks -t lean4game-fixture .
+docker run --rm --init -p 127.0.0.1:8000:8000 -e LEAN4GAME_TEST_GAME=true \
+  -e NODE_ENV=development lean4game-fixture lean4game-server
+```
 
-Build caches stay in Docker. The app reads prebuilt installations in the `games`
-named volume. Do not delete old `data` or `games` volumes when upgrading.
+Only the exact bundled TestGame fixture can run without Bubblewrap under these
+settings. Keep this preview private. [Try the proof](../cli/README.md#try-the-development-fixture).
 
-### ARM64 community catalog
-
-The `app` target includes only the twelve IDs in
-`server/bundled-games/catalog/community.json` on ARM64. The build downloads
-only two pinned data layers from `veryshyjelly/lean4game` on Docker Hub (about
-2.65 GB compressed), verifies both SHA-256 digests before extraction and keeps
-the game licenses and offline Lake dependencies. It never executes the old
-image or copies its server, test fixture or database. The source image must
-remain available. To update it, review both data layers and update their pins
-and the source manifest reference in `catalog/install.sh` together. Update the
-ID list and tests if the set changes. Do not substitute a mutable tag.
-
-Catalog games live outside the read-only `games` volume. Bundled IDs win over
-existing imports without overwriting them. Other architectures have no bundled
-games. CI runs `node server/bundled-games/catalog/runtime.mjs` in the offline
-seeded image to verify all twelve IDs, a level and proof request for each,
-the Natural Number Game tutorial solution and the retired game's absence.
+For the full sandboxed API, use `docker compose up --build` (add `--watch`
+for automatic rebuilds). Test with `lean4game ls --server http://localhost:8000`.
+The optional Compose `cli` service uses the normal `companion-trust` volume;
+do not seed or delete it or the `games` volume. Use a separate `-p` project
+for smoke fixtures. See [server setup](server/setup.md).
 
 ## Architecture
 
-The server consists of two parts:
+The terminal and editor share a private workspace coordinator. They use the native client and
+[shared Rust contracts](../shared/README.md) to submit grouped proof steps to the
+[API](server/api.md). The server opens the level in a sandboxed Lean worker,
+waits for diagnostics, then requests `Game.checkProof`. It does not build games.
+The independent [Lean package](../lean/) contains `GameApi` (the DSL) and
+`GameServer` (the proof checker). Changing `lean/` rebuilds both TestGame
+and the bundled ARM64 catalog.
 
-- `server/src`: the Node/Express server. It answers the [API](server/api.md), serves the built client in
-  production, reads prebuilt game data, and starts a Lean server (`lake serve`)
-  in the game's folder to check the proofs (inside a bubblewrap sandbox).
-- `server/lean`: the Lean part, a lake package which games depend on. This is also released
-  (via `git subtree`) as https://github.com/hhu-adam/gameserver
-  - `GameApi` provides the commands to create a game, see the
-    [documentation for game creators](game/create_game.md). In particular, `MakeGame`
-    compiles the entire game and stores some static information (e.g. Json, images) to `.lake/gamedata`.
-    The Node server serves these files under `/api/data`, see [API](server/api.md). The other informations
-    are stored in Lean environment extensions, which the Lean process, started with `lake serve`, has access to.
-  - `GameServer` is the part of the Lean server which checks the proofs. Most notably, a `check` request writes
-    a `Runner` command with all relevant request data into a virtual Lean file to be evaluated
-    in the context of the right level of the game.
+### ARM64 community catalog
 
-### Lean interaction
+`games/<shortname>/` contains the sources and licenses. The sorted IDs in
+`catalog/community.json` must match these directories. `../../lean` resolves
+to the checked-in GameServer. Do not commit `.lake` or vendor Verbose.
 
-Each player starts a Lean instance which they then repeatedly ask through the `check` request. Navigating away will close
-the instance.
+Local ARM64 builds use `docker.io/veryshyjelly/lean-base:latest`. Use
+`docker compose build --pull app` to refresh the tag, or set `LEAN_BASE` to
+the digest from `.github/workflows/test.yml` for the same input as CI.
+AMD64 still builds a server with no preinstalled catalog. Neither the
+TestGame fixture nor CLI builds need the ARM64 base.
 
-Currently, for simplicity, each `check` request opens a new RPC-connection for this request, which is afterwards not kept alive
-and will be discarded by the Lean server's cleanup. All information, including all possible hover tooltips are precomputed
-and included in the response's answer.
+The base supplies `/opt/lean` and `/judge/.lake/packages`. Finish compiling
+ImportGraph for NNG offline, then compile GameServer once. `catalog/build.mjs`
+compares every game lock against the base before compiling the games without
+network access. It leaves empty package mount points and writes allowlists
+outside the game trees. At runtime Bubblewrap mounts the engine at `/lean`
+and only the permitted packages under `/game/.lake/packages` read-only.
+Only `verify` receives Cslib; only `proofs-verbose` receives Verbose.
+The old compiled-game image is not used.
 
-There are two future directions one could investigate:
+Bundled games live outside the installed games volume and take priority
+over duplicate installed IDs. For legacy installations, copy complete games
+to a separate volume under the short names; check for collisions and keep
+the originals for rollback. Upgrade CLI and server together.
 
-- keeping the RPC alive together with the session and reusing it. This might be neater, but currently the extra bookeeping
-  wasn't worth it.
-- using one Lean instance for multiple players: This could save a lot of RAM, but one would have to do more bookeeping and
-  deal with the potential inference players could have among each other. For example a crash would crash the
-  game for all players sharing an instance.
-
-## Running checks
+To verify the full local catalog on ARM64 without attaching any volumes
+from development:
 
 ```sh
-docker compose run --rm --build checks                    # Headless TestGame, Lean and Cypress
-docker compose run --rm --build checks npm run test:lean   # Lean only
-docker compose run --rm --build checks npm run lint        # Lint
+docker build --target app -t lean4game-local .
+catalog/check.sh lean4game-local
 ```
 
-The checks container starts its own development server for Cypress. It does not
-use the running `app` service or its volumes. Dependencies and test outputs are
-written inside Docker, not into your checkout.
+This checks the read-only mounts, Cslib imports, every game's first-level
+proof request, the NNG tutorial solution and metrics with networking off.
+CI runs the same checks on the final OCI image before packaging it for
+Cantor. Only main uploads the app archive. No login is needed to fetch the
+base. On upgrades, review the base digest, locks, Dockerfile and workflow;
+refresh infrastructure approvals separately before deployment.
+
+### PR checks and the private build cache
+
+PR checks use the **whole merge diff**, not the last commit. Documentation
+alone skips the builds. CLI code runs the native and TestGame checks; game
+sources run the ARM64 job. Shared code, workflow edits, dependency inputs
+used by both jobs, and unrecognized paths run both. Every main push runs
+both jobs. ARM64 always tests all twelve games, including on a cache hit.
+
+`Dockerfile` gives each game a stage based on the same engine. Two locked
+BuildKit mounts limit compilation to two games at a time; they contain no
+outputs. Each game's actual outputs are normal layers. If adding a game,
+update `community.json`, add a stage and matching final `COPY --link`, and
+update the catalog count in `runtime.mjs`. Changes to the engine, toolchain
+or shared allowlists can invalidate all games.
+
+`docker.io/veryshyjelly/lean4game-cache:arm64` is a **private BuildKit
+cache**, not a deployable image. Intermediate layers can contain source.
+Same-repository PRs and main import it with `DOCKERHUB_READ_TOKEN` (read
+only). Forks and Dependabot build without credentials. A missing cache is a
+cold build. Only main stages a `mode=max` OCI cache locally and publishes it
+with `DOCKERHUB_TOKEN` (read/write) after runtime verification and packaging.
+The publisher checks Docker Hub metadata and requests a private repository
+if absent; it never pushes to a public repository. If account permissions
+prevent creation, create `veryshyjelly/lean4game-cache` as private and rerun
+the main job. Deleting the cache does not affect installed games or releases.
 
 ## Updating Lean version
 
 1. make sure `lean-i18n` has been updated
-2. edit `server/lean/lean-toolchain` to contain the desired version: `leanprover/lean4:v4.X.0`
-3. edit `cypress/fixtures/testgame/lean-toolchain` to contain the same version: `leanprover/lean4:v4.X.0`
+2. edit `lean/lean-toolchain` to contain the desired version: `leanprover/lean4:v4.X.0`
+3. edit `tests/fixtures/testgame/lean-toolchain` to contain the same version: `leanprover/lean4:v4.X.0`
 4. regenerate the Lean manifest inside Docker with
-   `docker compose run --rm --build checks sh -c 'cd server/lean && lake update -R --keep-toolchain && cat lake-manifest.json'`,
+   `docker run --rm lean4game-fixture sh -c 'cd lean && lake update -R --keep-toolchain && cat lake-manifest.json'`,
    then apply the manifest changes to the tracked file.
 5. run `docker compose run --rm --build checks` to validate the update.
 6. on github, create a PR and merge it.
@@ -117,10 +137,10 @@ git remote add gameserver git@github.com:hhu-adam/GameServer.git
 git fetch gameserver
 ```
 
-Then, the content of `server/lean` can be pushed to this repo with
+Then, the content of `lean` can be pushed to this repo with
 
 ```bash
-git subtree push --prefix=server/lean gameserver main
+git subtree push --prefix=lean gameserver main
 ```
 
 ## Pushing Tags
@@ -128,43 +148,7 @@ git subtree push --prefix=server/lean gameserver main
 The important tag for the users is the one on `gameserver`.
 
 ```
-git tag v4.35.0
-git push origin v4.35.0
-git push gameserver "$(git subtree split --prefix=server/lean v4.35.0)":refs/tags/v4.35.0
+git tag v4.36.0
+git push origin v4.36.0
+git push gameserver "$(git subtree split --prefix=lean v4.36.0)":refs/tags/v4.36.0
 ```
-
-### ARM64 CI base and verification
-
-CI consumes `ghcr.io/veryshyjelly/lean-base@sha256:…` built independently by
-`veryshyjelly/lean-base`. The full Cslib variant provides `/opt/lean` and `/judge/.lake/packages`;
-the game adds i18n, GameServer and its sources. Local Docker builds still
-bootstrap without the CI seed. Only the dependency image lives on GHCR.
-
-Grant this repository **Read** under the package’s **Manage Actions access**.
-The ARM64 job uses `packages: read` and its temporary token. For upgrades,
-review the base build, pin its new digest in `LEAN_BASE` in `test.yml`, and
-update the workflow and Dockerfile approvals in infrastructure. No personal
-access token, mirrored assets or connection to Cantor is needed in CI.
-
-CI validates the shared Mathlib dependency lock, then verifies both compiled
-library roots. During assembly `catalog/share.mjs` copies the pinned libraries
-directly from the seed into `/app/server/shared-lean/packages`.
-The catalog installer checks every game's toolchain and resolved Git package
-identity before removing redundant copies in the extraction layer. A version
-mismatch fails the build; review the affected game instead of bypassing it.
-Unseeded local builds and imported games keep their own dependencies.
-
-Only bundled games have a build-generated binding list outside the game tree.
-Bubblewrap mounts those packages read-only at `/game/.lake/packages/<name>`.
-All 12 use the same Mathlib tree and its eight dependencies. Only Introduction
-to Program Verification gets Cslib. GameServer, i18n and game files stay local.
-Run the seeded runtime fixture with `node server/bundled-games/catalog/runtime.mjs` inside the offline
-container to verify the mounts, Cslib imports and real Lean RPC checks.
-
-Keep Node development
-dependencies in `build` and the test stages. BuildKit exports a
-compressed OCI **directory**, not a streamed tar. The job removes the compiler
-builder before a second builder adds the catalog to the digest-pinned runtime.
-It discards the second builder and intermediate layout, loads the final layout and verifies rootfs layers, runs all 12 offline games, then
-packages the verified blobs using host tar with progress and a size bound.
-Only main publishes the app archive. Cantor requires a successful complete run.
