@@ -32,7 +32,7 @@ exitcode=0
 lean4game check "$f" >"$HOME/partial" || exitcode=$?
 [[ $exitcode == 1 ]]
 grep -Fq '⊢ x + x = 4' "$HOME/partial"
-echo 'rw [h]' >>"$f"
+node /app/tests/native-editor.mjs
 lean4game check "$f" | grep -qx Completed
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict'

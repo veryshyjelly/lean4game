@@ -91,6 +91,7 @@ COPY cli/Cargo.toml cli/
 COPY server/Cargo.toml server/
 COPY shared/Cargo.toml shared/
 COPY cli/src/*.rs cli/src/
+COPY cli/unicode/ cli/unicode/
 COPY server/src/*.rs server/src/
 COPY shared/src/*.rs shared/src/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \

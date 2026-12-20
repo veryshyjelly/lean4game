@@ -146,7 +146,7 @@ fn files(data: &Value) -> Result<Vec<Level>> {
     ensure!(!files.is_empty(), "No playable levels");
     Ok(files)
 }
-fn question(level: &Level, data: &Value) -> String {
+pub fn question(level: &Level, data: &Value) -> String {
     let mut heading = format!("Level {} · {}", level.level, level.world);
     let title = field(data, "title");
     if !title.is_empty() {

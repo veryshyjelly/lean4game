@@ -1,0 +1,217 @@
+//! Local language features. All offsets crossing the LSP boundary use UTF-16.
+use crate::{player::Checked, terminal::inventory};
+use lean4game_core::Document;
+use serde_json::{Value, json};
+use std::sync::LazyLock;
+
+static ALIASES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
+    let table: serde_json::Map<String, Value> =
+        serde_json::from_str(include_str!("../unicode/abbreviations.json")).unwrap();
+    let mut aliases = table
+        .into_iter()
+        .map(|(a, v)| (a, v.as_str().unwrap().to_owned()))
+        .collect::<Vec<_>>();
+    aliases.sort_by_key(|(key, _)| key.len());
+    aliases
+});
+fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
+    let row = text.split('\n').nth(line)?;
+    let mut used = 0;
+    for (i, c) in row.char_indices() {
+        if used == column {
+            return Some(row.split_at(i));
+        }
+        used += c.len_utf16();
+    }
+    (used == column).then_some((row, ""))
+}
+fn symbols(before: &str, line: usize, column: usize, snippets: bool) -> Option<Value> {
+    let (left, alias) = before.rsplit_once('\\')?;
+    let (left, alias) = if let Some(s) = left.strip_suffix('\\') {
+        (s, &before[s.len() + 1..])
+    } else {
+        (left, alias)
+    };
+    let start = left.encode_utf16().count();
+    let mut items = vec![];
+    for (key, value) in ALIASES
+        .iter()
+        .filter(|(key, _)| key.starts_with(alias))
+        .take(40)
+    {
+        let plain = value.replace("$CURSOR", "");
+        let paired = snippets && value.contains("$CURSOR");
+        let replacement = if paired {
+            value
+                .split("$CURSOR")
+                .map(|s| {
+                    s.replace('\\', "\\\\")
+                        .replace('$', "\\$")
+                        .replace('}', "\\}")
+                })
+                .collect::<Vec<_>>()
+                .join("$0")
+        } else {
+            plain.clone()
+        };
+        items.push(json!({"label":format!("\\{key}  {plain}"),"filterText":format!("\\{key}"),"sortText":format!("{:02}",items.len()),"kind":12,"insertTextFormat":if paired{2}else{1},"textEdit":{"range":{"start":{"line":line,"character":start},"end":{"line":line,"character":column}},"newText":replacement}}));
+    }
+    (!items.is_empty()).then(|| json!({"isIncomplete":true,"items":items}))
+}
+fn snippet(template: &str) -> String {
+    let mut chars = template.chars().peekable();
+    let mut out = String::new();
+    let mut index = 0;
+    while let Some(c) = chars.next() {
+        match c {
+            '$' if matches!(chars.peek(), Some('_' | ',' | '+' | ';')) => {
+                chars.next();
+                index += 1;
+                out.push_str(&format!("${index}"))
+            }
+            '$' => {
+                chars.next_if_eq(&'$');
+                out.push_str("\\$")
+            }
+            '}' | '\\' => {
+                out.push('\\');
+                out.push(c)
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+fn locals<'a>(c: &'a Checked, text: &str, line: usize) -> Vec<(&'a str, &'a str)> {
+    let prefix = text.split('\n').take(line).collect::<Vec<_>>().join("\n");
+    let d = Document::parse(&prefix, true);
+    let index = d
+        .tactics
+        .iter()
+        .zip(&c.document.tactics)
+        .take_while(|(a, b)| a == b)
+        .count()
+        .min(c.result.steps.len().saturating_sub(1));
+    c.result
+        .steps
+        .get(index)
+        .and_then(|s| s.goals.first())
+        .into_iter()
+        .flat_map(|g| &g.hyps)
+        .flat_map(|h| h.names.iter().map(|name| (name.as_str(), h.ty.as_str())))
+        .collect()
+}
+fn ident(c: char) -> bool {
+    c.is_alphanumeric() || "_'.!?".contains(c)
+}
+fn namespace(name: &str) -> &str {
+    name.rsplit_once('.').map_or("", |(s, _)| s)
+}
+pub fn complete(c: Option<&Checked>, text: &str, line: usize, col: usize, snippets: bool) -> Value {
+    let Some((before, _)) = cursor(text, line, col) else {
+        return json!([]);
+    };
+    if let Some(items) = symbols(before, line, col, snippets) {
+        return items;
+    }
+    let Some(c) = c else { return json!([]) };
+    let items = inventory(c, true);
+    let qualifier = namespace(before.rsplit(|ch| !ident(ch)).next().unwrap_or(""));
+    let local = locals(c, text, line);
+    let mut out = vec![];
+    if qualifier.is_empty() {
+        for (name, ty) in &local {
+            out.push(json!({"label":name,"detail":ty,"kind":6}));
+        }
+    }
+    let mut ns = namespace(c.data["statementName"].as_str().unwrap_or_default());
+    if c.data["statementName"] == "[anonymous]" {
+        let mut names = items
+            .iter()
+            .filter(|(k, _)| *k == "theorem")
+            .map(|(_, t)| namespace(t["name"].as_str().unwrap()));
+        if let Some(first) = names.next()
+            && names.all(|n| n == first)
+        {
+            ns = first;
+        }
+    }
+    let mut counts = std::collections::HashMap::new();
+    for (_, t) in &items {
+        let s = t["name"].as_str().unwrap().rsplit('.').next().unwrap();
+        *counts.entry(s).or_insert(0) += 1;
+    }
+    for (kind, t) in items {
+        let name = t["name"].as_str().unwrap();
+        let tactic = kind == "tactic";
+        let insert = t["insert"].as_str();
+        let short = name.rsplit('.').next().unwrap();
+        if !qualifier.is_empty() {
+            if !tactic && let Some(s) = name.strip_prefix(&format!("{qualifier}.")) {
+                out.push(json!({"label":s,"kind":3,"detail":name,"insertText":s}));
+            }
+            continue;
+        }
+        if !tactic
+            && !ns.is_empty()
+            && namespace(name) == ns
+            && insert.is_none()
+            && t["displayName"] == short
+            && counts[short] == 1
+            && !local.iter().any(|(n, _)| *n == short)
+        {
+            out.push(json!({"label":short,"detail":name,"kind":3,"insertText":short}));
+            continue;
+        }
+        let mut value = json!({"label":name,"kind":if tactic{14}else{3},"insertText":if tactic{name}else{insert.unwrap_or(name)},"detail":t["altTitle"].as_str().unwrap_or(kind)});
+        if tactic
+            && snippets
+            && let Some(template) = insert
+        {
+            value["insertText"] = snippet(template).into();
+            value["insertTextFormat"] = 2.into()
+        }
+        out.push(value);
+    }
+    Value::Array(out)
+}
+pub fn hover(
+    c: &Checked,
+    text: &str,
+    line: usize,
+    col: usize,
+) -> Option<Result<String, (&'static str, String)>> {
+    let (before, after) = cursor(text, line, col)?;
+    let name = format!(
+        "{}{}",
+        before.rsplit(|c| !ident(c)).next()?,
+        after.split(|c| !ident(c)).next()?
+    );
+    if name.is_empty() {
+        return None;
+    }
+    if let Some((_, ty)) = locals(c, text, line).into_iter().find(|(n, _)| *n == name) {
+        return Some(Ok(format!("{name} : {ty}")));
+    }
+    inventory(c, false)
+        .into_iter()
+        .find(|(_, tile)| tile["name"] == name || tile["displayName"] == name)
+        .map(|(kind, t)| Err((kind, t["name"].as_str().unwrap().to_owned())))
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn input() {
+        let result = complete(None, "𝕏 \\N", 0, 5, true);
+        let first = &result["items"][0]["textEdit"];
+        assert_eq!(first["newText"], "ℕ");
+        assert_eq!(first["range"]["start"]["character"], 3);
+        assert_eq!(
+            complete(None, "\\<>", 0, 3, true)["items"][0]["textEdit"]["newText"],
+            "⟨$0⟩"
+        );
+        assert_eq!(snippet("rw [$_, $_]"), "rw [$1, $2]");
+        assert!(cursor("𝕏", 0, 1).is_none());
+    }
+}

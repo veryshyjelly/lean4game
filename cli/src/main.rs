@@ -1,5 +1,7 @@
 mod api;
 mod coordinator;
+mod editor;
+mod language;
 mod player;
 mod progress;
 mod terminal;
@@ -21,6 +23,8 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Serve full-document LSP for a trusted proof workspace.
+    Lsp { root: Option<PathBuf> },
     /// Follow the editor and display the active proof.
     Tui { file: Option<PathBuf> },
     /// Select a registered proof in the running workspace.
@@ -73,6 +77,21 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     ensure!(home.is_absolute(), "Invalid HOME");
     let trust = home.join(".lean4game");
     match &cmd {
+        Action::Lsp { root } => {
+            let ws = std::sync::Arc::new(if let Some(path) = root {
+                Workspace::load(path, &trust)?
+            } else {
+                Workspace::find(&trust)?
+            });
+            let (mut c, host) = coordinator::attach(ws.clone(), "editor").await?;
+            let result = editor::run(&ws, &mut c).await;
+            drop(c);
+            if let Some(task) = host {
+                task.await??;
+            }
+            result?;
+            return Ok(ExitCode::SUCCESS);
+        }
         Action::Tui { file } => {
             let ws = std::sync::Arc::new(Workspace::find(&trust)?);
             let (mut c, host) = coordinator::attach(ws.clone(), "terminal").await?;
@@ -131,7 +150,11 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         )
     };
     let (server, workspace) = match &cmd {
-        Action::Tui { .. } | Action::Focus { .. } | Action::Send { .. } | Action::Check { .. } => {
+        Action::Lsp { .. }
+        | Action::Tui { .. }
+        | Action::Focus { .. }
+        | Action::Send { .. }
+        | Action::Check { .. } => {
             unreachable!()
         }
         Action::Ls { server } => (server, None),
@@ -148,7 +171,11 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
-        Action::Tui { .. } | Action::Focus { .. } | Action::Send { .. } | Action::Check { .. } => {
+        Action::Lsp { .. }
+        | Action::Tui { .. }
+        | Action::Focus { .. }
+        | Action::Send { .. }
+        | Action::Check { .. } => {
             unreachable!()
         }
         Action::Config { .. } => {

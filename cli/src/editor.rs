@@ -1,0 +1,249 @@
+//! Full document sync for registered proofs only. Never send arbitrary file URIs to Lean.
+use crate::{
+    api::Api,
+    coordinator::{COMMANDS, Client},
+    language,
+    player::Checked,
+    workspace::{Workspace, question},
+};
+use anyhow::{Context, Result};
+use lean4game_core::lsp;
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use tokio::{
+    io::{BufReader, Stdout},
+    sync::mpsc,
+};
+use url::Url;
+
+struct Doc {
+    uri: String,
+    version: i64,
+    text: String,
+    checked: Option<Checked>,
+}
+async fn publish(out: &mut Stdout, doc: &Doc, clear: bool) -> Result<()> {
+    let mut diagnostics = vec![];
+    if !clear && let Some(c) = &doc.checked {
+        for d in c.result.steps.iter().flat_map(|s| &s.diagnostics) {
+            let (line, character) = c.document.position(d).unwrap_or_default();
+            let pos = json!({"line":line,"character":character});
+            diagnostics.push(json!({"range":{"start":pos,"end":pos},"source":"Lean4Game","severity":d.severity,"message":d.message}));
+        }
+    }
+    lsp::write(out,&json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":doc.uri,"version":doc.version,"diagnostics":diagnostics}})).await
+}
+fn path(ws: &Workspace, uri: &str) -> Option<String> {
+    let url = Url::parse(uri).ok()?;
+    if url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let path = url.to_file_path().ok()?;
+    let f = ws.registered(path.strip_prefix(&ws.root).ok()?).ok()?;
+    Some(f.path.clone())
+}
+pub async fn documentation(ws: &Workspace, kind: &str, name: &str) -> Result<String> {
+    let doc: Value = Api::new(&ws.manifest.server)?
+        .get(&["data", &ws.manifest.game, "doc", kind, name])
+        .await?;
+    Ok(["statement", "content"]
+        .iter()
+        .filter_map(|k| doc[*k].as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n"))
+}
+async fn request(
+    doc: Option<&Doc>,
+    method: &str,
+    p: &Value,
+    snippets: bool,
+    ws: &Workspace,
+) -> Value {
+    let Some(doc) = doc else { return Value::Null };
+    let pos = &p["position"];
+    let line = pos["line"].as_u64().unwrap_or_default() as usize;
+    let col = pos["character"].as_u64().unwrap_or_default() as usize;
+    if method == "textDocument/completion" {
+        return language::complete(doc.checked.as_ref(), &doc.text, line, col, snippets);
+    }
+    let Some(c) = &doc.checked else {
+        return Value::Null;
+    };
+    if method == "textDocument/codeAction" {
+        if doc.text.trim_start().starts_with("--")
+            || p["context"]["only"].as_array().is_some_and(|a| {
+                !a.iter()
+                    .any(|k| matches!(k.as_str(), Some("refactor" | "refactor.rewrite")))
+            })
+        {
+            return json!([]);
+        }
+        let start = json!({"line":0,"character":0});
+        return json!([{"title":"Insert level question","kind":"refactor.rewrite","edit":{"documentChanges":[{"textDocument":{"uri":doc.uri,"version":doc.version},"edits":[{"range":{"start":start,"end":start},"newText":question(&c.file,&c.data)}]}]}}]);
+    }
+    let text = match language::hover(c, &doc.text, line, col) {
+        Some(Ok(s)) => s,
+        Some(Err((kind, name))) => match tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            documentation(ws, kind, &name),
+        )
+        .await
+        {
+            Ok(Ok(s)) => s,
+            _ => return Value::Null,
+        },
+        None => return Value::Null,
+    };
+    json!({"contents":{"kind":"plaintext","value":text}})
+}
+pub async fn run(ws: &Workspace, client: &mut Client) -> Result<()> {
+    // A read must never be cancelled part-way through a Content-Length frame.
+    let (tx, mut messages) = mpsc::channel(16);
+    tokio::spawn(async move {
+        let mut input = BufReader::new(tokio::io::stdin());
+        while let Ok(m) = lsp::read(&mut input).await {
+            let end = m["method"] == "exit";
+            if tx.send(m).await.is_err() || end {
+                break;
+            }
+        }
+    });
+    let mut out = tokio::io::stdout();
+    let mut docs = HashMap::<String, Doc>::new();
+    let mut snippets = false;
+    let mut show = false;
+    let mut serial = 0u64;
+    let mut shutdown = false;
+    loop {
+        let message = tokio::select! {
+            m=messages.recv()=>if let Some(m)=m{m}else{break},
+            event=client.events.recv()=>{
+                let v=event.context("Coordinator disconnected")?;
+                if let Some(error)=v["error"].as_str(){lsp::write(&mut out,&json!({"jsonrpc":"2.0","method":"window/showMessage","params":{"type":1,"message":error}})).await?;}
+                if show && let Some(f)=v["show"].as_str() && let Ok(uri)=Url::from_file_path(ws.root.join(f)){
+                    serial+=1;lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":serial,"method":"window/showDocument","params":{"uri":uri.as_str(),"takeFocus":true}})).await?;
+                }
+                if let Some(doc)=v["path"].as_str().and_then(|path|docs.get_mut(path)) && v["version"]==doc.version && !v["checked"].is_null(){
+                    doc.checked=Some(serde_json::from_value(v["checked"].clone())?);publish(&mut out,doc,false).await?;
+                }
+                continue
+            }
+        };
+        let Some(method) = message["method"].as_str() else {
+            continue;
+        };
+        if method == "exit" {
+            break;
+        }
+        if shutdown {
+            continue;
+        }
+        let p = &message["params"];
+        let id = &message["id"];
+        let td = &p["textDocument"];
+        let uri = td["uri"].as_str().unwrap_or_default();
+        let file = path(ws, uri);
+        let value = match method {
+            "initialize" => {
+                let caps = &p["capabilities"];
+                snippets =
+                    caps["textDocument"]["completion"]["completionItem"]["snippetSupport"] == true;
+                show = caps["window"]["showDocument"]["support"] == true;
+                json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},"hoverProvider":true,"completionProvider":{"triggerCharacters":["\\"]},"codeActionProvider":{"codeActionKinds":["refactor.rewrite"]},"executeCommandProvider":{"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}}})
+            }
+            "shutdown" => {
+                shutdown = true;
+                Value::Null
+            }
+            "textDocument/didOpen" | "textDocument/didChange" => {
+                let Some(path) = file else { continue };
+                let Some(version) = td["version"].as_i64() else {
+                    continue;
+                };
+                let text = if method == "textDocument/didOpen" {
+                    if ws.read(ws.registered(path.as_ref())?).is_err() {
+                        continue;
+                    }
+                    td["text"].as_str()
+                } else {
+                    if !docs
+                        .get(&path)
+                        .is_some_and(|d| version > d.version && d.uri == uri)
+                    {
+                        continue;
+                    }
+                    p["contentChanges"]
+                        .as_array()
+                        .and_then(|v| v.last())
+                        .filter(|v| v["range"].is_null())
+                        .and_then(|v| v["text"].as_str())
+                };
+                let Some(text) = text else { continue };
+                let previous = docs.remove(&path).and_then(|d| d.checked);
+                if text.len() > 102400 {
+                    client.send(json!({"path":path,"close":true})).await?;
+                    continue;
+                }
+                let doc = Doc {
+                    uri: uri.into(),
+                    version,
+                    text: text.into(),
+                    checked: previous,
+                };
+                if doc.checked.is_some() {
+                    publish(&mut out, &doc, true).await?;
+                }
+                client
+                    .send(json!({"path":path,"text":text,"version":version}))
+                    .await?;
+                docs.insert(path, doc);
+                continue;
+            }
+            "textDocument/didClose" | "textDocument/didSave" => {
+                let Some(path) = file else { continue };
+                if !docs.contains_key(&path) {
+                    continue;
+                }
+                let close = method.ends_with("Close");
+                if close && let Some(doc) = docs.remove(&path) {
+                    publish(&mut out, &doc, true).await?;
+                }
+                client.send(json!({"path":path,"close":close})).await?;
+                continue;
+            }
+            "workspace/executeCommand" => {
+                if let Some(cmd) = p["command"]
+                    .as_str()
+                    .and_then(|v| v.strip_prefix("lean4game."))
+                    .filter(|c| COMMANDS.contains(c))
+                {
+                    client.send(json!({"command":cmd})).await?;
+                } else {
+                    lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Unknown command"}})).await?;
+                    continue;
+                }
+                Value::Null
+            }
+            "textDocument/hover" | "textDocument/completion" | "textDocument/codeAction" => {
+                request(
+                    file.as_ref().and_then(|path| docs.get(path)),
+                    method,
+                    p,
+                    snippets,
+                    ws,
+                )
+                .await
+            }
+            _ => {
+                if !id.is_null() {
+                    lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unknown method"}})).await?;
+                }
+                continue;
+            }
+        };
+        if !id.is_null() {
+            lsp::write(&mut out, &json!({"jsonrpc":"2.0","id":id,"result":value})).await?;
+        }
+    }
+    Ok(())
+}
