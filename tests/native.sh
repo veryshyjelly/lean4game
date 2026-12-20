@@ -24,3 +24,21 @@ echo 'rw [g]' >>"$lib/$proof"
 [[ $(node cli/src/cli.ts open testgame "$lib" --library --server "$server") == "$proof" ]]
 lean4game open testgame --no-editor
 grep -Fxq 'rw [g]' "$lib/$proof"
+cd "$lib/testgame"
+f=${proof#*/}
+exitcode=0
+lean4game check "$f" >"$HOME/partial" || exitcode=$?
+[[ $exitcode == 1 ]]
+grep -Fq '⊢ x + x = 4' "$HOME/partial"
+echo 'rw [h]' >>"$f"
+lean4game check "$f" | grep -qx Completed
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {parseGameProgress} from '/app/shared/saves.ts'
+const {progress} = parseGameProgress(readFileSync('.lean4game/progress.json','utf8'))
+assert.equal(progress.data.HelloWorld[1].completed,true)
+assert.deepEqual(progress.data.HelloWorld[1].proof,['rw [g]','rw [h]'])
+for(const item of ['rw','Nat.add_comm']) assert.ok(progress.inventory.includes(item))
+JS
+lean4game open testgame --no-editor | grep -F 'HelloWorld/02_'

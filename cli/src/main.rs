@@ -1,4 +1,6 @@
 mod api;
+mod player;
+mod progress;
 mod workspace;
 use anyhow::{Context, Result, ensure};
 use api::{Api, server_root};
@@ -17,6 +19,8 @@ struct Args {
 }
 #[derive(Subcommand)]
 enum Action {
+    /// Check a registered proof and save its progress.
+    Check { file: PathBuf },
     /// List installed short names.
     Ls {
         #[arg(long)]
@@ -60,6 +64,21 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME required")?);
     ensure!(home.is_absolute(), "Invalid HOME");
     let trust = home.join(".lean4game");
+    if let Action::Check { file } = cmd {
+        let ws = Workspace::find(&trust)?;
+        let level = ws.registered(&file)?;
+        let mut player = player::Player::new(&ws)?;
+        let pending = player.check(&ws, level, None).await;
+        let closed = player.close().await;
+        let checked = pending?;
+        closed?;
+        println!("{}", checked.transcript());
+        return Ok(if checked.result.solved() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
     let config = env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home.join(".config"))
@@ -80,6 +99,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         )
     };
     let (server, workspace) = match &cmd {
+        Action::Check { .. } => unreachable!(),
         Action::Ls { server } => (server, None),
         Action::Open {
             server, workspace, ..
@@ -94,6 +114,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
+        Action::Check { .. } => unreachable!(),
         Action::Config { .. } => {
             if save {
                 mkdir(&config)?;
@@ -124,18 +145,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         } => {
             let ws = Workspace::open(library, &trust, &server, game).await?;
             let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
-            let first = ws
-                .manifest
-                .files
-                .iter()
-                .find(|f| f.path == last)
-                .or_else(|| {
-                    ws.manifest
-                        .files
-                        .iter()
-                        .find(|f| !ws.manifest.edges.iter().any(|(_, to)| to == &f.world))
-                })
-                .context("No starting world")?;
+            let first = ws.progress()?.resume(&ws.manifest, &last)?;
             ws.materialize(first, &Api::new(&server)?).await?;
             println!(
                 "Workspace: {}\nProof:     {}",
