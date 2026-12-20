@@ -31,9 +31,6 @@ config-hhu.json
 **/.lake
 **/.i18n/**/*.mo
 
-# Locally fetched games
-/games/*
-
 # Database
 /server/data
 
