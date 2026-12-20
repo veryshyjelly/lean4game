@@ -32,7 +32,7 @@ pub fn inventory(c: &Checked, completion: bool) -> Vec<(&'static str, &Value)> {
     }
     out
 }
-fn label(f: &Level) -> String {
+pub(crate) fn label(f: &Level) -> String {
     format!(
         "{} · {} {}",
         f.world,
@@ -62,7 +62,7 @@ fn levels(ws: &Workspace, c: &Checked) -> Vec<String> {
         })
         .collect()
 }
-fn neighbor<'a>(ws: &'a Workspace, c: &Checked, next: bool) -> Result<&'a Level> {
+pub(crate) fn neighbor<'a>(ws: &'a Workspace, c: &Checked, next: bool) -> Result<&'a Level> {
     let m = &ws.manifest;
     let f = &c.file;
     let number = if next { f.level + 1 } else { f.level - 1 };
@@ -143,6 +143,13 @@ pub async fn run(ws: &Workspace, client: &mut Client, file: Option<&Path>) -> Re
         client
             .send(json!({"focus":ws.registered(path)?.path}))
             .await?;
+    }
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+    {
+        return crate::dock::run(ws, client).await;
     }
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut checked = None;

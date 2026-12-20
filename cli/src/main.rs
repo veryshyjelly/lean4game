@@ -1,5 +1,6 @@
 mod api;
 mod coordinator;
+mod dock;
 mod editor;
 mod language;
 mod player;
