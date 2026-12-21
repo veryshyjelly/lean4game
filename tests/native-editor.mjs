@@ -150,6 +150,25 @@ try {
       start:{line:0,character:prefix.length}, end:{line:0,character:text.length},
     }})
   }
+  assert.equal(capabilities.documentOnTypeFormattingProvider.firstTriggerCharacter, ' ')
+  assert.ok(!triggers.includes(' ')) // Space must not accept arbitrary menu suggestions.
+  const formatSpace = async (input, ch = ' ') => {
+    const text = `-- Example\n${prefix}${input} rest`
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri,version:++version},contentChanges:[{text}],
+    })
+    return rpc.sendRequest('textDocument/onTypeFormatting', {
+      textDocument:{uri}, position:{line:1,character:prefix.length + input.length + 1},
+      ch, options:{tabSize:2,insertSpaces:true},
+    })
+  }
+  for (const [input, symbol] of [['\\N', 'ℕ'], ['\\<', '⟨'], ['\\<=', '≤'], ['\\<>', '⟨⟩']]) {
+    assert.deepEqual(await formatSpace(input), [{newText:symbol, range:{
+      start:{line:1,character:prefix.length}, end:{line:1,character:prefix.length + input.length},
+    }}])
+  }
+  for (const input of ['rw', '\\foral', '\\unknown']) assert.deepEqual(await formatSpace(input), [])
+  assert.deepEqual(await formatSpace('\\N', '\n'), [])
   const closeEditor = async () => {
     await rpc.sendRequest('shutdown')
     const exit = once(editor, 'exit')
