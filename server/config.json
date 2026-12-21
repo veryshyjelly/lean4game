@@ -1,19 +1,4 @@
 {
-  "featuredGames": [
-    "analysis",
-    "geometry",
-    "knights",
-    "linalg",
-    "logic",
-    "nng4",
-    "number-theory",
-    "proofs",
-    "proofs-verbose",
-    "quantum",
-    "robo",
-    "stg4",
-    "vector",
-    "verify"
-  ],
+  "featuredGames": [],
   "listImportedGames": true
 }

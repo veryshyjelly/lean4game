@@ -53,6 +53,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - name: Verify generated game stages, provenance and index
+        run: catalog/sync.sh --check
       - name: Allow Bubblewrap mounts in the offline test container
         run: |
           # Docker's default AppArmor policy denies mount even inside a private
@@ -139,11 +141,11 @@ jobs:
           docker cp "$helper:/usr/local/bin/node" "$RUNNER_TEMP/node"
           docker rm "$helper"
           docker run --rm --init --network none --cap-drop ALL --read-only \
-            -v "$RUNNER_TEMP/node:/test/node:ro" -v "$PWD/catalog/runtime.mjs:/test/runtime.mjs:ro" \
+            -v "$RUNNER_TEMP/node:/test/node:ro" -v "$PWD/catalog:/test/catalog:ro" \
             --security-opt apparmor=lean4game-ci \
             --security-opt no-new-privileges --security-opt seccomp=unconfined \
             --tmpfs /tmp -e LEAN4GAME_OFFLINE_TOOLCHAIN=true \
-            "$image" /test/node /test/runtime.mjs
+            "$image" /test/node /test/catalog/runtime.mjs
       - name: Push the tested image by revision and refresh the BuildKit cache
         id: image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game'

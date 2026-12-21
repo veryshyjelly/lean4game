@@ -49,7 +49,10 @@ and the bundled ARM64 catalog.
 ### ARM64 community catalog
 
 `games/<shortname>/` contains the sources and licenses. The sorted IDs in
-`catalog/community.json` must match these directories. `../../lean` resolves
+[`catalog/games.json`](../catalog/games.json) must match these directories.
+It drives the [game index](../catalog/README.md), Docker stages, short-ID
+list, package profiles and proof fixtures. The server always includes installed
+bundles; `featuredGames` is for optional additional installations. `../../lean` resolves
 to the checked-in GameServer. Do not commit `.lake` or vendor Verbose.
 
 Local ARM64 builds use `docker.io/veryshyjelly/lean-base:latest`. Use
@@ -82,10 +85,49 @@ catalog/check.sh lean4game-local
 ```
 
 This checks the read-only mounts, Cslib imports, every game's first-level
-proof request, the NNG tutorial solution and metrics with networking off.
+proof request, the manifest's opening proofs and metrics with networking off.
 The ARM64 job runs the same checks before publishing. No login is needed to
 fetch the base. On upgrades, review the base digest, locks, Dockerfile and
 workflow; refresh infrastructure approvals separately before deployment.
+
+### Adding a game
+
+1. Pin a public upstream commit, verify redistribution terms and review the
+   required Lean sources before building. Keep `Game.lean`, its transitive
+   imports, required data, `LICENSE` and notices in `games/<id>/`. Use a short,
+   lowercase ID, not an owner or repository path. Do not copy upstream CI,
+   scripts, `.git`, dependencies, generated files or unreferenced samples.
+2. Use a sibling's `lean-toolchain`, `lakefile.lean` and `lake-manifest.json`
+   for the same dependencies. Review the game's options and imports. The
+   local `GameServer` is `../../lean`. Never run an upstream build hook to
+   repair a lock. New dependencies require separate base and policy review.
+3. Insert one entry in `catalog/games.json` in ID order. For example:
+
+   ```json
+   {
+     "id": "example",
+     "source": "owner/repository",
+     "revision": "0123456789abcdef0123456789abcdef01234567",
+     "license": "MIT",
+     "dependencies": "mathlib",
+     "smoke": { "world": "Tutorial", "tactics": ["rfl"] }
+   }
+   ```
+
+   `revision` is the full upstream Git commit. `snapshot` is reserved for
+   legacy ports with no verified upstream commit; it links to our exact
+   import instead. `license` summarizes the checked-in terms. Use `engine`
+   for GameServer only, `mathlib` for the standard set, `verbose` or `cslib`
+   for Mathlib with that extra package. `smoke` checks a real solution for
+   level 1 of the specified world. Without one, the test requests an empty
+   proof at the first level in sorted filename order and checks the response.
+4. Run `catalog/sync.sh` and review the generated `Dockerfile` block and
+   `catalog/README.md`. Commit both with the entry and sources. Run
+   `catalog/sync.sh --check` to check for drift without editing anything.
+5. Run the ARM64 build and offline check above. Verify the actual first
+   level in a disposable CLI workspace. Update the reviewed deployment
+   hashes and expected IDs separately; do not derive production approval
+   from an image's own catalog.
 
 ### Public player image and GitHub Releases
 
@@ -145,10 +187,10 @@ both jobs. ARM64 always tests all bundled games, including on a cache hit.
 
 `Dockerfile` gives each game a stage based on the same engine. Two locked
 BuildKit mounts limit compilation to two games at a time; they contain no
-outputs. Each game's actual outputs are normal layers. If adding a game,
-update `community.json`, add a stage and matching final `COPY --link`, and
-update the catalog count in `runtime.mjs`. Changes to the engine, toolchain
-or shared allowlists can invalidate all games.
+outputs. Each game copies only its own binding file from preflight and
+gets a stable build slot based on its ID. Adding another ID does not change
+those inputs. The generated `COPY --link` layers remain independent. Engine
+or toolchain changes can still invalidate all games.
 
 `docker.io/veryshyjelly/lean4game:cache` contains public ARM64 BuildKit
 records. It is **not** the playable `:latest` image. All PRs, including forks,

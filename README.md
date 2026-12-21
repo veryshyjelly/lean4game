@@ -9,7 +9,7 @@ https://github.com/user-attachments/assets/734ee1b2-f0f9-431a-95f2-4a5555c83c6b
 
 ## Play locally
 
-You need **Docker** and an editor. The image includes Lean and 14 games. No
+You need **Docker** and an editor. The image includes Lean and the [bundled games](https://github.com/veryshyjelly/lean4game/tree/main/catalog). No
 source checkout, account or separate Lean installation is required. You run the
 checker on your own computer. The terminal and editor share the same session.
 
@@ -45,7 +45,7 @@ export PATH="$HOME/.local/bin:$PATH"
 lean4game ls
 ```
 
-`ls` should show 14 game IDs, including `nng4`. Keep the `export PATH` line in
+`ls` should list the bundled IDs, including `nng4`. Keep the `export PATH` line in
 your shell profile so Zed can find the language server after restarting. You
 don't need to build an extension or install one from the marketplace.
 

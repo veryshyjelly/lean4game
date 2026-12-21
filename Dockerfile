@@ -130,76 +130,87 @@ RUN --network=none cd server/lean && test "$(cat lean-toolchain)" = "$(cat /judg
 # Validate every lock before any game builds. Only the allowlists flow into
 # the game stages, so a source edit doesn't invalidate the other games.
 FROM engine AS plan
-COPY catalog/community.json /catalog.json
 RUN --network=none --mount=type=bind,source=games,target=/app/server/bundled-games \
     --mount=type=bind,from=node-base,source=/usr/local/bin/node,target=/usr/local/bin/node \
-    --mount=type=bind,source=catalog/build.mjs,target=/build.mjs node /build.mjs
+    --mount=type=bind,source=catalog,target=/catalog node /catalog/build.mjs
 
 FROM engine AS game
-COPY --from=plan /app/server/bindings/ server/bindings/
 COPY catalog/compile.sh /compile.sh
 
-# Empty, locked mounts act as two build slots, including on local builders.
-# Every game starts from the same parent, never from the previous game.
+# BEGIN generated catalog (catalog/sync.sh)
 FROM game AS game-analysis
+COPY --from=plan /app/server/bindings/analysis server/bindings/analysis
 COPY --chown=player:player games/analysis/ server/bundled-games/analysis/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
 FROM game AS game-geometry
+COPY --from=plan /app/server/bindings/geometry server/bindings/geometry
 COPY --chown=player:player games/geometry/ server/bundled-games/geometry/
-RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
 FROM game AS game-knights
+COPY --from=plan /app/server/bindings/knights server/bindings/knights
 COPY --chown=player:player games/knights/ server/bundled-games/knights/
-RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
-
-FROM game AS game-linalg
-COPY --chown=player:player games/linalg/ server/bundled-games/linalg/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
-FROM game AS game-logic
-COPY --chown=player:player games/logic/ server/bundled-games/logic/
+FROM game AS game-linalg
+COPY --from=plan /app/server/bindings/linalg server/bindings/linalg
+COPY --chown=player:player games/linalg/ server/bundled-games/linalg/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
+FROM game AS game-logic
+COPY --from=plan /app/server/bindings/logic server/bindings/logic
+COPY --chown=player:player games/logic/ server/bundled-games/logic/
+RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
+
 FROM game AS game-nng4
+COPY --from=plan /app/server/bindings/nng4 server/bindings/nng4
 COPY --chown=player:player games/nng4/ server/bundled-games/nng4/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
 FROM game AS game-number-theory
+COPY --from=plan /app/server/bindings/number-theory server/bindings/number-theory
 COPY --chown=player:player games/number-theory/ server/bundled-games/number-theory/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
 FROM game AS game-proofs
+COPY --from=plan /app/server/bindings/proofs server/bindings/proofs
 COPY --chown=player:player games/proofs/ server/bundled-games/proofs/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
 FROM game AS game-proofs-verbose
+COPY --from=plan /app/server/bindings/proofs-verbose server/bindings/proofs-verbose
 COPY --chown=player:player games/proofs-verbose/ server/bundled-games/proofs-verbose/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
 FROM game AS game-quantum
+COPY --from=plan /app/server/bindings/quantum server/bindings/quantum
 COPY --chown=player:player games/quantum/ server/bundled-games/quantum/
 RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
 
 FROM game AS game-robo
+COPY --from=plan /app/server/bindings/robo server/bindings/robo
 COPY --chown=player:player games/robo/ server/bundled-games/robo/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
 FROM game AS game-stg4
+COPY --from=plan /app/server/bindings/stg4 server/bindings/stg4
 COPY --chown=player:player games/stg4/ server/bundled-games/stg4/
-RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
-
-FROM game AS game-vector
-COPY --chown=player:player games/vector/ server/bundled-games/vector/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
+FROM game AS game-vector
+COPY --from=plan /app/server/bindings/vector server/bindings/vector
+COPY --chown=player:player games/vector/ server/bundled-games/vector/
+RUN --network=none --mount=type=cache,target=/slot-a,sharing=locked sh /compile.sh
+
 FROM game AS game-verify
+COPY --from=plan /app/server/bindings/verify server/bindings/verify
 COPY --chown=player:player games/verify/ server/bundled-games/verify/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
 FROM engine AS runtime-arm64
 COPY --from=plan /app/server/bindings/ server/bindings/
-COPY catalog/community.json server/bundled-games/
+COPY --from=plan /app/server/community.json server/bundled-games/
 COPY --link --from=game-analysis /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-geometry /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-knights /app/server/bundled-games/ /app/server/bundled-games/
@@ -214,6 +225,7 @@ COPY --link --from=game-robo /app/server/bundled-games/ /app/server/bundled-game
 COPY --link --from=game-stg4 /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-vector /app/server/bundled-games/ /app/server/bundled-games/
 COPY --link --from=game-verify /app/server/bundled-games/ /app/server/bundled-games/
+# END generated catalog
 RUN --network=none for binding in server/bindings/*; do \
     test -s "server/bundled-games/${binding##*/}/.lake/gamedata/game.json" || exit 1; done
 

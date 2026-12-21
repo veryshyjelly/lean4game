@@ -1,0 +1,118 @@
+[
+  {
+    "id": "analysis",
+    "source": "alexkontorovich/realanalysisgame",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "Apache-2.0",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "geometry",
+    "source": "mmasdeu/geometry",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "knights",
+    "source": "jadabouhawili/knightsandknaves-lean4game",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "linalg",
+    "source": "zrtmrh/linearalgebragame",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "logic",
+    "source": "trequetrum/lean4game-logic",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "nng4",
+    "source": "leanprover-community/nng4",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "Apache-2.0",
+    "dependencies": "mathlib",
+    "smoke": {
+      "world": "Tutorial",
+      "tactics": [
+        "rfl"
+      ]
+    }
+  },
+  {
+    "id": "number-theory",
+    "source": "k88-b/numbertheorygame",
+    "revision": "fdb23ab147ebb60cc29c7642ab1c4da2d0250254",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "proofs",
+    "source": "emilyriehl/reintroductiontoproofs",
+    "revision": "b11457b36cf13222f85a78eaaae8b3bc13d5b52a",
+    "license": "MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "proofs-verbose",
+    "source": "emilyriehl/verbosereintroductiontoproofs",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT AND Apache-2.0",
+    "dependencies": "verbose"
+  },
+  {
+    "id": "quantum",
+    "source": "tachyonicbytes/lean4quantum-game",
+    "revision": "7e648596343bfc9b10601d627aa4920a4815c14f",
+    "license": "Apache-2.0",
+    "dependencies": "engine",
+    "smoke": {
+      "world": "Amplitudes",
+      "tactics": [
+        "rfl"
+      ]
+    }
+  },
+  {
+    "id": "robo",
+    "source": "hhu-adam/robo",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "Apache-2.0",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "stg4",
+    "source": "djvelleman/stg4",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "GPL-3.0-or-later AND MIT",
+    "dependencies": "mathlib"
+  },
+  {
+    "id": "vector",
+    "source": "andrewpringle/LEAN-Server-Vector-Calculus-Game",
+    "revision": "684c502a08b1c62be5cafe8f5b1eb5b69d366aea",
+    "license": "MIT",
+    "dependencies": "mathlib",
+    "smoke": {
+      "world": "Vectors",
+      "tactics": [
+        "rfl"
+      ]
+    }
+  },
+  {
+    "id": "verify",
+    "source": "githubavailable/programverificationgame",
+    "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
+    "license": "MIT",
+    "dependencies": "cslib"
+  }
+]
