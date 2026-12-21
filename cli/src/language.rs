@@ -2,7 +2,7 @@
 use crate::{player::Checked, terminal::inventory};
 use lean4game_core::Document;
 use serde_json::{Value, json};
-use std::sync::LazyLock;
+use std::{collections::BTreeSet, sync::LazyLock};
 
 static ALIASES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     let table: serde_json::Map<String, Value> =
@@ -14,6 +14,18 @@ static ALIASES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     aliases.sort_by_key(|(key, _)| key.len());
     aliases
 });
+
+// Zed requests word completions itself, but punctuation needs an explicit
+// trigger even when the preceding completion list was incomplete.
+pub fn symbol_triggers() -> BTreeSet<char> {
+    ALIASES
+        .iter()
+        .flat_map(|(key, _)| key.chars())
+        .filter(|&c| c.is_ascii_punctuation() && c != '_')
+        .chain(['\\'])
+        .collect()
+}
+
 fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
     let row = text.split('\n').nth(line)?;
     let mut used = 0;
