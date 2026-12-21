@@ -113,6 +113,7 @@ after upgrading the companion so they use the same protocol.
 In a registered `.leangame` proof, type `\` followed by a Lean abbreviation
 in insert mode and accept the completion with Tab. For example, `\N` → ℕ,
 `\forall` → ∀, `\dvd` → ∣, `\le` → ≤, `\to` → →, and `\alpha` → α.
+Punctuation works too: `\<` → ⟨, `\<=` → ≤, `\<-` → ← and `\<->` → ↔.
 With snippet support, `\<>` places the cursor inside ⟨⟩. Use **editor: show
 completions** if automatic suggestions are off. This is completion-based,
 not automatic replacement on Space. It uses the Lean abbreviation
