@@ -58,6 +58,12 @@ async fn request(
     let pos = &p["position"];
     let line = pos["line"].as_u64().unwrap_or_default() as usize;
     let col = pos["character"].as_u64().unwrap_or_default() as usize;
+    if method == "textDocument/onTypeFormatting" {
+        if p["ch"] != " " {
+            return json!([]);
+        }
+        return json!(language::expand_on_space(&doc.text, line, col).as_slice());
+    }
     if method == "textDocument/completion" {
         // Only symbol triggers are registered. Typing a normal operator like
         // `x <` should not bring up the entire tactic and theorem inventory.
@@ -185,7 +191,15 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     caps["textDocument"]["completion"]["completionItem"]["snippetSupport"] == true;
                 show = caps["window"]["showDocument"]["support"] == true;
                 refresh = caps["workspace"]["semanticTokens"]["refreshSupport"] == true;
-                json!({"capabilities":{"textDocumentSync":{"openClose":true,"change":1,"save":true},"hoverProvider":true,"semanticTokensProvider":{"legend":{"tokenTypes":["function"],"tokenModifiers":[]},"full":true},"completionProvider":{"triggerCharacters":language::symbol_triggers()},"codeActionProvider":{"codeActionKinds":["refactor.rewrite"]},"executeCommandProvider":{"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}}})
+                json!({"capabilities": {
+                    "textDocumentSync": {"openClose":true,"change":1,"save":true},
+                    "hoverProvider": true,
+                    "semanticTokensProvider": {"legend":{"tokenTypes":["function"],"tokenModifiers":[]},"full":true},
+                    "completionProvider": {"triggerCharacters":language::symbol_triggers()},
+                    "documentOnTypeFormattingProvider": {"firstTriggerCharacter":" "},
+                    "codeActionProvider": {"codeActionKinds":["refactor.rewrite"]},
+                    "executeCommandProvider": {"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}
+                }})
             }
             "shutdown" => {
                 shutdown = true;
@@ -262,6 +276,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
             }
             "textDocument/hover"
             | "textDocument/completion"
+            | "textDocument/onTypeFormatting"
             | "textDocument/codeAction"
             | "textDocument/semanticTokens/full" => {
                 request(
