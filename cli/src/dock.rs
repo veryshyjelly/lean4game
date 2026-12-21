@@ -50,7 +50,7 @@ struct Dock {
     map: Option<Map>,
     active_path: String,
     body: Rect,
-    footer_y: u16,
+    footer_hits: Vec<(Rect, &'static str)>,
     selected: usize,
     scroll: usize,
     error: String,
@@ -208,6 +208,7 @@ impl Dock {
         self.hits.clear();
         self.map = None;
         self.tabs.clear();
+        self.footer_hits.clear();
         if area.height < 5 || area.width < 12 {
             f.render_widget(Paragraph::new("Resize…"), area);
             return;
@@ -282,7 +283,6 @@ impl Dock {
         ])
         .areas(area);
         self.body = body;
-        self.footer_y = foot.y;
         f.render_widget(Paragraph::new(context).wrap(wrap), pinned);
         f.render_widget(
             Line::styled("┄".repeat(area.width as usize), Color::DarkGray),
@@ -316,20 +316,21 @@ impl Dock {
         let mut content = vec![];
         let mut targets = vec![];
         let mut heading = ws.manifest.game.clone();
-        let mut footer = "[?] Help   [q] Quit".to_string();
+        let mut footer = vec![("[?] Help", "help"), ("[q] Quit", "quit")];
+        let query;
         let mut pick = None;
         if self.help {
             lines(&mut content, HELP, Color::Reset);
-            footer = "[Esc] Back".into()
+            footer = vec![("[Esc] Back", "back")]
         } else if let Some(doc) = &self.detail {
             content = doc.clone();
-            footer = "[Esc] Inventory".into()
+            footer = vec![("[Esc] Inventory", "back")]
         } else if let Some(reason) = &self.failure
             && self.tab != Tab::Map
         {
             lines(&mut content, "Check failed", Color::LightRed);
             lines(&mut content, reason, Color::Reset);
-            footer = "[r] Retry   [q] Quit".into();
+            footer = vec![("[r] Retry", "retry"), ("[q] Quit", "quit")];
         } else if self.tab == Tab::Map {
             let local = if self.checked.is_none() {
                 ws.progress().ok()
@@ -409,7 +410,7 @@ impl Dock {
                         targets.extend(std::iter::repeat_n(Some(i), h));
                         content.push(text);
                     }
-                    footer = "[Esc] Back   [Enter] Open".into();
+                    footer = vec![("[Esc] Back", "back"), ("[Enter] Open", "select")];
                 } else {
                     let mut map = world_map::draw(
                         &ws.manifest,
@@ -435,7 +436,11 @@ impl Dock {
                         );
                     }
                     self.map = Some(map);
-                    footer = "[←↑↓→] Move   [Enter] Open   [Esc] Back".into();
+                    footer = vec![
+                        ("[←↑↓→] Move", ""),
+                        ("[Enter] Open", "select"),
+                        ("[Esc] Back", "back"),
+                    ];
                 }
             } else {
                 lines(&mut content, "Cannot read progress", Color::LightRed);
@@ -445,13 +450,20 @@ impl Dock {
                 content = extra;
                 content.extend(chat(c));
                 footer = if c.unsaved {
-                    "Save to finish · [?] Help"
+                    vec![("Save to finish ·", ""), ("[?] Help", "help")]
                 } else if c.result.solved() {
-                    "[n] Next   [3] Map   [q] Quit"
+                    vec![
+                        ("[n] Next", "next"),
+                        ("[3] Map", "map"),
+                        ("[q] Quit", "quit"),
+                    ]
                 } else {
-                    "[h] Hint   [?] Help   [q] Quit"
-                }
-                .into();
+                    vec![
+                        ("[h] Hint", "hint"),
+                        ("[?] Help", "help"),
+                        ("[q] Quit", "quit"),
+                    ]
+                };
             } else {
                 let view = inventory_view::draw(c, &self.filter, self.selected, body.width);
                 self.selected = view.selected;
@@ -459,9 +471,15 @@ impl Dock {
                 let noun = if count == 1 { "item" } else { "items" };
                 heading = format!("{} · {count} {noun}", ws.manifest.game);
                 footer = if self.search {
-                    format!("/ {}▏", self.filter)
+                    query = format!("/ {}▏", self.filter);
+                    vec![(query.as_str(), "")]
                 } else {
-                    format!("[/] Search {}  [Enter] Docs", self.filter)
+                    let mut buttons = vec![("[/] Search", "search")];
+                    if !self.filter.is_empty() {
+                        buttons.push((self.filter.as_str(), ""));
+                    }
+                    buttons.push(("[Enter] Docs", "select"));
+                    buttons
                 };
                 content = view.lines;
                 targets = view.targets;
@@ -503,7 +521,21 @@ impl Dock {
             _ => "",
         };
         let footer = if self.error.is_empty() {
-            Line::styled(format!("{arrows}{}", clean(&footer)), Color::Gray)
+            // Measure the same spans we render, in terminal cells (not UTF-8 bytes).
+            let mut line = Line::from(arrows);
+            for (i, (label, command)) in footer.into_iter().enumerate() {
+                if i > 0 {
+                    line.push_span("   ");
+                }
+                let start = line.width();
+                line.push_span(label);
+                let end = line.width().min(foot.width as usize);
+                if !command.is_empty() && start < end {
+                    let hit = Rect::new(foot.x + start as u16, foot.y, (end - start) as u16, 1);
+                    self.footer_hits.push((hit, command));
+                }
+            }
+            line.gray()
         } else {
             Line::styled(clean(&self.error), Color::LightRed)
         };
@@ -570,17 +602,6 @@ impl Dock {
                     Some(Tab::Map) => "map",
                     _ => "",
                 },
-                Mouse::Down(MouseButton::Left) if e.row == self.footer_y => {
-                    if self.help || self.detail.is_some() {
-                        "back"
-                    } else if self.tab == Tab::Inventory {
-                        if e.column < 12 { "search" } else { "select" }
-                    } else if self.failure.is_some() {
-                        "retry"
-                    } else {
-                        ""
-                    }
-                }
                 Mouse::Down(MouseButton::Left)
                     if self.world.is_some() && e.row + 1 == self.body.y && e.column < 6 =>
                 {
@@ -605,6 +626,11 @@ impl Dock {
                         ""
                     }
                 }
+                Mouse::Down(MouseButton::Left) => self
+                    .footer_hits
+                    .iter()
+                    .find(|(area, _)| area.contains(Position::new(e.column, e.row)))
+                    .map_or("", |(_, command)| *command),
                 _ => "",
             },
             _ => "",
@@ -865,6 +891,68 @@ mod tests {
             .map(|v| v.symbol())
             .collect()
     }
+    fn click(dock: &mut Dock, column: u16, row: u16) -> &'static str {
+        dock.input(Event::Mouse(event::MouseEvent {
+            kind: Mouse::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        }))
+    }
+
+    #[test]
+    fn chat_buttons_follow_the_rendered_labels() {
+        let (ws, mut dock) = fixture();
+        let screen = render(&ws, &mut dock, 40, 20);
+        assert!(screen.contains("[h] Hint   [?] Help   [q] Quit"));
+        assert_eq!(click(&mut dock, 5, 19), "hint");
+        assert_eq!(click(&mut dock, 9, 19), "");
+        for col in 11..19 {
+            assert_eq!(click(&mut dock, col, 19), "help");
+        }
+        assert_eq!(click(&mut dock, 27, 19), "quit");
+        dock.help = true;
+        render(&ws, &mut dock, 40, 20);
+        assert_eq!(click(&mut dock, 7, 19), "back");
+        assert_eq!(click(&mut dock, 16, 19), "");
+
+        dock.help = false;
+        let c = dock.checked.as_mut().unwrap();
+        c.result.completed = true;
+        c.result.steps[0].goals.clear();
+        c.data["conclusion"] = json!("A long guide. ".repeat(50));
+        let screen = render(&ws, &mut dock, 40, 10);
+        assert!(screen.contains("↓ [n] Next   [3] Map"));
+        assert_eq!(click(&mut dock, 0, 9), "");
+        for col in 2..10 {
+            assert_eq!(click(&mut dock, col, 9), "next");
+        }
+        assert_eq!(click(&mut dock, 18, 9), "map");
+        render(&ws, &mut dock, 12, 10);
+        assert_eq!(click(&mut dock, 18, 9), "");
+        render(&ws, &mut dock, 8, 10);
+        assert_eq!(click(&mut dock, 6, 9), "");
+    }
+
+    #[test]
+    fn footer_messages_and_filters_are_not_buttons() {
+        let (ws, mut dock) = fixture();
+        dock.checked.as_mut().unwrap().unsaved = true;
+        render(&ws, &mut dock, 48, 20);
+        assert_eq!(click(&mut dock, 4, 19), "");
+        assert_eq!(click(&mut dock, 24, 19), "help");
+        dock.switch(Tab::Inventory);
+        dock.filter = "数 [q] Quit".into();
+        render(&ws, &mut dock, 48, 20);
+        assert_eq!(click(&mut dock, 6, 19), "search");
+        assert_eq!(click(&mut dock, 17, 19), "");
+        assert_eq!(click(&mut dock, 27, 19), "select");
+        dock.error = "No level".into();
+        render(&ws, &mut dock, 48, 20);
+        assert_eq!(click(&mut dock, 6, 19), "");
+        assert_eq!(click(&mut dock, 27, 19), "");
+    }
+
     #[test]
     fn failed_check_replaces_spinner_until_retry() {
         let (ws, mut dock) = fixture();
