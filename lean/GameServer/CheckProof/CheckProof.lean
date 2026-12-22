@@ -1,3 +1,4 @@
+import GameServer.CheckProof.Trace
 import GameApi.EnvExtensions
 import GameServer.CheckProof.CheckResult
 import GameServer.CheckProof.FilterUnsolvedGoal
@@ -19,6 +20,7 @@ structure CheckProofParams where
   stepLines : Array Nat
   /-- Whether to include hover information for goals and hypotheses. -/
   hovers : Bool := false
+  trace : Bool := false
   deriving FromJson, ToJson
 
 def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
@@ -112,8 +114,16 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
           goals
           diagnostics := stepDiags.map (CheckDiagnostic.ofInteractive p.proofStartLine) }
 
+      -- Inspection is optional. A rendering failure or an oversized trace must never
+      -- change the proof verdict, diagnostics or hint accounting.
+      let mut trace := none
+      if p.trace then
+        if let some snap := snaps.find? (·.endPos >= startPos) then
+          try
+            trace := some (← proofTrace snap.infoTree text p.proofStartLine)
+          catch _ => pure ()
       return {
-        steps,
+        trace, steps,
         completed,
         completedWithWarnings
         hovers := hoverTable.hovers

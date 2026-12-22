@@ -76,9 +76,22 @@ structure CheckStep where
   diagnostics : Array CheckDiagnostic
   deriving FromJson, ToJson
 
+structure TacticFrame where
+  start : Nat × Nat
+  stop : Nat × Nat
+  before : Array Nat
+  after : Array Nat
+  deriving FromJson, ToJson
+
+structure ProofTrace where
+  goals : Array CheckGoal := #[]
+  frames : Array TacticFrame := #[]
+  deriving FromJson, ToJson
+
 structure CheckResult where
   /-- The initial state followed by one step per tactic. -/
   steps : Array CheckStep
+  trace : Option ProofTrace := none
   /-- No errors and no warnings (e.g. `sorry`). -/
   completed : Bool
   /-- No errors, but there may be warnings. -/

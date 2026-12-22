@@ -22,6 +22,7 @@ assert.equal(partial.completed,false)
 assert.equal(partial.steps[0].goals[0].hints[0].text, proof.hint)
 const full = await (await session('check',check)).json()
 assert.equal(full.completed,true)
+assert.ok(full.trace == null)
 assert.deepEqual(full.steps.flatMap(s=>s.goals.map(g=>g.type)),proof.goals)
 assert.deepEqual(await (await session('check',check)).json(),full)
 assert.equal((await session('stop')).status,200)
@@ -68,5 +69,24 @@ for (const [source, diagnostic, overrides] of [
   assert.equal(result.completed, false, source)
   assert.match(result.steps.flatMap(s => s.diagnostics.map(d => d.message)).join('\n'), diagnostic, source)
 }
+// Inspect a nested proof in unrestricted mode. Verify the checked result
+// remains identical and that expansion nodes (e.g. inside rw) stay hidden.
+const tacticsWithCases = [
+  'have pair : x = y ∧ x = y := by\n  constructor\n  · exact h\n  · have p : y = x := by\n      exact h.symm\n    exact p.symm',
+  'rw [h]',
+]
+const cases = {difficulty:0,tactics:tacticsWithCases}
+const plain = await run('', cases)
+const traced = await run('', {...cases,trace:true})
+assert.equal(traced.completed,true)
+assert.deepEqual(traced.steps,plain.steps)
+const {frames,goals} = traced.trace
+const at = (line,col) => frames.find(f => f.start[0] === line && f.start[1] === col)
+assert.equal(at(1,4).after.length,2)
+assert.equal(goals[at(4,8).before[0]].type,'y = x')
+assert.deepEqual(at(4,8).after,[])
+assert.ok(goals[at(5,6).before[0]].hyps.some(h => h.names.includes('p')))
+assert.equal(frames.filter(f => f.start[0] === 6).length,1)
+assert.ok(goals.every(g => !g.hints.length))
 assert.equal((await terms('stop')).status, 200)
 console.log('Lean proof terms, nested diagnostics and strict tactic restrictions passed')

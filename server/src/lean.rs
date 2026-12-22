@@ -213,7 +213,7 @@ impl Lean {
             .await?;
         }
         let session = self.rpc("$/lean/rpc/connect", json!({"uri":uri})).await?;
-        let result=self.rpc("$/lean/rpc/call",json!({"textDocument":{"uri":uri},"position":{"line":start,"character":0},"sessionId":session["sessionId"],"method":"Game.checkProof","params":{"gameId":self.game,"worldId":c.world,"levelId":c.level,"proofStartLine":start,"stepLines":counts,"hovers":c.hovers}})).await?;
+        let result=self.rpc("$/lean/rpc/call",json!({"textDocument":{"uri":uri},"position":{"line":start,"character":0},"sessionId":session["sessionId"],"method":"Game.checkProof","params":{"gameId":self.game,"worldId":c.world,"levelId":c.level,"proofStartLine":start,"stepLines":counts,"hovers":c.hovers,"trace":c.trace}})).await?;
         self.document = Some(doc);
         Ok(result)
     }
@@ -234,6 +234,7 @@ mod tests {
                 "exact h\n".into(),
             ],
             hovers: false,
+            trace: false,
         };
         let (text, n, counts) = runner("import A\n", "G", &check)?;
         let lines: Vec<_> = text.lines().collect();
