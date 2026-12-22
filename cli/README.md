@@ -120,8 +120,9 @@ arrow keys; click a row or press Enter to open it. Esc goes back one step.
   leaving search to retry missing items. Enter accepts the filter; Esc clears
   it. Click a name or its statement, or press Enter on the selected item,
   to open its documentation. Esc returns to the filtered list.
-- **Chat**: `h` reveals a hint. Save a completed proof, then press `n`. At forks choose a world. `p` goes back within a world,
-  `r` retries, `?` shows help, and `q` quits.
+- **Chat**: Click **Hint** (`h`) to reveal a hint or **Help** (`?`) to see shortcuts.
+  After saving a completed proof, click **Next** (`n`). At forks choose a world.
+  `p` goes back within a world, `r` retries and `q` quits.
 
 The terminal renders `$…$` and `$$…$$` in guides, titles and inventory docs
 as Unicode math using [techxt](https://docs.rs/techxt/). For example,
