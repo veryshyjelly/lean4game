@@ -22,7 +22,7 @@ try {
   child.stdin.write('/reducible')
   await expect(/afterwards/)
   child.stdin.write('\r\r') // Accept the filter, then open the matching document.
-  await expect(/Inventory/)
+  await expect(/rewrite/) // Full rw documentation, not the excerpt or a partial footer redraw.
   child.stdin.write('3')
   await expect(/WORLD/)
   child.stdin.write('?')
