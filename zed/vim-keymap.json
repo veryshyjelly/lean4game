@@ -1,9 +1,12 @@
 {
   "context": "Editor && vim_mode == normal && extension == leangame",
   "bindings": {
-    "space g 1": ["task::Spawn", {"task_name": "Lean4Game: chat"}],
+    "space g 1": ["task::Spawn", {"task_name": "Lean4Game: goals"}],
     "space g 2": ["task::Spawn", {"task_name": "Lean4Game: inventory"}],
     "space g 3": ["task::Spawn", {"task_name": "Lean4Game: map"}],
+    "space g 4": ["task::Spawn", {"task_name": "Lean4Game: guide"}],
+    "space g a": ["task::Spawn", {"task_name": "Lean4Game: pin"}],
+    "space g o": ["task::Spawn", {"task_name": "Lean4Game: outline"}],
     "space g t": ["task::Spawn", {"task_name": "Lean4Game: cycle"}],
     "space g n": ["task::Spawn", {"task_name": "Lean4Game: next"}],
     "space g p": ["task::Spawn", {"task_name": "Lean4Game: previous"}],

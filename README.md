@@ -68,7 +68,11 @@ lean4game
 
 On **Tutorial, level 1**, type `rfl` below the commented question and save.
 Watch the terminal confirm completion, then press **n** for the next level.
-Use **1** Chat, **2** Inventory, **3** Map, **h** hint, **?** help and **q** quit.
+Use **1** Goals, **2** Inventory, **3** Map and **4** Guide. Move the cursor
+in Zed to inspect a tactic, even inside a completed `have … := by` proof.
+Press `[` / `]` to browse tactics manually, `P` to pin the current goals,
+`o` for the outline, `h` for a hint, `?` for help and `q` to quit.
+See the [dock controls](cli/README.md#interactive-dock).
 Live checks send unsaved edits in registered proofs to your selected server;
 saving records progress. By default that server is `http://127.0.0.1:8000`.
 

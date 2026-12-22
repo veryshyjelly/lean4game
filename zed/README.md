@@ -38,12 +38,12 @@ marketplace install. See [upgrade paths](../README.md#stop-resume-and-upgrade).
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
    "right"}`). Open the terminal there. Run `lean4game` from the proof folder
    or a world subfolder. The terminal shows
-   goals, chat and inventory; the editor shows the proof.
+   goals, inventory, map and guide; the editor shows the proof.
 3. In NNG Tutorial level 1 try an invalid tactic to see diagnostics. Replace
    it with `rfl` below the question. Check the preview, then save to complete.
 4. Press `n` in the dock. Check that the second proof opens in Zed and the
-   dock returns to Chat. Use **Map** to revisit level 1 and verify the saved
-   proof remains. If automatic opening is unavailable, use the path in Chat.
+   dock returns to Goals. Use **Map** to revisit level 1 and verify the saved
+   proof remains. If automatic opening is unavailable, open the level file manually.
    You can hide the project panel with Zed’s **Toggle Project Panel** action.
 5. Switching tabs alone is not an LSP edit. For explicit focus, use the **Map** tab
    in the dock, or run a Zed task with the command below. `$ZED_FILE` and
@@ -55,8 +55,21 @@ cd "$ZED_WORKTREE_ROOT" && lean4game focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
 
 The first client hosts the coordinator until the last client leaves. Close
 both before rebuilding the companion. Completion includes permitted tactics
-even when the game hides them in the inventory. Hidden theorems and definitions stay hidden. Suggestions use the
-last matching proof steps, not full Lean elaboration at the cursor.
+even when the game hides them in the inventory. Hidden theorems and definitions stay hidden. Local completion and hover use the nested goal
+when the checked text matches the buffer. While edits are pending they fall
+back to the last matching grouped proof step.
+
+### Inspect the proof at the cursor
+
+With **Goals** selected, move the caret between tactics in the active proof.
+The language server uses Zed’s `textDocument/documentHighlight` requests as
+cursor updates, not hover or mouse motion. This is best effort: Zed may
+coalesce rapid motion or skip requests for selections. Press `[` / `]` in
+the terminal to inspect tactics without Zed. A blank line between tactics
+selects the next tactic’s input; a blank line at EOF shows the final state.
+Press `P` to keep a snapshot for comparison or `o` to toggle the outline.
+Use a current server image and restart both the terminal and language server
+after upgrading the CLI. Cursor movement is local, not a new proof check.
 
 ## Game-aware highlighting
 
@@ -94,8 +107,8 @@ The shortcuts only apply in normal mode in `.leangame` editors. For example:
 }
 ```
 
-After `Space g`, press `1` / `2` / `3` for Chat / Inventory / Map, `t` to
-cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
+After `Space g`, press `1` / `2` / `3` / `4` for Goals / Inventory / Map / Guide,
+`a` to pin, `o` for the outline, `t` to cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
 for help. Use `h j k l` after the same prefix to move, `Enter` to select,
 and `b` to go back. These tasks neither save edits nor focus the terminal.
 They target the dock's current level in the workspace containing the file.
