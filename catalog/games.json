@@ -11,7 +11,13 @@
     "source": "mmasdeu/geometry",
     "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
     "license": "MIT",
-    "dependencies": "mathlib"
+    "dependencies": "mathlib",
+    "smoke": {
+      "world": "TutorialWorld",
+      "tactics": [
+        "assumption"
+      ]
+    }
   },
   {
     "id": "knights",
@@ -25,14 +31,26 @@
     "source": "zrtmrh/linearalgebragame",
     "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
     "license": "MIT",
-    "dependencies": "mathlib"
+    "dependencies": "mathlib",
+    "smoke": {
+      "world": "TutorialWorld",
+      "tactics": [
+        "rfl"
+      ]
+    }
   },
   {
     "id": "logic",
     "source": "trequetrum/lean4game-logic",
     "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
     "license": "MIT",
-    "dependencies": "mathlib"
+    "dependencies": "mathlib",
+    "smoke": {
+      "world": "AndIntro",
+      "tactics": [
+        "exact todo_list"
+      ]
+    }
   },
   {
     "id": "nng4",
@@ -113,6 +131,12 @@
     "source": "githubavailable/programverificationgame",
     "snapshot": "5a4ec92d10aaaadac46bcd75fee1fd6cb9008bf5214e5abf600f872b0246f6ec",
     "license": "MIT",
-    "dependencies": "cslib"
+    "dependencies": "cslib",
+    "smoke": {
+      "world": "Behavior",
+      "tactics": [
+        "decide"
+      ]
+    }
   }
 ]
