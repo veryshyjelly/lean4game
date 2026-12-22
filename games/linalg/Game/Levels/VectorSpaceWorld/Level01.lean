@@ -1,4 +1,5 @@
-import Game.Metadata.Metadata
+import Game.Metadata
+import Mathlib.Algebra.Module.BigOperators
 
 namespace LinearAlgebraGame
 
@@ -214,9 +215,7 @@ TacticDoc linarith "The `linarith` tactic solves linear arithmetic goals."
 
 DisabledTactic simp linarith
 
-open VectorSpace
-
-open VectorSpace Finset
+open Finset
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /--

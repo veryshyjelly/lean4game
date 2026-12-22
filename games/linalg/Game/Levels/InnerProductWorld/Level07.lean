@@ -34,7 +34,7 @@ This is one of the most important inequalities in linear algebra and analysis.
 TheoremDoc LinearAlgebraGame.Cauchy_Schwarz as "Cauchy_Schwarz" in "Inner Product"
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V]  [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 /--
 If `a² ≤ b²` and `b ≥ 0`, then `a ≤ b`. This is useful for converting squared inequalities

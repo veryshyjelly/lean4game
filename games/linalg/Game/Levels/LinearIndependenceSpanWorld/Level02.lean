@@ -38,7 +38,6 @@ DefinitionDoc span as "span"
 
 NewDefinition span
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 def span (S : Set V) : Set V :=

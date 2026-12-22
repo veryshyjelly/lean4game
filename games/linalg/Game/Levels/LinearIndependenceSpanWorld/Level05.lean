@@ -57,7 +57,6 @@ TheoremDoc LinearAlgebraGame.subset_linear_independent as "subset_linear_indepen
 
 NewTactic «have»
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /-- If `A` is a linearly independent set, and we have `B ⊆ A`, then `B` is also linearly independent. -/

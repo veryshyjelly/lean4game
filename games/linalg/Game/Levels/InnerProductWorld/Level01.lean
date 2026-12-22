@@ -51,7 +51,7 @@ nonnegative real number, it is inherently positive.
 "
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real
+open Function Set Real
 
 
 /--

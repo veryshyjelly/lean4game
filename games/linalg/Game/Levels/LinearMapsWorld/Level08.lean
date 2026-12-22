@@ -31,7 +31,6 @@ Prove the first direction: if T is injective, then the null space is trivial. Yo
 **Note:** If you see hints appearing multiple times, this is a known issue with the game framework. Simply continue with your proof - the level will work correctly despite any duplicate hints.
 "
 
-open VectorSpace
 variable (K V W : Type) [Field K] [AddCommGroup V] [AddCommGroup W] 
 variable [VectorSpace K V] [VectorSpace K W]
 

@@ -122,7 +122,7 @@ TheoremDoc LinearAlgebraGame.zero_coeff_from_not_in_span as "zero_coeff_from_not
 
 NewTactic by_contra «suffices»
 
-open VectorSpace Finset
+open Finset
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V] [DecidableEq V]
 
 /-- Helper lemma: Elements of s \ {v} are in S when s ⊆ S ∪ {v} -/

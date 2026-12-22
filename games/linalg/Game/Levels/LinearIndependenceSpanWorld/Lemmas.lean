@@ -1,4 +1,5 @@
-import Game.Metadata.Metadata
+import Game.Metadata
+import Mathlib.Algebra.Module.BigOperators
 
 namespace LinearAlgebraGame
 

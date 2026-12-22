@@ -38,7 +38,6 @@ NewTheorem subset_trans
 
 TheoremTab "Sets"
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /-- The span of sets is monotonic. Simply, this means that if you have `h : A ⊆ B`,
