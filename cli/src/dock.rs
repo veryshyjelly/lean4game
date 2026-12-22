@@ -1031,6 +1031,8 @@ mod tests {
         for i in 1..=10 {
             step.tactic = match i {
                 1 | 10 => "have h1 := by\n  have h11 := by\n    exact h\n  exact h11",
+                2 => "· have h1 : a ^ 0 = 1 := by ring\n  have h2 : b ^ 0 = 1 := by ring\n  rw [h1, h2]\n  use 0 <;> ring",
+                3 => "· rw [pow_succ, pow_succ]\n  exact mod_mul (a^d) (b^d) a b m hd h",
                 _ => "skip",
             }
             .into();
@@ -1051,6 +1053,16 @@ mod tests {
             screen
                 .contains("1. have h1 := by\n     have h11 := by\n       exact h\n     exact h11")
         );
+        assert!(screen.contains(concat!(
+            "2. · have h1 : a ^ 0 = 1 := by ring\n",
+            "     have h2 : b ^ 0 = 1 := by ring\n",
+            "     rw [h1, h2]\n",
+            "     use 0 <;> ring"
+        )));
+        assert!(screen.contains(concat!(
+            "3. · rw [pow_succ, pow_succ]\n",
+            "     exact mod_mul (a^d) (b^d) a b m hd h"
+        )));
         assert!(
             screen.contains(
                 "10. have h1 := by\n      have h11 := by\n        exact h\n      exact h11"
