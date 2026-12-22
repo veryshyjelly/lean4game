@@ -19,6 +19,10 @@ try {
   await expect(/⊢ x \+ z = y \+ z/)
   child.stdin.write('2')
   await expect(/Search/)
+  child.stdin.write('/reducible')
+  await expect(/afterwards/)
+  child.stdin.write('\r\r') // Accept the filter, then open the matching document.
+  await expect(/Inventory/)
   child.stdin.write('3')
   await expect(/WORLD/)
   child.stdin.write('?')

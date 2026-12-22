@@ -1,6 +1,7 @@
 use crate::{
     clean,
     coordinator::Client,
+    inventory_search::Search,
     player::Checked,
     workspace::{Level, Workspace},
 };
@@ -93,6 +94,7 @@ async fn command(
     ws: &Workspace,
     client: &mut Client,
     checked: Option<&Checked>,
+    index: &mut Search,
     cmd: &str,
 ) -> Result<()> {
     let (action, arg) = cmd.trim().split_once(' ').unwrap_or((cmd.trim(), ""));
@@ -120,11 +122,13 @@ async fn command(
                 ),
                 "levels" | "map" => println!("{}", clean(&levels(ws, c).join("\n"))),
                 "inventory" => {
-                    for (kind, tile) in inventory(c, false) {
-                        let name = tile["name"].as_str().unwrap();
-                        if name.to_lowercase().contains(&arg.to_lowercase()) {
-                            println!("{kind}  {}", clean(name))
-                        }
+                    if !arg.trim().is_empty() {
+                        index.start(ws, c);
+                        index.finish().await;
+                    }
+                    for hit in index.items(c, arg) {
+                        let name = hit.tile["name"].as_str().unwrap();
+                        println!("{}  {}", hit.kind, clean(name))
                     }
                 }
                 "next" | "prev" | "previous" => {
@@ -153,10 +157,11 @@ pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -
     }
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut checked = None;
+    let mut index = Search::default();
     loop {
         let cmd = tokio::select! {
             event=client.events.recv()=>{let msg=event.context("Session disconnected")?;
-                if msg["refresh"] == true { *ws=ws.reload()?;checked=None;continue; }
+                if msg["refresh"] == true { *ws=ws.reload()?;checked=None;index=Search::default();continue; }
                 if let Some(name)=msg["command"].as_str(){name.to_owned()}else{
                     if let Some(e)=msg["error"].as_str(){eprintln!("{}",clean(e));continue}
                     checked=serde_json::from_value::<Option<Checked>>(msg["checked"].clone())?;
@@ -168,7 +173,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -
         if matches!(cmd.trim(), "quit" | "q") {
             break;
         }
-        if let Err(e) = command(ws, client, checked.as_ref(), &cmd).await {
+        if let Err(e) = command(ws, client, checked.as_ref(), &mut index, &cmd).await {
             eprintln!("{}", clean(&e.to_string()))
         }
     }
