@@ -92,7 +92,7 @@ async function switchServer() {
   }
 }
 try {
-  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{workspace:{semanticTokens:{refreshSupport:true}}}})
+  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{textDocument:{completion:{completionItem:{snippetSupport:true}}},workspace:{semanticTokens:{refreshSupport:true}}}})
   assert.deepEqual(capabilities.semanticTokensProvider,{legend:{tokenTypes:['function'],tokenModifiers:[]},full:true})
   const tokens=()=>rpc.sendRequest('textDocument/semanticTokens/full',{textDocument:{uri}})
   assert.equal(capabilities.textDocumentSync.change,1)
@@ -123,6 +123,52 @@ try {
   assert.deepEqual((await tokens()).data,[]) // Current buffer, not the last saved proof.
   await until(()=>results.some(r=>r.version===3 && r.diagnostics.length))
   assert.equal(results.find(r=>r.version===3 && r.diagnostics.length).diagnostics[0].range.start.line,2)
+  // Simulate Zed: punctuation only requests completions for advertised triggers.
+  const triggers = capabilities.completionProvider.triggerCharacters
+  let version = 3
+  async function typeSymbol(text) {
+    const triggerCharacter = text.at(-1)
+    assert.ok(triggers.includes(triggerCharacter), `Missing trigger ${triggerCharacter}`)
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri,version:++version},contentChanges:[{text}],
+    })
+    return rpc.sendRequest('textDocument/completion', {
+      textDocument:{uri},position:{line:0,character:text.length},
+      context:{triggerKind:2,triggerCharacter},
+    })
+  }
+  assert.deepEqual(await typeSymbol('x <'), [])
+  const prefix = 'exact 𝕏 '
+  for (const [alias, value] of [['\\', null], ['\\<', '⟨'], ['\\<>', '⟨$0⟩'],
+      ['\\<=', '≤'], ['\\<-', '←'], ['\\<->', '↔'], ['\\->', '→']]) {
+    const text = prefix + alias
+    const {items, isIncomplete} = await typeSymbol(text)
+    assert.ok(isIncomplete && items.length > 0)
+    if (!value) continue
+    assert.equal(items[0].filterText, alias)
+    assert.deepEqual(items[0].textEdit, {newText:value, range:{
+      start:{line:0,character:prefix.length}, end:{line:0,character:text.length},
+    }})
+  }
+  assert.equal(capabilities.documentOnTypeFormattingProvider.firstTriggerCharacter, ' ')
+  assert.ok(!triggers.includes(' ')) // Space must not accept arbitrary menu suggestions.
+  const formatSpace = async (input, ch = ' ') => {
+    const text = `-- Example\n${prefix}${input} rest`
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri,version:++version},contentChanges:[{text}],
+    })
+    return rpc.sendRequest('textDocument/onTypeFormatting', {
+      textDocument:{uri}, position:{line:1,character:prefix.length + input.length + 1},
+      ch, options:{tabSize:2,insertSpaces:true},
+    })
+  }
+  for (const [input, symbol] of [['\\N', 'ℕ'], ['\\<', '⟨'], ['\\<=', '≤'], ['\\<>', '⟨⟩']]) {
+    assert.deepEqual(await formatSpace(input), [{newText:symbol, range:{
+      start:{line:1,character:prefix.length}, end:{line:1,character:prefix.length + input.length},
+    }}])
+  }
+  for (const input of ['rw', '\\foral', '\\unknown']) assert.deepEqual(await formatSpace(input), [])
+  assert.deepEqual(await formatSpace('\\N', '\n'), [])
   const closeEditor = async () => {
     await rpc.sendRequest('shutdown')
     const exit = once(editor, 'exit')

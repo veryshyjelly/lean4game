@@ -110,13 +110,16 @@ after upgrading the companion so they use the same protocol.
 
 ## Lean symbol input
 
-In a registered `.leangame` proof, type `\` followed by a Lean abbreviation
-in insert mode and accept the completion with Tab. For example, `\N` → ℕ,
-`\forall` → ∀, `\dvd` → ∣, `\le` → ≤, `\to` → →, and `\alpha` → α.
-With snippet support, `\<>` places the cursor inside ⟨⟩. Use **editor: show
-completions** if automatic suggestions are off. This is completion-based,
-not automatic replacement on Space. It uses the Lean abbreviation
-library locally and doesn't wait for the proof checker.
+In a registered `.leangame` proof, type an exact Lean abbreviation and press
+**Space** to expand it and keep the space. For example, `\N` → ℕ, `\forall` → ∀,
+`\<` → ⟨, `\<=` → ≤, `\<-` → ← and `\<->` → ↔. Ordinary input like `rw` and
+unknown abbreviations are unchanged. This uses Zed's `use_on_type_format`
+(enabled by default), not a Space key binding.
+
+**Tab** or **Enter** still accepts the highlighted completion. For `\<>`, use
+completion to place the cursor inside ⟨⟩; Space inserts the pair followed by a
+space. Use **editor: show completions** if automatic suggestions are off.
+Symbol lookup is local and doesn't wait for the proof checker.
 
 ## Build from source (optional)
 

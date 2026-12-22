@@ -2,7 +2,7 @@
 use crate::{player::Checked, terminal::inventory};
 use lean4game_core::Document;
 use serde_json::{Value, json};
-use std::sync::LazyLock;
+use std::{collections::BTreeSet, sync::LazyLock};
 
 static ALIASES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     let table: serde_json::Map<String, Value> =
@@ -14,6 +14,18 @@ static ALIASES: LazyLock<Vec<(String, String)>> = LazyLock::new(|| {
     aliases.sort_by_key(|(key, _)| key.len());
     aliases
 });
+
+// Zed requests word completions itself, but punctuation needs an explicit
+// trigger even when the preceding completion list was incomplete.
+pub fn symbol_triggers() -> BTreeSet<char> {
+    ALIASES
+        .iter()
+        .flat_map(|(key, _)| key.chars())
+        .filter(|&c| c.is_ascii_punctuation() && c != '_')
+        .chain(['\\'])
+        .collect()
+}
+
 fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
     let row = text.split('\n').nth(line)?;
     let mut used = 0;
@@ -25,13 +37,32 @@ fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
     }
     (used == column).then_some((row, ""))
 }
-fn symbols(before: &str, line: usize, column: usize, snippets: bool) -> Option<Value> {
+fn abbreviation(before: &str) -> Option<(&str, &str)> {
     let (left, alias) = before.rsplit_once('\\')?;
-    let (left, alias) = if let Some(s) = left.strip_suffix('\\') {
+    Some(if let Some(s) = left.strip_suffix('\\') {
         (s, &before[s.len() + 1..])
     } else {
         (left, alias)
-    };
+    })
+}
+
+pub fn expand_on_space(text: &str, line: usize, column: usize) -> Option<Value> {
+    // The client has already inserted the space. Leave it (and the cursor) alone.
+    let (before, _) = cursor(text, line, column)?;
+    let (left, alias) = abbreviation(before.strip_suffix(' ')?)?;
+    let (_, value) = ALIASES.iter().find(|(key, _)| key == alias)?;
+    // Formatting edits are plain text, not completion snippets.
+    Some(json!({
+        "range": {
+            "start": {"line": line, "character": left.encode_utf16().count()},
+            "end": {"line": line, "character": column - 1}
+        },
+        "newText": value.replace("$CURSOR", "")
+    }))
+}
+
+fn symbols(before: &str, line: usize, column: usize, snippets: bool) -> Option<Value> {
+    let (left, alias) = abbreviation(before)?;
     let start = left.encode_utf16().count();
     let mut items = vec![];
     for (key, value) in ALIASES
@@ -201,6 +232,39 @@ pub fn hover(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn space_expands_only_exact_aliases_at_the_cursor() {
+        for (alias, expected) in [
+            (r"\N", "ℕ"),
+            (r"\forall", "∀"),
+            (r"\le", "≤"),
+            (r"\<=", "≤"),
+            (r"\<", "⟨"),
+            (r"\->", "→"),
+            (r"\<>", "⟨⟩"),
+        ] {
+            let text = format!("-- Test\n𝕏 {alias} rest");
+            let end = 3 + alias.encode_utf16().count();
+            let edit = expand_on_space(&text, 1, end + 1).unwrap();
+            assert_eq!(edit["newText"], expected);
+            assert_eq!(edit["range"]["start"], json!({"line":1,"character":3}));
+            assert_eq!(edit["range"]["end"], json!({"line":1,"character":end}));
+        }
+        for text in [
+            "rw ",
+            "x < ",
+            r"\unknown ",
+            r"\foral ",
+            r"\N",
+            r"\N  ",
+            r"\\N ",
+            r"\ ",
+        ] {
+            assert!(expand_on_space(text, 0, text.len()).is_none(), "{text:?}");
+        }
+        assert!(expand_on_space("𝕏", 0, 1).is_none());
+    }
+
     #[test]
     fn input() {
         let result = complete(None, "𝕏 \\N", 0, 5, true);
