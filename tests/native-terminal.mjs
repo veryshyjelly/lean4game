@@ -14,6 +14,11 @@ async function until(pattern) {
 const timeout=setTimeout(()=>child.kill(),20000)
 try {
   await until(/^Completed$/)
+  // 'reducible' occurs only in the authored documentation of rw.
+  child.stdin.write('inventory reducible\n')
+  await until(/^tactic  rw$/)
+  child.stdin.write('inventory m + n\n')
+  await until(/^theorem  Nat\.add_comm$/)
   execFileSync('lean4game',['send','map'])
   await until(/HelloWorld · 2/)
   writeFileSync(proof,'rw [g]\n')

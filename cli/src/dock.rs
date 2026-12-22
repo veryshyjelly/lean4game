@@ -2,6 +2,7 @@
 use crate::{
     clean,
     coordinator::Client,
+    inventory_search::Search,
     inventory_view,
     player::Checked,
     prose::{self, title},
@@ -28,7 +29,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search inventory\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
+const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
     #[default]
@@ -45,6 +46,7 @@ struct Dock {
     help: bool,
     search: bool,
     filter: String,
+    index: Search,
     detail: Option<Vec<Line<'static>>>,
     world: Option<String>,
     map: Option<Map>,
@@ -465,11 +467,16 @@ impl Dock {
                     ]
                 };
             } else {
-                let view = inventory_view::draw(c, &self.filter, self.selected, body.width);
+                let view =
+                    inventory_view::draw(c, &self.index, &self.filter, self.selected, body.width);
                 self.selected = view.selected;
                 let count = view.count;
                 let noun = if count == 1 { "item" } else { "items" };
-                heading = format!("{} · {count} {noun}", ws.manifest.game);
+                heading = format!(
+                    "{} · {count} {noun}{}",
+                    ws.manifest.game,
+                    self.index.status()
+                );
                 footer = if self.search {
                     query = format!("/ {}▏", self.filter);
                     vec![(query.as_str(), "")]
@@ -651,7 +658,12 @@ impl Dock {
                 self.help = !self.help;
                 self.scroll = 0
             }
-            "search" if self.listing() && self.tab == Tab::Inventory => self.search = true,
+            "search" if self.listing() && self.tab == Tab::Inventory => {
+                self.search = true;
+                if let Some(c) = &self.checked {
+                    self.index.start(ws, c);
+                }
+            }
             "back" => {
                 self.scroll = 0;
                 if self.help {
@@ -706,8 +718,10 @@ impl Dock {
             "select" if self.listing() => {
                 if self.tab == Tab::Inventory {
                     let c = self.checked.as_ref().context("Waiting for Lean")?;
-                    self.detail =
-                        Some(inventory_view::detail(ws, c, &self.filter, self.selected).await?);
+                    self.detail = Some(
+                        inventory_view::detail(ws, c, &self.index, &self.filter, self.selected)
+                            .await?,
+                    );
                     self.search = false;
                     self.scroll = 0;
                 } else if let Some(world) = &self.world {
@@ -843,10 +857,15 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
         term.draw(|f| state.draw(f, ws))?;
         let command = tokio::select! {
             _=tokio::time::sleep(Duration::from_secs(1)), if state.checking.is_some() && state.checked.is_none()=>continue,
+            _=state.index.finish(), if state.index.loading()=>{continue;}
             e=events.recv()=>state.input(e.context("Terminal closed")?).to_string(),
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
                 if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();continue; }
-                if let Some(cmd)=msg["command"].as_str(){cmd.to_owned()}else{state.receive(msg)?;continue}}
+                if let Some(cmd)=msg["command"].as_str(){cmd.to_owned()}else{
+                    state.receive(msg)?;
+                    if state.tab == Tab::Inventory && (state.search || !state.filter.is_empty()) && let Some(c) = &state.checked {state.index.start(ws,c);}
+                    continue
+                }}
         };
         if command == "quit" {
             break;

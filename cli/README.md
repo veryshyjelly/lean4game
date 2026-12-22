@@ -111,7 +111,13 @@ arrow keys; click a row or press Enter to open it. Esc goes back one step.
   and keeps the other worlds accessible. Single-world games open their
   level list directly.
 - **Inventory** groups tactics, theorems and definitions. Press `/` to
-  search by name or display symbol. Enter accepts the filter; Esc clears
+  search available items by name, symbol, statement, category, tactic summary
+  or documentation. Try `rewrite equality`, `a + b` or `∣`. Use several words
+  in any order to narrow the list. Name matches come first, followed by
+  relevance-ranked results with excerpts for documentation matches.
+  Documentation loads in the background on first search and stays in memory
+  for this terminal session. If you see **partial docs**, press `/` again after
+  leaving search to retry missing items. Enter accepts the filter; Esc clears
   it. Click a name or its statement, or press Enter on the selected item,
   to open its documentation. Esc returns to the filtered list.
 - **Chat**: Click **Hint** (`h`) to reveal a hint or **Help** (`?`) to see shortcuts.
