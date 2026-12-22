@@ -1,4 +1,8 @@
 import Game.Levels.VectorSpaceWorld
+import Mathlib.Tactic.ByContra
+import Mathlib.Tactic.Have
+import Mathlib.Tactic.Set
+import Mathlib.Tactic.Tauto
 
 namespace LinearAlgebraGame
 
@@ -42,7 +46,6 @@ when trying to simplify properties of sets.
 **Note:** If you see hints appearing multiple times, this is a known issue with the game framework. Simply continue with your proof - the level will work correctly despite any duplicate hints.
 "
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /--  Linear Combination**

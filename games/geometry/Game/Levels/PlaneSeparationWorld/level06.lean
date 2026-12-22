@@ -1,6 +1,6 @@
 import Game.Metadata
 import Game.Levels.PlaneSeparationWorld.level05
-import Mathlib.Tactic
+import Mathlib.Util.Delaborators  -- Keep ∉ notation in goals and inventory statements.
 
 open IncidencePlane --hide
 

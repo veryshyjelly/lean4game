@@ -50,7 +50,6 @@ NewTheorem neg_add_cancel add_neg_cancel
 
 DisabledTactic simp linarith
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /--

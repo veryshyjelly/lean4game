@@ -60,7 +60,7 @@ NewTheorem Real.sq_sqrt Complex.ext LinearAlgebraGame.inner_self_nonneg LinearAl
 TheoremTab "ℂ"
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 -- Helper theorem: norm squared equals real part of inner product with itself
 theorem norm_sq_eq (v : V) :  ‖v‖^2 = ⟪v,v⟫.re := by

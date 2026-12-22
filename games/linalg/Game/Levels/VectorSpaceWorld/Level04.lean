@@ -72,7 +72,6 @@ TheoremDoc LinearAlgebraGame.subspace_contains_zero as "subspace_contains_zero" 
 
 DisabledTactic simp linarith
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 /--

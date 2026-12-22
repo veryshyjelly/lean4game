@@ -130,7 +130,7 @@ NewTheorem norm_nonneg Left.mul_nonneg sq_eq_sq₀ mul_assoc Complex.mul_conj Co
 DisabledTheorem LinearAlgebraGame.sca_mul sca_mul
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 
 Statement sca_mul (a : ℂ) (v: V) : ‖a • v‖= ‖a‖ * ‖v‖ := by

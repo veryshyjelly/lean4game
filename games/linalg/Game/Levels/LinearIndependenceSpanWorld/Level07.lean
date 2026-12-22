@@ -179,7 +179,7 @@ sub_smul sub_eq_zero Finset.notMem_union LinearAlgebraGame.sum_diff_eq_zero_of_e
 
 NewTactic by_cases funext specialize
 
-open VectorSpace Set Finset
+open Set Finset
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V] [DecidableEq V]
 
 Statement linear_combination_unique

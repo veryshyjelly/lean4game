@@ -44,7 +44,7 @@ TheoremDoc LinearAlgebraGame.inner_self_real as "inner_self_real" in "Inner Prod
 NewTheorem LinearAlgebraGame.inner_self_nonneg LinearAlgebraGame.inner_self_eq_zero LinearAlgebraGame.inner_minus_left LinearAlgebraGame.inner_self_real
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 Statement ortho_decom (u v : V) (h : v ≠ 0) : orthogonal (u - (⟪u,v⟫ / (‖v‖^2)) • v) v := by
   Hint "Start by unfolding the definition of orthogonal."

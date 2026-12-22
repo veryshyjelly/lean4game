@@ -50,7 +50,7 @@ which follows from the Cauchy–Schwarz inequality.
 TheoremDoc LinearAlgebraGame.cross_term_bound as "cross_term_bound" in "Inner Product"
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 -- Helper lemmas to eliminate have...by blocks in web interface
 lemma inner_product_expansion (u v : V) :

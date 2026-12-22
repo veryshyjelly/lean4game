@@ -1,15 +1,13 @@
 import Game.Levels.LinearIndependenceSpanWorld
 import Game.Levels.VectorSpaceWorld
 
--- Minimal Mathlib imports for Lean 4.21.0 - avoiding conflicts with custom definitions
-import Mathlib.Data.Complex.Basic
-import Mathlib.Data.Real.Basic
-import Mathlib.Analysis.Complex.AbsMax  -- For Complex absolute value
-import Mathlib.Analysis.Normed.Group.Basic
-import Mathlib.Analysis.Complex.Basic  -- For Complex.normSq_eq_norm_sq
-import Mathlib.Data.Real.Sqrt  -- For Real.sq_sqrt
+import Mathlib.Analysis.Complex.Basic
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Tactic.ApplyFun
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Ring
 
-open Function Set VectorSpace
+open Function Set
 
 namespace LinearAlgebraGame
 

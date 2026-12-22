@@ -33,7 +33,6 @@ TheoremDoc LinearAlgebraGame.subspace_neg as "subspace_neg" in "Vector Spaces"
 
 DisabledTactic simp linarith
 
-open VectorSpace
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V]
 
 Statement subspace_neg {W : Set V} (hW : isSubspace (K := K) (V := V) W) : ∀ (x : V), x ∈ W → (-x) ∈ W := by

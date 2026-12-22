@@ -24,7 +24,7 @@ TheoremDoc LinearAlgebraGame.pythagorean as "pythagorean" in "Inner Product"
 NewTheorem LinearAlgebraGame.norm_sq_eq LinearAlgebraGame.inner_add_left LinearAlgebraGame.inner_conj_symm
 
 variable {V : Type} [AddCommGroup V] [VectorSpace ℂ V] [InnerProductSpace_v V]
-open Function Set VectorSpace Real InnerProductSpace_v Complex
+open Function Set Real InnerProductSpace_v Complex
 
 Statement pythagorean (u v : V) (h : orthogonal u v) : ‖u + v‖^2 = ‖u‖^2 + ‖v‖^2 := by
   Hint "First, try to remove the squares."

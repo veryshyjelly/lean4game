@@ -46,7 +46,7 @@ span of `S`, we can represent it as a sum of vectors in `S \\ {w}`. You are able
 in `S \\ {w}`, and recombine the sums.
 "
 
-open VectorSpace Finset Set
+open Finset Set
 variable (K V : Type) [Field K] [AddCommGroup V] [VectorSpace K V] [DecidableEq V]
 
 /-- Helper lemma: Union of sets minus singleton equals union minus singleton when w ∉ sw -/

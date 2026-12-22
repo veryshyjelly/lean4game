@@ -61,8 +61,11 @@ check and an identical repeat. This exercises nested tactics and compares the
 full responses; the repeat is **not** the cost of checking an edit. Alternate
 images, use multiple samples, and distinguish fresh processes from cold disk
 caches. The catalog suite runs two games concurrently, so treat timing as a
-signal, not a CI threshold. For Number Theory, import the specific Mathlib
-modules needed for authored levels in `Game/Metadata.lean`, not `Mathlib.Tactic`.
+signal, not a CI threshold. Import only the Mathlib modules required by the game, not
+`Mathlib` or `Mathlib.Tactic`. Keep world-specific imports in that world’s
+entry levels. When narrowing imports, compare generated `.lake/gamedata`
+against the previous build as well as checking proofs: pretty-printers can
+change how goals and inventory statements appear (for example, `∉` in Geometry).
 
 ### ARM64 community catalog
 
