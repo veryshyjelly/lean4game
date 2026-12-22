@@ -51,6 +51,7 @@ let terminal
 const results=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
 const until=async fn=>{while(!fn())await new Promise(resolve=>setTimeout(resolve,15))}
+const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
 // A second origin backed by the same real Lean fixture. Record the actual routes
 // so serving stale results from the original session cannot pass this test.
 async function switchServer() {
@@ -66,7 +67,6 @@ async function switchServer() {
   })
   relay.listen(0,'127.0.0.1'); await once(relay,'listening')
   const url=`http://127.0.0.1:${relay.address().port}`
-  const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
   const open=()=>cli('open','testgame','--no-editor')
   const manifest=()=>readFileSync('.lean4game/manifest.json','utf8')
   const proof=readFileSync(path), save=readFileSync('.lean4game/progress.json')
@@ -188,6 +188,32 @@ try {
     await until(() => log.includes('Completed'))
     await closeTerminal()
   } else {
+    // A failing proof term inside `have` must be visible in both clients,
+    // even when the following tactic closes the outer goal.
+    const level2 = 'HelloWorld/02_second_proof_fixture.leangame'
+    await cli('focus',level2)
+    await until(() => log.includes('HelloWorld · Level 2'))
+    const nested = pathToFileURL(level2).href
+    const proof = tactic => `-- Nested proof\n\nhave g : x + z = y + z := by\n  ${tactic}\nexact g`
+    log = ''
+    await rpc.sendNotification('textDocument/didOpen', {textDocument:{
+      uri:nested,version:1,languageId:'leangame',text:proof('exact h'),
+    }})
+    const error = () => results.find(r => r.uri === nested && r.version === 1 && r.diagnostics.length)
+    await until(() => error() && log.includes('Incomplete'))
+    const diagnostic = error().diagnostics[0]
+    assert.equal(diagnostic.severity, 1)
+    assert.deepEqual(diagnostic.range.start, {line:3,character:2})
+    assert.match(diagnostic.message, /Type mismatch/)
+    assert.match(log, /02_second_proof_fixture\.leangame:4:3: Type mismatch/)
+    log = ''
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri:nested,version:2},contentChanges:[{text:proof('rw [h]')}],
+    })
+    await until(() => log.includes('Completed') && results.some(r =>
+      r.uri === nested && r.version === 2 && !r.diagnostics.length))
+    await cli('focus',path)
+    await until(() => log.includes('HelloWorld · Level 1'))
     await closeTerminal()
     await closeEditor()
   }
