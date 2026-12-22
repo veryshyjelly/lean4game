@@ -75,28 +75,36 @@ impl Lean {
             .context("Missing game name")?
             .to_owned();
         // Only the compiled TestGame in the isolated checks container can opt out.
-        let fixture = root == env::current_dir()?.join("tests/fixtures/testgame");
+        let cwd = env::current_dir()?;
+        let fixture = root == cwd.join("tests/fixtures/testgame");
+        // Lean runs `lake setup-file` for each opened document, including its
+        // package options and import artifacts. Prebuilt games don't need a
+        // second workspace load or the dependency-wide .ilean reference index
+        // that `lake serve` enables. Keep custom launch args for external games.
+        let prebuilt = fixture || root.parent() == Some(cwd.join("server/bundled-games").as_path());
         let direct = fixture
             && env::var("LEAN4GAME_TEST_GAME").as_deref() == Ok("true")
             && env::var("NODE_ENV").as_deref() == Ok("development");
         let mut cmd = if direct {
-            let mut lake = Command::new("lake");
-            lake.current_dir(&root);
-            lake
+            let mut lean = Command::new("lean");
+            lean.current_dir(&root);
+            lean
         } else {
             let mut bwrap = Command::new("server/scripts/bubblewrap.sh");
             bwrap.arg(&root);
             if fixture {
-                bwrap
-                    .arg("--ro-bind")
-                    .arg(env::current_dir()?.join("lean"))
-                    .arg("/lean");
+                bwrap.arg("--ro-bind").arg(cwd.join("lean")).arg("/lean");
             }
-            bwrap.args(["--", "lake"]);
+            bwrap.arg("--").arg(if prebuilt { "lean" } else { "lake" });
             bwrap
         };
+        if prebuilt {
+            cmd.arg("--server");
+        } else {
+            cmd.args(["serve", "--"]);
+        }
         let mut child = cmd
-            .args(["serve", "--", "-Dserver.reportDelayMs=0"])
+            .arg("-Dserver.reportDelayMs=0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .kill_on_drop(true)
