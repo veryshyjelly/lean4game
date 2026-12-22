@@ -3,6 +3,7 @@ mod coordinator;
 mod dock;
 mod editor;
 mod highlighting;
+mod inventory_search;
 mod inventory_view;
 mod language;
 mod player;
