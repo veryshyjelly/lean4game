@@ -1,6 +1,12 @@
 //! Inventory labels, rendered statements and docstrings. Never change API lookup names.
 use crate::{
-    clean, editor::documentation, player::Checked, prose, terminal::inventory, workspace::Workspace,
+    clean,
+    editor::documentation,
+    inventory_search::{Hit, Search},
+    player::Checked,
+    prose,
+    terminal::inventory,
+    workspace::Workspace,
 };
 use anyhow::{Context, Result};
 use ratatui::{
@@ -93,18 +99,13 @@ fn formatter(c: &Checked) -> impl Fn(&str) -> String + '_ {
         out
     }
 }
-fn items<'a>(c: &'a Checked, filter: &str) -> Vec<(&'static str, &'a Value)> {
-    let q = filter.to_lowercase();
-    inventory(c, false)
-        .into_iter()
-        .filter(|(_, t)| {
-            ["name", "displayName"].iter().any(|key| {
-                t[*key]
-                    .as_str()
-                    .is_some_and(|s| s.to_lowercase().contains(&q))
-            })
-        })
-        .collect()
+pub(crate) fn summary<'a>(kind: &str, tile: &'a Value) -> &'a str {
+    let text = tile["altTitle"].as_str().unwrap_or_default().trim();
+    if kind == "tactic" && text.is_empty() {
+        gloss(tile["name"].as_str().unwrap_or_default())
+    } else {
+        text
+    }
 }
 pub struct View {
     pub selected: usize,
@@ -113,8 +114,9 @@ pub struct View {
     pub targets: Vec<Option<usize>>,
     pub pick: Option<(usize, usize)>,
 }
-pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
-    let entries = items(c, filter);
+pub fn draw(c: &Checked, index: &Search, filter: &str, selected: usize, width: u16) -> View {
+    let entries = index.items(c, filter);
+    let ranked = !filter.trim().is_empty();
     let selected = selected.min(entries.len().saturating_sub(1));
     let count = entries.len();
     let mut content = vec![];
@@ -123,8 +125,16 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
     let wrap = Wrap { trim: false };
     let statement = formatter(c);
     let mut group = "";
-    for (i, (kind, tile)) in entries.into_iter().enumerate() {
-        if group != kind {
+    for (
+        i,
+        Hit {
+            kind,
+            tile,
+            excerpt,
+        },
+    ) in entries.into_iter().enumerate()
+    {
+        if !ranked && group != kind {
             if !group.is_empty() {
                 content.push(Line::default());
                 targets.push(None);
@@ -137,9 +147,8 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
             targets.push(None);
         }
         let selected = i == selected;
-        let id = tile["name"].as_str().unwrap();
         let name = display_name(tile);
-        let summary = tile["altTitle"].as_str().unwrap_or("").trim();
+        let summary = summary(kind, tile);
         let style = if selected {
             Style::new().bold().black().on_cyan()
         } else if kind == "tactic" {
@@ -151,6 +160,9 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
             format!("{} {}", if selected { "›" } else { " " }, clean(name)),
             style,
         );
+        if ranked {
+            row.push_span(Span::styled(format!("  {kind}"), Color::DarkGray));
+        }
         let start = targets.len();
         let mut add = |line: Line<'static>| {
             let h = Paragraph::new(line.clone()).wrap(wrap).line_count(width);
@@ -158,13 +170,8 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
             content.push(line);
         };
         if kind == "tactic" {
-            let desc = if summary.is_empty() {
-                gloss(id)
-            } else {
-                summary
-            };
-            if !desc.is_empty() {
-                row.push_span(Span::styled(format!("  {}", clean(desc)), Color::Gray));
+            if !summary.is_empty() {
+                row.push_span(Span::styled(format!("  {}", clean(summary)), Color::Gray));
             }
             add(row);
         } else {
@@ -176,12 +183,23 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
                 ));
             }
         }
+        if let Some(text) = excerpt {
+            add(Line::styled(
+                format!("  {}", clean(&text)),
+                Color::LightYellow,
+            ));
+        }
         if selected {
             pick = Some((start, targets.len() - start));
         }
     }
     if count == 0 {
-        content.push(Line::styled("No available items match.", Color::DarkGray));
+        let message = if index.loading() {
+            "Searching documentation…"
+        } else {
+            "No available items match."
+        };
+        content.push(Line::styled(message, Color::DarkGray));
     }
     View {
         selected,
@@ -194,12 +212,26 @@ pub fn draw(c: &Checked, filter: &str, selected: usize, width: u16) -> View {
 pub async fn detail(
     ws: &Workspace,
     c: &Checked,
+    index: &Search,
     filter: &str,
     selected: usize,
 ) -> Result<Vec<Line<'static>>> {
-    let (kind, item) = *items(c, filter).get(selected).context("No item")?;
+    let Hit {
+        kind, tile: item, ..
+    } = index
+        .items(c, filter)
+        .into_iter()
+        .nth(selected)
+        .context("No item")?;
     let id = item["name"].as_str().unwrap();
-    let doc = tokio::time::timeout(Duration::from_secs(2), documentation(ws, kind, id)).await??;
+    let fetched;
+    let doc = if let Some(doc) = index.doc(kind, id) {
+        doc
+    } else {
+        fetched =
+            tokio::time::timeout(Duration::from_secs(2), documentation(ws, kind, id)).await??;
+        &fetched
+    };
     let name = display_name(item);
     let mut lines = vec![Line::styled(clean(name), Style::new().cyan().bold())];
     if let Some(signature) = doc["statement"].as_str().filter(|s| !s.is_empty()) {
