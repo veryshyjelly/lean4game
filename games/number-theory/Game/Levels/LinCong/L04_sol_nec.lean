@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.LinCong.L03_inv_unique
 
 World "LinCong"

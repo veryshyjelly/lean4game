@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.LinCong.L08_euclid
 
 World "LinCong"

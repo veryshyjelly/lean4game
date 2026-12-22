@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.ModArith.L02_sub
 
 World "ModArith"

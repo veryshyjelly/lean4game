@@ -1,5 +1,5 @@
 import GameApi
-import Mathlib.Tactic
+import Game.Metadata
 
 
 def ModEq (m a b : ℤ) : Prop := m ∣ (a - b)

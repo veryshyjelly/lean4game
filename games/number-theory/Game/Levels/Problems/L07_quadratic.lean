@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Problems.L06_shrink_shift
 
 World "Problems"

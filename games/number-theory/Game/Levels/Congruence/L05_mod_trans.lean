@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Congruence.L04_mod_symm
 
 World "Congruence"
