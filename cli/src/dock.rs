@@ -132,20 +132,22 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
         lines(&mut out, "\nPROOF STEPS", Color::Cyan);
         for (i, s) in c.result.steps.iter().enumerate() {
             let failed = s.diagnostics.iter().any(|d| d.severity == 1);
-            let tactic = if i == 0 {
-                "Initial goal".into()
+            let color = if failed {
+                Color::LightRed
             } else {
-                format!("{i}. {}", s.tactic)
+                Color::LightBlue
             };
-            lines(
-                &mut out,
-                &tactic,
-                if failed {
-                    Color::LightRed
-                } else {
-                    Color::LightBlue
-                },
-            );
+            if i == 0 {
+                lines(&mut out, "Initial goal", color);
+            } else {
+                // Keep the number outside the indentation of every source line.
+                let prefix = format!("{i}. ");
+                let width = prefix.len();
+                for (row, line) in clean(&s.tactic).split('\n').enumerate() {
+                    let label = if row == 0 { prefix.as_str() } else { "" };
+                    out.push(Line::styled(format!("{label:width$}{line}"), color));
+                }
+            }
             if failed {
                 lines(&mut out, "  ✗ Error", Color::LightRed)
             } else if s.goals.is_empty() {
@@ -1018,6 +1020,42 @@ mod tests {
         dock.open_map(&ws);
         let levels = render(&ws, &mut dock, 30, 9);
         assert!(levels.contains("W WORLD  0/1") && levels.contains("› 01 Level"));
+    }
+
+    #[test]
+    fn proof_steps_keep_nested_indentation_after_the_number() {
+        let (ws, mut dock) = fixture();
+        let result = &mut dock.checked.as_mut().unwrap().result;
+        let mut step = result.steps[0].clone();
+        step.goals.clear();
+        for i in 1..=10 {
+            step.tactic = match i {
+                1 | 10 => "have h1 := by\n  have h11 := by\n    exact h\n  exact h11",
+                _ => "skip",
+            }
+            .into();
+            result.steps.push(step.clone());
+        }
+        let mut terminal = Terminal::new(TestBackend::new(48, 48)).unwrap();
+        terminal.draw(|f| dock.draw(f, &ws)).unwrap();
+        let rows: Vec<_> = terminal
+            .backend()
+            .buffer()
+            .content
+            .chunks(48)
+            .map(|row| row.iter().map(|c| c.symbol()).collect::<String>())
+            .map(|line| line.trim_end().to_owned())
+            .collect();
+        let screen = rows.join("\n");
+        assert!(
+            screen
+                .contains("1. have h1 := by\n     have h11 := by\n       exact h\n     exact h11")
+        );
+        assert!(
+            screen.contains(
+                "10. have h1 := by\n      have h11 := by\n        exact h\n      exact h11"
+            )
+        );
     }
 
     #[test]
