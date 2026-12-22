@@ -14,7 +14,7 @@ Divisibility isn't limited to positive numbers — it works across all integers 
 Here we want to prove `5 ∣ -15`, which means finding an integer $k$ such that $-15 = 5 \\cdot k$.
 Once you provide the witness with `use`, finish off the arithmetic using a powerful new tactic: `ring`.
 
-**Tip:** Every time you unlock a new tactic (like `use` or `ring`), it is added to the **Tactics** tab on the right. Check that tab anytime you want to read what a tactic does or see examples of how to use it!
+**Tip:** Open Inventory (`2`) and press `/` to find a tactic like `use` or `ring`. Press Enter to read its documentation and examples.
 "
 
 /-- 5 divides -15. -/

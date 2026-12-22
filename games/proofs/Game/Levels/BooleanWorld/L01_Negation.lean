@@ -17,9 +17,7 @@ similar to a coproduct type, and thus you can type `cases b` to split into the t
 
 Note the first case provided by Lean is the case of `false` while the second case is the case of `true`.
 
-Unfortunately, it is difficult to see which case is which in typewriter mode. Try toggling to editor mode and perhaps add a few blank lines at the bottom to see if you can see what case you are in.
-
-Alternatively, if you prefer to stay in typewriter mode, you can avoid the `cases` tactic and define the entire function at once in one line.
+Alternatively, use `match` to name the two cases explicitly.
 
 After `intro b`, try typing `match b with | false => exact ? | true => exact ?` where each `?` should be replaced by the appropriate element of `Bool`.
 

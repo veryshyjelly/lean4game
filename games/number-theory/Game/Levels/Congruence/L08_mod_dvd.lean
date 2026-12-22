@@ -21,7 +21,7 @@ Once you run `unfold ModEq at *`, look at what you have:
 We *could* unpack `h1` and `h2` with `obtain`, or we can reuse `dvd_trans_int` from World 2!
 
 **How to apply theorems (`exact`):**
-Check the **Theorems** tab on the right. A theorem's signature tells you what inputs it expects and in what order:
+Look up the theorem in Inventory (`2`). Its signature tells you what inputs it expects and in what order:
 `dvd_trans_int (x y z : ℤ) (h1 : x ∣ y) (h2 : y ∣ z) : x ∣ z`
 Whenever a theorem directly matches your goal, you can close the goal in one step using **`exact`**, followed by the theorem's name and its arguments separated by spaces.
 

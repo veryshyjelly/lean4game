@@ -28,7 +28,7 @@ The input will look like `exact e` where `e` is an expression the game will acce
 # Become Familiar with the User Interface!
 
 # Proof State
-Found in the middle bottom of the screen, the proof state tells you what objects exist, what assumptions are available, and what goal proposition you're trying to exhibit evidence for. Find the area of the screen with **Objects**, **Assumptions**, and **Goal**. I'll describe each shortly here.
+Chat (`1`) shows the objects and assumptions in your local context, followed by the goal after `⊢`.
 ## 1. Objects:
 In this level, you'll notice that there is only one proposition. `P : Prop` is the game's way of telling you that it knows that `P` is a proposition. You can check out the **Proposition Key** above to learn what it's denoting in this level if you're interested.
 ## 2. Assumptions:
@@ -36,7 +36,7 @@ Most levels will give you some starting assumptions that take the form of eviden
 ## 3. Goal:
 The goal is always a proposition that you want to exhibit some evidence for. In this level, one of your assumptions already contains evidence for the goal. That will certainly not always be the case.
 # Inventory
-On the right of the screen is your inventory of tactics, definitions, and theorems. Once unlocked, you can click them to read about what they do.
+Open Inventory (`2`) and press Enter on a tactic, definition or theorem to read its documentation.
 "
 
 /-- Exhibit evidence that you're planning a party. -/

@@ -36,7 +36,7 @@ TheoremDoc Game.Quantum.i_sq as "i_sq" in "Amplitudes"
 
 The Gaussian integer `0 + 1𝑖` squares to `-1`. -/
 Statement i_sq : ((0 + 1𝑖) : GInt) * (0 + 1𝑖) = -1 := by
-  Hint "Type `rfl` and press enter."
+  Hint "Write `rfl` in your proof file."
   rfl
 
 Conclusion "

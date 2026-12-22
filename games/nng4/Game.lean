@@ -35,18 +35,13 @@ Learning how to use an interactive theorem prover takes time.
 Tests show that the people who get the most out of this game are
 those who read the help texts like this one.
 
-To start, click on \"Tutorial World\".
+Start with **Tutorial** on the Map (`3`).
 
 Note: this is a new Lean 4 version of the game containing several
 worlds which were not present in the old Lean 3 version. More new worlds
 such as Strong Induction World, Even/Odd World and Prime Number World
 are in development; if you want to see their state or even help out, checkout
 out the [issues in the github repo](https://github.com/leanprover-community/NNG4/issues).
-
-## More
-
-Click on the three lines in the top right and select \"Game Info\" for resources,
-links, and ways to interact with the Lean community.
 "
 
 Info "
@@ -56,11 +51,7 @@ Info "
 
 ## Progress saving
 
-The game stores your progress in your local browser storage.
-If you delete it, your progress will be lost!
-
-Warning: In most browsers, deleting cookies will also clear the local storage
-(or \"local site data\"). Make sure to download your game progress first!
+Your proofs and progress are saved locally in your game workspace.
 
 ## Credits
 

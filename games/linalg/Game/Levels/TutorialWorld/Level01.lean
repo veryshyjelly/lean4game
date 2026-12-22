@@ -46,13 +46,13 @@ goals when the left side of an equation is the same as the right side, at least 
 "
 
 Statement (x : ℝ) : x = x := by
-  Hint "Try typing 'rfl' into the text box below, then hit \"Execute\". This should finish the proof."
+  Hint "Write `rfl` in your proof file. This should finish the proof."
   Hint (hidden := true) "Try `rfl`"
   rfl
 
 Conclusion "
 You have now finished your first proof in Lean 4! In future levels, you can also use the 'rfl' tactic.
-You can click on the 'rfl' box on the right side to learn more about the 'rfl' tactic.
+Open Inventory (`2`) and select `rfl` to learn more about this tactic.
 
-Click on \"Next\" to go to the next level.
+Save your proof, then press `n` in Chat for the next level.
 "

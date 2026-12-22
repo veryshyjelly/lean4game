@@ -28,12 +28,7 @@ Learning how to use an interactive theorem prover takes time.
 You will get the most out of this game if you
 read the help texts like this one.
 
-To start, click on \"Subset World\".
-
-## More
-
-Open \"Game Info\" in the \"≡\" menu on the top right for resources,
-links, and ways to interact with the Lean community.
+Start with **Subset** on the Map (`3`).
 "
 
 Info
@@ -42,11 +37,7 @@ Info
 
 ## Progress saving
 
-The game stores your progress in your local browser storage.
-If you delete it, your progress will be lost!
-
-Warning: In most browsers, deleting cookies will also clear the local storage
-(or \"local site data\"). Make sure to download your game progress first!
+Your proofs and progress are saved locally in your game workspace.
 
 ## Credits
 

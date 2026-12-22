@@ -7,9 +7,7 @@ Title "Proving Assumed Implication"
 
 Introduction "There are two ways to prove that `P → Q` under the assumption given below. Can you find them both?
 
-To delete a proof (or proof attempt) and start over, you might find it helpful to click on the button labelled `</>` in the upper right hand corner to enter `editor mode`. Then delete all the lines of your first proof (or proof attempt). Clicking on `>_` takes you back to `typewriter mode`.
-
-You can also delete a proof attempt in line by line in `typewriter mode` using the `retry` button to the right of that line."
+To try another approach, edit the proof in your `.leangame` file. You can undo the change in your editor."
 
 
 /-- If `P → Q` is true, then `P → Q` is true. -/

@@ -16,7 +16,7 @@ This line of reasoning has the Latin name *modus ponens*.
 Statement {P Q : Prop} (p : P) (h : P → Q) : Q := by
   Hint "The hypothesis `{h}` can be used to convert a proof of `{P}` into a proof of `{Q}`. This can be thought of as a step that reduces the problem of proving `{Q}` to the problem of proving `{P}`. To apply this hypothesis type `apply {h}`."
   apply h
-  Hint "Now your goal is a proof of `{P}`. Can you figure out how to finish the proof? If you need a reminder, click the button `Show more help!`"
+  Hint "Now your goal is a proof of `{P}`. Can you figure out how to finish the proof? If you need a reminder, press `h` in Chat."
   Hint (hidden := true) "Type `exact {p}` to tell Lean that `{p}` is a proof of `{P}`."
   exact p
 

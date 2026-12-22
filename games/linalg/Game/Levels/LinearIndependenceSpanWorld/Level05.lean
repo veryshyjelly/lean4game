@@ -20,7 +20,7 @@ more of a \"forward reasoning\" approach to Lean proofs, as you can create new h
 ones, slowly changing your hypotheses to the goal, instead of changing your goal to the hypotheses.
 The syntax for a `have` statement is `have h : 0 • v = 0 := zero_smul_v v`. The `h` is the name of your
 new hypothesis, `0 • v = 0` is the statement of the hypothesis, and `zero_smul_v v` is the proof of the
-new hypothesis. You can read more about the tactic on the right side of the screen.
+new hypothesis. Look up `have` in Inventory (`2`) for examples.
 
 **Note:** If you see hints appearing multiple times, this is a known issue with the game framework. Simply continue with your proof - the level will work correctly despite any duplicate hints.
 "
@@ -34,12 +34,8 @@ The syntax for `have` is `have h : Hypothesis := proof` to create a hypothesis `
 `proof` is a proof of the hypothesis
 
 ## `by`
-`by` allows you to write muli-line proofs. When your have statement is a lemma that will take multiple
-steps to prove, replacing your proof with `by` will add a subgoal to prove your hypothesis. All the
-lines proving this hypothesis will need to be indented.
-
-Using `by` can also only be done in editor mode, which can be accessed by clicking the "<\>" button in the
-top right.
+For a multi-line proof, write `have h : Hypothesis := by` and indent the tactics that prove
+`Hypothesis`. Return to the original indentation to continue the main proof with `h`.
 
 ## Example
 If you want to have a hypothesis `h : 0 • v = 0`, then `have h : 0 • v = 0 := zero_smul_v v` will create

@@ -20,5 +20,5 @@ Statement dvd_mul_right_int (a b : ℤ) : a ∣ a * b := by
 Conclusion "
 Easy! Since substituting $b$ for $k$ makes both sides of $a \\cdot b = a \\cdot b$ completely identical, `use b` closes the goal immediately.
 
-**New Theorem Unlocked!** Whenever you prove a general statement like this, it is saved in your **Theorems** tab on the right (this one is called `dvd_mul_right_int`). Take a look at the **Theorems** tab now — you can click on any theorem there to read its documentation and see how to reuse it in future proofs!
+**New theorem unlocked!** Find `dvd_mul_right_int` in Inventory (`2`) and press Enter to see how to use it in future proofs.
 "

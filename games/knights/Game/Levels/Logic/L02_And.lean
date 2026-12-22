@@ -62,7 +62,7 @@ $$
 Instead of `And.intro` , you can also use the `constructor` tactic which breaks the goal into its components: proving `P` and
 `Q` individually.
 
-Click retry and try this before moving on to the next level
+Edit your proof and try this before moving on to the next level
 "
 
 NewTheorem And.intro

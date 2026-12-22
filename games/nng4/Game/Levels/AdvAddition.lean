@@ -15,5 +15,5 @@ addition facts such as $x+y=x\\implies y=0$. The theorems
 proved in this world will be used to build
 a theory of inequalities in `≤` World.
 
-Click on \"Start\" to proceed.
+Open the first level to proceed.
 "

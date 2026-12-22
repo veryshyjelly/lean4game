@@ -39,7 +39,7 @@ Statement {P Q R : Prop} (p : P) (h1 : P → Q) (h2 : Q → R) : R := by
 
 Conclusion "We've seen that an implication `h : P ⇒ Q` can be applied in the presense of a proof `p : P` to provide a proof of the proposition `Q`. This explains how implications are *used* in proofs of other statements. In the next level, we will see how implications can be *proven*."
 
-/-- `Claim h : P from e` adds a new hypothesis `h : P` to the context, proved by `e` (for example `Claim q : Q from h1 applied to p`). You may leave out the name, `Claim P from e`, and Lean picks one. Other forms: `Claim h : P since …` (prove it from stated facts), `Claim h : P by computation`, and `Claim h : P by` followed by an indented proof on the next lines (editor mode). -/
+/-- `Claim h : P from e` adds a new hypothesis `h : P` to the context, proved by `e` (for example `Claim q : Q from h1 applied to p`). You may leave out the name, `Claim P from e`, and Lean picks one. Other forms: `Claim h : P since …` (prove it from stated facts), `Claim h : P by computation`, and `Claim h : P by` followed by an indented proof on the next lines. -/
 TacticDoc «Claim»
 
 NewTactic «Claim»

@@ -12,15 +12,12 @@ Introduction "The first tactic you'll learn is `assumption`.
 Here we assume that $A=B$, that $C=D$ and that $B=C$, and we want to prove that
 $B=C$. Of course it's true: we're assuming it!
 
-Look at the panel on the right. You'll see a list of *Objects* (A, B, C, D are points, so they live in
-our plane Ω) and a list of *Assumptions* (here called h₁, h₂, h₃). Together they form the 'Local context'.
+In Chat (`1`), the local context lists the points `A`, `B`, `C`, `D` in the plane `Ω`
+and the hypotheses `h₁`, `h₂`, `h₃`.
 Below them is the *Goal*, which here is `B = C`.
 
 `assumption` works when your goal is exactly one of your hypotheses. Here `h₃` says $B = C$,
 which is precisely what we want, so you win by typing `assumption`.
-
-**Note:** it's best to switch to *Editor mode* instead of the default *Typewriter mode*.
-Click the top-right button with the `</>` symbol.
 "
 
 

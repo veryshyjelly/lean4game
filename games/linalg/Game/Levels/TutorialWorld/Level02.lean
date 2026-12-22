@@ -86,7 +86,7 @@ Exercise: think about why `rw [add_zero]` changes the term
 `0 + (x + 0) + 0 + (x + 0)`
 
 If you can't remember the name of the proof of an equality, look it up in
-the list of lemmas on the right.
+Inventory (`2`).
 
 ## Targeted usage
 
@@ -155,8 +155,6 @@ Statement (x y : ℝ) (h : y = x + 7) : 2 * y = 2 * (x + 7) := by
   rw [h]
 
 Conclusion "
-You now know the two most basic tactics in Lean! Again, you can click on `rw` on the right hand side
-to see more about the tactic.
-
-Click on \"Next\" to go to the next level!
+You now know two basic Lean tactics. Look up `rw` in Inventory (`2`) for more examples.
+Save your proof, then press `n` in Chat for the next level.
 "

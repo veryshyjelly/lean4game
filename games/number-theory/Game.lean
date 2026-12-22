@@ -23,18 +23,9 @@ equations modulo $m$, prove the classic divisibility rules, and prove strong
 results like the Chinese Remainder Theorem. We will do this by solving levels
 with Lean theorem prover.
 
-# Read this.
-
-Learning how to use an interactive theorem prover takes time.
-Tests show that the people who get the most out of this game are
-those who read the help texts on the left side of the screen.
-
-To start, click on the **Divisibility Club**.
-
-## More
-
-Click on the three lines in the top right and select \"Game Info\" for resources,
-links, solutions, and ways to interact with the Lean community.
+Start with **Divisibility Club** on the Map (`3`). In each level, write your proof in the
+`.leangame` file and follow the goals in Chat (`1`). Open Inventory (`2`) for the tactics,
+definitions and theorems you have unlocked.
 "
 
 

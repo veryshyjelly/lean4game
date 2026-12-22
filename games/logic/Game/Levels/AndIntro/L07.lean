@@ -25,11 +25,11 @@ Show evidence that the firefighters can get to Coco
 # `∧` associates to the right
 Check out the definition page for \"Precedence\" to learn a bit more.
 # Hint # 1
-If you hover your mouse over an operator in the proof state it will highlight the part of the expression that it operates **on**. Find the one that highlights the entire expression to see where the trunk of the tree is.\\
+Look for the outermost `∧`. Its left and right arguments are the two main branches of the tree.\\
 \\
-Another approach is trial and error. Enter `have h₁ := h.right` to see `h₁: (L ∧ L) ∧ L` appear in your assumptions, which doesn't have `C` anywhere, indicating that this isn't the correct part of the tree. You can hit retry, then change that line to have `h₁ := h.left`. Then your assumptions will have `h₁: L ∧ ((L ∧ C) ∧ L) ∧ L ∧ L ∧ L`, which has the `C` somewhere.
+Another approach is trial and error. Enter `have h₁ := h.right` to see `h₁: (L ∧ L) ∧ L` appear in your assumptions, which doesn't have `C` anywhere, indicating that this isn't the correct part of the tree. Edit that line to read `have h₁ := h.left`. Then your assumptions will have `h₁: L ∧ ((L ∧ C) ∧ L) ∧ L ∧ L ∧ L`, which has the `C` somewhere.
 # Hint # 2
-The |**Show more help!**| button below will display the expression for you. Beware, the boss level will not come with this option.
+Press `h` in Chat to reveal the expression. Beware, the boss level will not come with this option.
 "
 
 /-- Navigate the tree -/

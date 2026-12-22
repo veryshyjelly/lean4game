@@ -35,7 +35,7 @@ Statement (A B : Set U) : A ⊆ B ↔ Bᶜ ⊆ Aᶜ := by
   `h1 : A ⊆ B`."
   intro h1
   Hint "Fortunately, the theorem `compl_subset_compl_of_subset` can now be used to prove the goal.
-  (Click on `compl_subset_compl_of_subset` in the list of theorems on the right if you don't
+  (Look up `compl_subset_compl_of_subset` in Inventory if you don't
   remember what the theorem says.)"
   Hint (hidden := true) "`compl_subset_compl_of_subset {h1}` will prove the goal."
   exact compl_subset_compl_of_subset h1

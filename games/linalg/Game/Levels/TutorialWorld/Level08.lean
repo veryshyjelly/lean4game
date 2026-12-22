@@ -56,4 +56,4 @@ Statement (G : Type) (hg : Group G) (a b c : G)  : a * a⁻¹ * 1 * b = b * c * 
   simp
 
 Conclusion "`simp` will be very useful when solving simple equations in future worlds. You can always
-read more about it by clicking on it on the right."
+read more about it in Inventory (`2`)."

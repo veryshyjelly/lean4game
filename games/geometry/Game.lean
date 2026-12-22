@@ -21,12 +21,7 @@ No Lean experience needed. We'll start from zero.
 Learning an interactive theorem prover takes a bit of time, so don't rush.
 To get the most out of the game, read the help texts like this one. They're there for you.
 
-Ready? Click on \"Tutorial World\" to start.
-
-## More
-
-Click on the three lines in the top right and select \"Game Info\" for resources,
-links, and ways to chat with the Lean community.
+Start with **Tutorial** on the Map (`3`).
 "
 
 Info "
@@ -34,11 +29,7 @@ Geometry Game. Based on the Hilbert Game, and made for Argo Summer school (Univ.
 
 ## Progress saving
 
-The game stores your progress in your local browser storage.
-If you delete it, your progress will be lost!
-
-Heads up: In most browsers, deleting cookies will also clear the local storage
-(or \"local site data\"). Make sure to download your game progress first!
+Your proofs and progress are saved locally in your game workspace.
 
 ## Credits
 

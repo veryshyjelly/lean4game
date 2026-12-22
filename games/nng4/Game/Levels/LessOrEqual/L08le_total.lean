@@ -15,8 +15,7 @@ then `cases a with b` will split into cases `a = 0` and `a = succ b`.
 And don't go left or right until your hypotheses guarantee that
 you can prove the resulting goal!
 
-I've left hidden hints; if you need them, retry from the beginning
-and click on \"Show more help!\"
+Press `h` in Chat to reveal a hidden hint when you need one.
 "
 
 /-- If $x$ and $y$ are numbers, then either $x \leq y$ or $y \leq x$. -/

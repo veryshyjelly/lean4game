@@ -21,7 +21,7 @@ Introduction
 ## The setup
 
 Welcome! Here you'll prove some geometric statements and pick up your first Lean tricks.
-Your *goal* (what you're trying to prove) shows up after the ⊢ symbol in the top right box.
+Your *goal* (what you're trying to prove) shows up after the ⊢ symbol in Chat (`1`).
 How do you get there? With *tactics*. A tactic is just an instruction you give **Lean** to make progress
 on the proof. Sometimes a tactic splits your goal into smaller partial goals. Once you close all of them,
 you'll see 'Level Completed! 🎉' and you can move on.

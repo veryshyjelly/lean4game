@@ -21,7 +21,7 @@ checked for correctness by a computer.
 This game covers many areas of linear algebra, including vector spaces, linear independence, bases,
 linear mappings, and isomorphisms.
 
-To start, click on \"Tutorial World\"
+Start with **Tutorial** on the Map (`3`).
 "
 
 Info "
@@ -29,11 +29,7 @@ Info "
 
 ## Progress saving
 
-The game stores your progress in your local browser storage.
-If you delete it, your progress will be lost!
-
-Warning: In most browsers, deleting cookies will also clear the local storage
-(or \"local site data\"). Make sure to download your game progress first!
+Your proofs and progress are saved locally in your game workspace.
 
 ## Issues and Feedback
 

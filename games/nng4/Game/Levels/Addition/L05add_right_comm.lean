@@ -47,5 +47,5 @@ Or you can go off the beaten track and learn some new tactics in Implication
 World. These tactics let you prove more facts about addition, such as
 how to deduce `a = 0` from `x + a = x`.
 
-Click \"Home\" and make your choice.
+Open the Map (`3`) and make your choice.
 "

@@ -14,8 +14,7 @@ Introduction
   until it became the goal `x = 3`. In this level we'll manipulate
   the goal until it becomes our hypothesis! In other words, we
   will \"argue backwards\". The `apply` tactic can do this too.
-  Again I will walk you through this one (assuming you're in
-  \"Typewriter mode\").
+  I will walk you through this one step at a time.
 "
 
 /-- If $x+1=4$ then $x=3$. -/
@@ -34,5 +33,4 @@ Statement (x : ℕ) (h : x + 1 = 4) : x = 3 := by
 Conclusion "Many people find `apply t at h` easy, but some find `apply t` confusing.
 If you find it confusing, then just argue forwards.
 
-You can read more about the `apply` tactic in its documentation, which you can view by
-clicking on the tactic in the list on the right."
+Read more about `apply` in Inventory (`2`)."

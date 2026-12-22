@@ -16,7 +16,7 @@ and your goal contains some `A`s, then `rw [h]` turns them all into `B`s.
 Look at the local context: `A`, `B` and `C` are points of the plane `Ω`. We want to prove that if $A = B$
 and $B = C$, then $A = C$.
 
-Try a sequence of rewrite steps by typing them in the box below.
+Try writing a sequence of rewrite steps in your proof file.
 "
 
 variable {Ω : Type} --hide
@@ -33,9 +33,8 @@ Conclusion
 "
 # Exploring your proof
 
-If you're in 'Editor mode', click on the line `rw [h1]` and move your cursor around with the arrow keys.
-Go up and down and watch the goal change. You can inspect Lean's state at every line of the proof
-(hypotheses and goal). Can you spot exactly where the goal changes?
+Compare the goals before and after `rw [h1]` under **Proof Steps** in Chat.
+Can you spot exactly where the goal changes?
 "
 
 NewTactic rw

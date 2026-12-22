@@ -10,11 +10,7 @@ Introduction
 "
 This is a gamification of mathematical proofs. Every level has a `Goal`, which is what you are trying to prove. You will use tactics and theorems provided by the `Lean` theorem prover and its mathematical library `mathlib` to close the `Goal`.
 
-# Helpful Links
-You can click the hamburger menu in the top right then 'Game Info' for more information:
-- Official Documentation
-- Community Chat
-- Sources Of Puzzles
+Open Inventory (`2`) to look up tactics and theorems.
 "
 
 Info
@@ -23,7 +19,7 @@ Info
 
 Many technical details have been skipped for the sake of not getting bogged down with `Lean` and its mathematical library `mathlib`, but focus on the aspects of reasoning and proof.
 
-Moreover, the Docs in the right side pane are custom written to provide only what you need to progress through the game.
+The documentation in Inventory focuses on what you need for this game.
 
 You can of course go deeper by searching through the [official docs](https://leanprover-community.github.io/mathlib4_docs/)
 
@@ -51,13 +47,6 @@ https://www.youtube.com/watch?v=oEAa2pQKqQU
 
 - Blog post series, includes introduction, representation and formalization, automated solutions using other provers, and creating your own puzzles.
 https://summerofgodel.blogspot.com/2019/04/table-of-contents-for-series-of-posts.html?
-
-
-# Editor Mode
-
-Editor mode mimics the `Lean` experience in vscode which is the most common way to use `Lean`.
-
-To access editor mode, click on the icon next to the hamburger menu in the top right when in a level.
 
 # Links
 ## Documentation

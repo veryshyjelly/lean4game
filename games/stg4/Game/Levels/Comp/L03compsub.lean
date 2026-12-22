@@ -71,10 +71,9 @@ NewHiddenTactic rw
 Conclusion
 "
 The `rewrite` tactic is often useful for writing out definitions.  For more information about
-how it works, click on `rewrite` in the list of tactics on the right.  You can also use `rw`
+how it works, look up `rewrite` in Inventory (`2`). You can also use `rw`
 instead of `rewrite`.  (There is actually a small difference between the tactics `rw` and
 `rewrite`, but the difference won't concern us in this game.)
 
-You'll find the theorem you proved in this level listed as `compl_subset_compl_of_subset` in the list of
-theorems on the right.  This theorem will be useful in the last level of this world.
+You'll find `compl_subset_compl_of_subset` in Inventory. This theorem will be useful in the last level of this world.
 "
