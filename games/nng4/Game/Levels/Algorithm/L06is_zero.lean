@@ -57,7 +57,7 @@ Statement succ_ne_zero (a : ℕ) : succ a ≠ 0 := by
   `is_zero (succ a)` by executing `rw [← is_zero_succ a]`."
   rw [← is_zero_succ a]
   Hint "See if you can take it from here. Look at the new lemmas and tactic
-  available on the right."
+  available in Inventory (`2`)."
   rw [h]
   rw [is_zero_zero]
   trivial

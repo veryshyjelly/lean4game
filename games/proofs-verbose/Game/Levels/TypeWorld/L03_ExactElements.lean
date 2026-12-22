@@ -22,4 +22,4 @@ The same works when the goal is a proposition `P` and the context includes a pro
 Statement {A B : Type} (x : A) (y z : B) : B := by
   Let's use z
 
-Conclusion "After solving this level, use the `Retry` button to solve it again. What happens if you try `Let's use x`?"
+Conclusion "After solving this level, edit your proof to try another solution. What happens if you try `Let's use x`?"

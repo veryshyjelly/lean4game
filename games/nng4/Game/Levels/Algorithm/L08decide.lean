@@ -62,5 +62,4 @@ use it in Lean proofs. You can run the algorithm with the `decide` tactic.
 Statement : (20 : ℕ) + 20 = 40 := by
   decide
 
-Conclusion "You can read more about the `decide` tactic by clicking
-on it in the top right."
+Conclusion "You can read more about `decide` in Inventory (`2`)."

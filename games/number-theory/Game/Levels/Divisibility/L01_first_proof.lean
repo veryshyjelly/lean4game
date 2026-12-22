@@ -17,7 +17,7 @@ Introduction "
 Welcome to your first level! In Lean, you write proofs by using **tactics**. Tactics are commands that manipulate the goal until it is solved.
 
 Our first statement is `3 ∣ 12`, which is read as \"3 divides 12\".
-Whenever a new mathematical concept is introduced, it appears in your **Definitions** tab on the right. Click on `a ∣ b` there right now to see what divisibility means formally!
+Open Inventory (`2`), select `a ∣ b`, and press Enter to read the definition of divisibility.
 
 *(To type `∣`, write `\\mid` and press Space.)*
 

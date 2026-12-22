@@ -15,7 +15,7 @@ The goal in this level is to define an element of the type `Type` of types.
 
 Note `Let's use Type` will not work, because the type `Type` belongs to the type of types in a larger
 universe (`Type 1`). You can verify this by trying `Let's use Type` and reading the error message.
-After this experiment, undo that step by clicking `retry`.
+Undo that step in your editor before continuing.
 
 However, we have introduced a type that is small enough to define an element of `Type`. Use this to solve this level.
 "

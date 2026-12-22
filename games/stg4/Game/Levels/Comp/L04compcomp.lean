@@ -101,7 +101,7 @@ equivalent positive statements; use
 `push_neg` to reexpress a negative goal, and `push_neg at h` to reexpress a negative assumption `h`.
 We'll see many more uses of the `apply` tactic in this game.
 For more details about the use of these tactics,
-click on `push_neg` or `apply` under the list of tactics on the right.
+look up `push_neg` or `apply` in Inventory.
 
 We have given this theorem the name `compl_compl`.  Both this theorem and the one in the previous
 level will be useful in the next level.

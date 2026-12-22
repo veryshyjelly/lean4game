@@ -7,17 +7,17 @@ Title "Elements"
 
 Introduction "An interactive theorem prover &mdash; in this case Lean &mdash; helps the user &mdash; this means you &mdash; keep track of the state of a proof or a mathematical construction.
 
-In the `Active Goal` window, Lean keeps track of the `objects` and `assumptions` &mdash; which together define the hypotheses of a mathematical statement &mdash; as well as the `goal` &mdash; meaning the thing we are trying to prove.
+Chat (`1`) shows your local context above the goal. The symbol `⊢` marks what you need to prove or construct.
 
 The objects and assumptions together define the mathematical *context* for a given theorem or construction.
 
 Here our context is given by a single type `A` with a hypothesized element `a : A`.
 
-On the right-hand side we see the name of a type, which is the *goal* for this level. Here that type is `A`, which means that our goal is to define an element of type `A`.
+The goal is `⊢ A`, so we need to define an element of type `A`.
 
-We have such an element by assumption, and you can tell Lean this by writing the sentence `Let's use an assumption`. Then press `enter` or click the button `Execute` to ask Lean to check your work.
+Write `Let's use an assumption` in your proof file to use the assumed element. Check the result in Chat.
 
-In this game you talk to Lean in short English sentences like this one. Each sentence is checked by the computer, so it has to be written exactly as shown (capital letter at the start, no period at the end). The sentences you have learned so far are listed in the library on the upper right, under the word they start with; `Let's use an assumption` is listed under `Let's`.
+In this game you talk to Lean in short English sentences like this one. Each sentence is checked by the computer, so it has to be written exactly as shown (capital letter at the start, no period at the end). The sentences you have learned so far are listed in Inventory (`2`), under the word they start with; `Let's use an assumption` is listed under `Let's`.
 
 One more sentence is available from the start: `help`, on a line by itself, asks Lean which sentences apply to the current goal."
 

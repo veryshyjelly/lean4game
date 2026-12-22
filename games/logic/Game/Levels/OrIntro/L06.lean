@@ -33,7 +33,7 @@ example (G H U : Prop)(h : G ∨ H ∧ U) : (G ∨ H) ∧ (G ∨ U) := by
     λhu ↦ ⟨or_inr hu.left, or_inr hu.right⟩
 
 Conclusion "
-As proof terms start getting bigger, it makes more sense to use Editor mode instead of typewritter mode.
+You can split longer proof terms across lines. Indent the arguments as in this example:
 
 ----
 ```

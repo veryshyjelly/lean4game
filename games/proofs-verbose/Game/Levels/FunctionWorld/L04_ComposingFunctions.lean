@@ -14,9 +14,7 @@ Can you solve this level in one line by using `Let's use fun x ↦ ?` with the a
 
 Alternatively, you can use other sentences to define the required function step by step.
 
-To delete a proof (or proof attempt) and start over, you might find it helpful to click on the button labelled `</>` in the upper right hand corner to enter `editor mode`. Then delete all the lines of your first proof (or proof attempt). Clicking on `>_` takes you back to `typewriter mode`.
-
-You can also delete a proof attempt line by line in `typewriter mode` using the `retry` button to the right of that line."
+To try another approach, edit the proof in your `.leangame` file. You can undo the change in your editor."
 
 /-- Given functions `g : B → C` and `f : A → B`, define the composite function `g ∘ f : A → C` that sends `x : A` to `g (f x)`. -/
 Statement {A B C : Type} (g : B → C) (f : A → B) : A → C := by

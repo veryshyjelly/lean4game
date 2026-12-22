@@ -65,9 +65,6 @@ Conclusion "
 ## Summary
 You have now finished Tutorial World! Now, you can move on to Vector Space world.
 
-The future worlds will be more challenging than this one, and will use less hints. However, if you're
-stuck on how a tactic or theorem works, you can always read what they do on the right, or return to
-Tutorial World for more review!
-
-Click \"Leave World\" to return to the main menu.
+Later worlds have fewer hints. Look up tactics and theorems in Inventory (`2`), or
+use the Map (`3`) to revisit Tutorial World.
 "

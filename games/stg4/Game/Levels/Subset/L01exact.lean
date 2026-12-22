@@ -46,8 +46,7 @@ NewDefinition elt
 /-- Let $x$ be an object in the universe $U$, and let $A$ be a set whose elements
 come from $U$.  Suppose that $x ∈ A$.  Then $x \in A$. -/
 Statement (x : U) (A : Set U) (h : x ∈ A) : x ∈ A := by
-  Hint "In order to complete this proof, type `exact h` in the text box
-  under the goal and click on \"Execute\" or hit the \"Return\" or \"Enter\" key."
+  Hint "Write `exact h` in your proof file to finish the proof."
   exact h
 
 Conclusion
@@ -61,10 +60,10 @@ listed as an assumption, where `P` is some statement, that means that Lean will
 recognize `h` as a proof of the statement `P`.
 
 Remember that `exact` is a *tactic*. If you ever want information about the `exact` tactic,
-you can click on `exact` in the list of tactics on the right.
+look it up in Inventory (`2`).
 
 Note that, although `h` was a proof of the goal `x ∈ A`, you could not have closed the goal by
-simply typing `h` in the text box.  Throughout this game, every move you make must invoke a tactic.
+simply typing `h`. Your proof file starts in tactic mode, so use `exact h`.
 
-Now click on \"Next\" to see a more interesting use of the `exact` tactic.
+Save your proof, then press `n` in Chat to see a more interesting use of `exact`.
 "

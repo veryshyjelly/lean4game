@@ -25,7 +25,7 @@ The identity function is a simple but important example of a function that may b
 
 The goal in this level is to define this function.
 
-If you need help, click the button `Show more help!` for reminders/hints.
+If you need help, press `h` in Chat for a hint.
 "
 
 /--

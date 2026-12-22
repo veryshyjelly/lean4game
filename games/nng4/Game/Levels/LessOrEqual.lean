@@ -24,5 +24,5 @@ such that `b = a + c`. \" So we're going to have to learn
 a tactic to prove \"exists\" theorems, and another one
 to use \"exists\" hypotheses.
 
-Click on \"Start\" to proceed.
+Open the first level to proceed.
 "

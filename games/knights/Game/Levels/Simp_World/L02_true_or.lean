@@ -88,7 +88,7 @@ To solve with `simp`,
 simp [h]
 ```
 
-Click retry and use `simp` before moving on to the next level.
+Edit your proof and use `simp` before moving on to the next level.
 "
 
 NewTactic trivial

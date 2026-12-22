@@ -87,7 +87,7 @@ rw [← h₁] at h₂
 exact h₂
 ```
 
-Here's an example of what this looks like without the `rw` tactic — if you want to try this solution, copy & paste the following text to the editor input mode.
+Here's an example of what this looks like without the `rw` tactic — if you want to try this solution, paste the following text into your proof file.
 ```
 exact ⟨
   λh₃ ↦ have ⟨a,c,np⟩ := h₂.mp (

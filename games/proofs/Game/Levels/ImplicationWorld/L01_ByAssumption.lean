@@ -16,11 +16,11 @@ This is true by assumption, and you can type `assumption` to tell Lean this.
 
 But it is a bit more precise to tell Lean this is true by the assumption `p` which can be done by typing `exact p`.
 
-If it is helpful to review the `assumption` and `exact` tactics, you can read more about them in the tactic library on the upper right."
+If it is helpful to review the `assumption` and `exact` tactics, you can read more about them in Inventory (`2`)."
 
 /-- If the proposition `P` is true, then `P` is true.-/
 Statement {P : Prop} (p : P) : P := by
   Hint (hidden := true) "To use the hypothesis `{p}` to reach this conclusion type `exact {p}`."
   exact p
 
-Conclusion "You can click on `Retry` to attempt a different proof."
+Conclusion "Edit your proof to try a different approach."

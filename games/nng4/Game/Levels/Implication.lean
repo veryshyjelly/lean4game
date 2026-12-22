@@ -26,5 +26,5 @@ like $x+1=4 \\implies x=3.$
 We'll also learn two new fundamental facts about
 natural numbers, which Peano introduced as axioms.
 
-Click on \"Start\" to proceed.
+Open the first level to proceed.
 "

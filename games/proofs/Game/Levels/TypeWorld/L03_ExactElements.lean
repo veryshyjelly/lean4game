@@ -24,7 +24,7 @@ The tactic `exact` can now be found in the library.
 Statement {A B : Type} (x : A) (y z : B) : B := by
   exact z
 
-Conclusion "After solving this level, use the `Retry` button to solve it again. What happens if you try `exact x`?"
+Conclusion "After solving this level, edit your proof to try another solution. What happens if you try `exact x`?"
 
 /-- If there is an assumption `e : E` and the goal has type `E`, then `exact e` closes the goal. -/
 TacticDoc exact

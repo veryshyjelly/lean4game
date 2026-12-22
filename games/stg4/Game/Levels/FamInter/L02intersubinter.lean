@@ -46,6 +46,6 @@ Statement (F G : Set (Set U)) (h1 : F ⊆ G) : ⋂₀ G ⊆ ⋂₀ F := by
 Conclusion
 "
 You probably used `intro` several times in this proof.  Recall that two `intro` steps in a row
-can be combined into one step.  Click on `intro` in the list of tactics on the right for
+can be combined into one step.  Look up `intro` in Inventory for
 further details.
 "

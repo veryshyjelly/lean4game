@@ -92,7 +92,7 @@ Exercise: think about why `rw [add_zero]` changes the term
 `0 + (x + 0) + 0 + (x + 0)`
 
 If you can't remember the name of the proof of an equality, look it up in
-the list of lemmas on the right.
+Inventory (`2`).
 
 ## Targeted usage
 
@@ -173,7 +173,7 @@ Statement
     (x y : ℕ) (h : y = x + 7) : 2 * y = 2 * (x + 7) := by
   Hint "First execute `rw [h]` to replace the `y` with `x + 7`."
   rw [h]
-  Hint "Can you take it from here? Click on \"Show more help!\" if you need a hint."
+  Hint "Can you take it from here? Press `h` in Chat for a hint."
   Hint (hidden := true) "Now `rfl` will work."
   rfl
 

@@ -7,7 +7,7 @@ If your goal is exactly one of your hypotheses, `assumption` spots it
 and closes the goal for you. No typing the name needed!
 
 ### Example
-If it looks like this in the top right hand box:
+If it looks like this in Chat:
 ```
 A B C : Ω
 h1 : A = B
@@ -35,12 +35,12 @@ of in the goal.
 `rw` is the 'substitute in' tactic. You can use it in two ways.
 
 1) If `h : A = B` is a hypothesis (that is, a proof of `A = B`)
-in your local context (the box in the top right)
+in your local context
 and your goal contains some `A`s, then `rw [h]`
 turns them all into `B`s.
 
 2) It also works with theorems that are equalities
-(find them in the menu on the left, under Theorem Statements).
+(find them in Inventory).
 Many of these theorems need some inputs, and you can
 hand them to `rw` right away, just like arguments of a function.
 For example, if `incidence` needs two points and a proof that
@@ -59,7 +59,7 @@ not a proof of it. If `h : P = Q` is the proof, then `rw [h]` works.
 that's a small letter L, not the number 1).
 
 ### Example
-If it looks like this in the top right hand box:
+If it looks like this in Chat:
 ```
 A B C : Point
 h1 : A = B
@@ -171,7 +171,7 @@ If the goal is `⊢ P ↔ Q`, you get `⊢ P → Q` and `⊢ Q → P`.
 
 ## Example
 
-If your local context (the top right box) looks like this
+If your local context looks like this
 ```
 X : Type
 A B : set X

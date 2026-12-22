@@ -15,7 +15,7 @@ Introduction "
 # BOSS LEVEL
 If you can finish this level, you've certainly mastered the `∧`. There's no deep logical tricks in this boss level, you've just got to know how to work at properly unnesting and then building the right Proposition.\\
 \\
-Using the `have` tactic, you can break this task down into digestible chunks. The top right of the screen has a button that toggles between editor mode and typewriter mode. Editor mode is often a bit easier to work with as it allows you to enter multi-line expressions or edit earlier lines seamlessly. While in editor mode, the proof state will change depending on which line your caret is on.
+Use `have` to split the proof into smaller steps. For a proof with several tactics, write `have hp : P := by` and indent the tactics that prove `P`. Return to the original indentation to use `hp`.
 # Rearranging Boxes
 Finally, a bunch of your invites have returned with RSVPs. The mailman has delivered them in a big box. Make a list of the expected attendees so far.
 # Proposition Key:

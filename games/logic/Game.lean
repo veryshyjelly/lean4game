@@ -133,7 +133,7 @@ To introduce new evidence — such as `h₅` — you need to write out an expres
 
 In this game, each level will ask you to provide evidence of some proposition. This will often involve using the evidence you already have in some way.
 
-Click on the first world — **Party Invites** — to get started.
+Start with **Party Invites** on the Map (`3`).
 
 ----
 
@@ -156,11 +156,7 @@ Github: [A Lean Intro to Logic](https://github.com/Trequetrum/lean4game-logic)
 
 ## Progress saving
 
-The game stores your progress in your local browser storage.
-If you delete it, your progress will be lost!
-
-Warning: In most browsers, deleting cookies will also clear the local storage
-(or \"local site data\"). Make sure to download your game progress first!
+Your proofs and progress are saved locally in your game workspace.
 
 ## Credits
 

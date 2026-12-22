@@ -13,7 +13,7 @@ In this level, we consider the context given by two propositions `P` and `Q` tog
 
 Thus, `P` is a proposition that we have assumed to be true, while `Q` is a proposition that may or may not be true.
 
-Under these assumptions, either `P` or `Q` define elements of `Prop`. Use the `Retry` button to solve this level in multiple ways.
+Under these assumptions, either `P` or `Q` define elements of `Prop`. Edit your proof to try both solutions.
 "
 
 /-- The type of propositions `Prop` contains propositions like `True`. -/

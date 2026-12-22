@@ -43,7 +43,7 @@ Conclusion
 "
 `hP.left` is a shorthand equivalent to `And.left hP`
 
-Click retry and solve this level using `hP.left`
+Edit your proof and solve this level using `hP.left`
 "
 
 NewTheorem And.left And.right

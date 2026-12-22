@@ -46,8 +46,7 @@ NewTactic «have»
 /-- Suppose $A \subseteq B$, $B \subseteq C$, and $x \in A$.  Then $x \in C$. -/
 Statement (x : U) (A B C : Set U)
     (h1 : A ⊆ B) (h2 : B ⊆ C) (h3 : x ∈ A) : x ∈ C := by
-  Hint "To get started on this proof, type `have h4 : x ∈ B := h1 h3`
-  in the text box and click \"Execute\" or hit \"Return\" or \"Enter\".
+  Hint "Start your proof with `have h4 : x ∈ B := h1 h3`.
   Recall that you can enter the symbol `∈` by typing `\\mem` or `\\in`."
   have h4 : x ∈ B := h1 h3
   Hint "Notice that `{h4} : x ∈ B` has been added to the list of assumptions.
@@ -60,5 +59,5 @@ Conclusion
 "
 You can use the `have` tactic to add a new statement to your list of
 assumptions, as long as you can justify it with a proof.  For further
-information, click on `have` in the list of tactics on the right.
+information, look up `have` in Inventory (`2`).
 "

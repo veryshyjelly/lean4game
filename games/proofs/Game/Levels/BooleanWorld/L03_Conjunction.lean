@@ -21,7 +21,7 @@ Statement (preamble := refine let f := ?f; ⟨f, ?eq⟩) :
     f false false = false := by
   -- first, define the function
   intro x y
-  Hint (hidden := true) "If you are using typewriter mode, try `cases h : {x}` to add hypotheses `h : {x} = false` and `h : {x} = true` that clarify which case you are in. Similarly, try `cases k : {y}` whenever you are ready to consider cases on the second boolean variable. Alternatively, you can define the function on one line with `match {x} , {y} with | ? , ? => exact ? | ? , ? => exact ? | ? , ? => exact ? | ? , ? => exact ?` replacing each `?` with appropriate boolean elements."
+  Hint (hidden := true) "Try `cases h : {x}` to add hypotheses `h : {x} = false` and `h : {x} = true` that clarify which case you are in. Similarly, try `cases k : {y}` whenever you are ready to consider cases on the second boolean variable. Alternatively, you can define the function on one line with `match {x} , {y} with | ? , ? => exact ? | ? , ? => exact ? | ? , ? => exact ? | ? , ? => exact ?` replacing each `?` with appropriate boolean elements."
   cases x
   exact false
   cases y

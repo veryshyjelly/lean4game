@@ -80,9 +80,7 @@ the condition is satisfied. Then comes a colon-equals `:=`, after which the
 exact condition to be tested is specified. And the condition is what we already said, for all epsilon, yadda yadda. The big difference is that you can write `have` inside a proof, but you can't write `def` inside a proof;
 `def` is reserved for making global definitions that
 can be referenced forever once they're introduced.
-Notice that on the right hand side, the list
-of Definitions now includes `SeqLim`, and, as usual,
-if you forget what it means, you can click on it for a reminder.
+You can now look up the definition of `SeqLim` in Inventory (`2`).
 
 Let's try out the definition in practice!
 

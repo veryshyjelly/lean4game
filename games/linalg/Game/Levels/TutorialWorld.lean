@@ -21,5 +21,5 @@ simple theorems about the natural numbers.
 
 If you already know how to use Lean 4, you can skip this world, although we recommend playing through it.
 
-Click start to begin solving your first level!
+Open the first level to begin.
 "

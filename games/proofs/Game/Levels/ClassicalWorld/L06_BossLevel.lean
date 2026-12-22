@@ -23,7 +23,7 @@ You can solve this level immediately with `exact em P` &mdash; evading the boss 
 
 You might wish to prove a few lemmas in the middle of this proof. We have seen that this can be done by typing `have np : ¬ P := ?` if you can supply the full name of the proof in place of the `?`.
 
-Alternatively, switch into editor mode and type `have np : ¬ P := by` and then move down to the next line. You'll see that Lean has replaced the overall goal by a local goal, in this case to prove the proposition `¬ P` from the hypotheses in your context. This allows you to give a multi-line tactic proof.
+Alternatively, write `have np : ¬ P := by` and indent the following tactics to prove `¬ P`.
 "
 
 section
@@ -45,4 +45,4 @@ Statement {P : Prop} : P ∨ ¬ P := by
 
 end
 
-Conclusion "If you used editor mode to prove some lemmas in the middle of this proof, it is good practice to indent the lines that form the proof of the lemma following the `have np : ¬ P := by`. This makes it more clear which steps are used to prove the lemma and which are used to prove the main goal. Go next to Equality World where we will finally introduce the slippery notion of mathematical equality."
+Conclusion "After proving the local lemma, return to the original indentation to continue the main proof. Next, head to Equality World to explore mathematical equality."

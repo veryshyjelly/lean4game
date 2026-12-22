@@ -77,6 +77,5 @@ the list of assumptions and set `Q` to be the goal.  If you have assumptions
 acting like a function: a proof of `P → Q` can be thought of as a function which, when
 applied to a proof of `P`, produces a proof of `Q`.
 
-As usual, for more information about the new tactic `intro`, you can click on `intro`
-in the list of tactics on the right.
+For more information, look up `intro` in Inventory (`2`).
 "

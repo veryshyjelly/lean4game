@@ -28,6 +28,5 @@ You prove theorems by solving puzzles using tools called *tactics*.
 The aim is to prove the theorem by applying tactics
 in the right order.
 
-Let's learn some basic tactics. Click on \"Start\" below
-to begin your quest.
+Let's learn some basic tactics.
 "

@@ -12,19 +12,13 @@ package Game where
   moreServerOptions := #[⟨`trace.debug, true⟩]
 
 target makeGameInputs pkg : Unit := do
-  let imagesDir := pkg.dir / "images"
-  let imagesJob ← if ← imagesDir.isDir then
-      inputDir imagesDir (text := false) (fun _ => true)
-    else
-      pure (Job.pure #[])
-
   let i18nConfig := pkg.dir / ".i18n" / "config.json"
   let configJob ← if ← i18nConfig.pathExists then
       inputTextFile i18nConfig
     else
       pure (Job.pure i18nConfig)
 
-  return imagesJob.mix configJob
+  return configJob.map fun _ => ()
 
 @[default_target]
 lean_lib Game where

@@ -16,7 +16,7 @@ For example, with the goal `⊢ IT RAINS → I GET WET`, typing `intro h` gives 
 `h : IT RAINS` and the goal becomes `⊢ I GET WET`.
 
 To solve this level you'll need a theorem that was just added to the *Theorems* list.
-It's called `incidence`. Click on it in the *Theorems* panel to see what it says.
+It's called `incidence`. Open it in Inventory (`2`) to see what it says.
 
 **Pro tip:** you don't need one `intro` per line. Put them together: `intro h1 h2 h3 h4` adds four
 new hypotheses at once. Once you've introduced them all, compare

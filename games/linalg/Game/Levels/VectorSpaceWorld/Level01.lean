@@ -133,7 +133,7 @@ is an educational alias for Mathlib's `Module K V` over a field. It has four mai
 - Associativity of scalar multiplication,
 - Identity scalar acting as identity.
 
-These properties can be found in the theorems tab as "smul_add", "add_smul", "mul_smul", and "one_smul",
+These properties can be found in Inventory as "smul_add", "add_smul", "mul_smul", and "one_smul",
 as well as the educational versions "smul_add_explicit", "add_smul_explicit", etc.
 -/
 DefinitionDoc VectorSpace as "Vector Space"

@@ -24,7 +24,7 @@ which is parsed in this order:
 
 This means that you *will* be able to
 `rewrite [h2]` successfully,
-but then you will *not* be able to rewrite by `h1`, because the (invisible) parentheses  go the wrong way. (Hint: If you want to know how things are grouped but don't see parentheses, you can hover your cursor over the text in the Goal State, and Lean will show you the groupings. Try it!)
+but then you will *not* be able to rewrite by `h1`, because the (invisible) parentheses go the wrong way. Try writing out the parentheses to see which terms are grouped together.
 
 Now, in natural language, there are times when you might want to
 record an auxiliary fact: \"let's

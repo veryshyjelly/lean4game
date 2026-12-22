@@ -70,8 +70,7 @@ Prove that $37x+q=37x+q$ by executing the `rfl` tactic.
 /-- If $x$ and $q$ are arbitrary natural numbers, then $37x+q=37x+q.$ -/
 Statement
     (x q : ℕ) : 37 * x + q = 37 * x + q := by
-  Hint "In order to use the tactic `rfl` you can enter it in the text box
-  under the goal and hit \"Execute\"."
+  Hint "Write `rfl` in your `.leangame` file. Chat (`1`) shows the result."
   rfl
 
 Conclusion
@@ -79,7 +78,7 @@ Conclusion
 Congratulations! You completed your first verified proof!
 
 Remember that `rfl` is a *tactic*. If you ever want information about the `rfl` tactic,
-you can click on `rfl` in the list of tactics on the right.
+open Inventory (`2`), select `rfl`, and press Enter.
 
-Now click on \"Next\" to learn about the `rw` tactic.
+Save your proof, then press `n` in Chat to learn about the `rw` tactic.
 "

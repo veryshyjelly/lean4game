@@ -141,7 +141,7 @@ Follow along with the course lecture notes and videos, available here: https://a
 
 This course takes you through an Introduction to the Real Numbers, rigorous `ε`-`δ` Calculus,
 and basic Point-Set Topology.
-To get started, click on
+On the Map (`3`), start with
 **\"Level 1: The Story of Real Analysis\"**, and good luck!
 
 "

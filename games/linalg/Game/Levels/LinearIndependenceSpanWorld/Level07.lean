@@ -47,8 +47,8 @@ give you an arbitrary `x` in the domain of `f` and `g`.
 ### New theorems
 This level requires multiple new theorems, particularly ones about Finsets and sums. There are two theorems
 about vector spaces that can be proven quite easily, but they are still nice to have without needing
-to prove them first. Instead of explaining them all here, you can look at them on the right side of
-the screen. The new theorems are: `coe_union`, `union_subset`, `sub_smul`, `sum_add_distrib`, `sum_sub_distrib`,
+to prove them first. You can look them up in Inventory (`2`):
+`coe_union`, `union_subset`, `sub_smul`, `sum_add_distrib`, `sum_sub_distrib`,
 `subset_union_left`, `subset_union_right`, `sum_subset`, `sub_eq_zero`, and `notMem_union`.
 If you need more theorems, you can either prove them in lemmas, or if you want, you can go to the world
 select menu and turn \"Rules\" to \"none\", which should allow you to use any tactic or theorem in Lean.
