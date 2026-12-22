@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Divisors.L02_multiples_of_6
 
 World "Divisors"

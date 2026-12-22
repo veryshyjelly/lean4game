@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Divisibility.L05_dvd_refl
 
 World "Divisibility"

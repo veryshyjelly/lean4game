@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Divisibility.L02_negative_multiples
 
 World "Divisibility"

@@ -1,17 +1,10 @@
 import GameApi
-import Mathlib.Tactic
+import Mathlib.Tactic.Have
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Cases
+import Mathlib.Tactic.Use
+import Mathlib.Algebra.Order.Ring.Int
 
-/-! Use this file to add things that should be available in all levels.
-
-For example, this demo imports the mathlib tactics
-
-*Note*: As long as `Game.lean` exists and ends with the `MakeGame` command,
-you are completely free how you structure your lean project, this is merely
-a suggestion.
-
-*Bug*: However, things are bugged out if the levels of different worlds are imported
-in a random order. Therefore, you should keep the structure of one file Lean file per world
-which imports all its levels.
--/
-
+-- All levels import this module transitively. Keep the shared tactic set small:
+-- each new proof document loads the full import closure before its first check.
 macro (priority := high) "ring" : tactic => `(tactic| ring1)

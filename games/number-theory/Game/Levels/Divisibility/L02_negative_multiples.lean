@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Divisibility.L01_first_proof
 
 World "Divisibility"

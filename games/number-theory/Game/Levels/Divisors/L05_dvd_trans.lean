@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.Divisors.L04_dvd_add
 
 World "Divisors"

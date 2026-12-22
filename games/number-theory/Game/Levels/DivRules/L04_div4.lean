@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.DivRules.L03_div5
 
 World "DivRules"

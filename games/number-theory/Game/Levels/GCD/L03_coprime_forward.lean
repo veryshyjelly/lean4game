@@ -1,5 +1,4 @@
 import GameApi
-import Mathlib.Tactic
 import Game.Levels.GCD.L02_gcd_greatest
 
 World "GCD"
