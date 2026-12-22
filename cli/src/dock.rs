@@ -2,6 +2,7 @@
 use crate::{
     clean,
     coordinator::Client,
+    goals::Inspector,
     inventory_search::Search,
     inventory_view,
     player::Checked,
@@ -29,17 +30,20 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-const HELP: &str = "1 Chat    2 Inventory    3 Map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Reveal a hint\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
+const HELP: &str = "1 Goals   2 Inventory   3 Map   4 Guide\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Guide + reveal a hint\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
     #[default]
-    Chat,
+    Goals,
+    Guide,
     Inventory,
     Map,
 }
 #[derive(Default)]
 struct Dock {
     checked: Option<Checked>,
+    version: Option<i64>,
+    inspector: Inspector,
     checking: Option<Instant>,
     failure: Option<String>,
     tab: Tab,
@@ -63,39 +67,10 @@ struct Dock {
 fn lines(out: &mut Vec<Line<'static>>, s: &str, color: Color) {
     out.extend(clean(s).lines().map(|s| Line::styled(s.to_owned(), color)));
 }
-fn goals(step: &lean4game_core::Step, indent: &str) -> Vec<Line<'static>> {
-    let mut out = vec![];
-    for (i, g) in step.goals.iter().enumerate() {
-        if let Some(name) = &g.name {
-            lines(&mut out, &format!("{indent}case {name}"), Color::Cyan);
-        } else if step.goals.len() > 1 {
-            lines(
-                &mut out,
-                &format!("{indent}Goal {} / {}", i + 1, step.goals.len()),
-                Color::Cyan,
-            );
-        }
-        for h in &g.hyps {
-            let val = h
-                .value
-                .as_ref()
-                .map_or(String::new(), |v| format!(" := {v}"));
-            lines(
-                &mut out,
-                &format!("  {} : {}{val}", h.names.join(" "), h.ty),
-                Color::Reset,
-            );
-        }
-        lines(&mut out, &format!("{indent}⊢ {}", g.ty), Color::Yellow);
-    }
-    out
-}
-fn chat(c: &Checked) -> Vec<Line<'static>> {
+fn guide(c: &Checked) -> Vec<Line<'static>> {
     let mut out = vec![];
     let mut guide = vec![];
-    if !c.result.solved()
-        && let Some(s) = c.data["introduction"].as_str()
-    {
+    if let Some(s) = c.data["introduction"].as_str() {
         guide.push(s)
     }
     if let Some((index, step)) = c.result.current() {
@@ -113,47 +88,6 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
                 }
                 guide.push(&hint.text)
             }
-        }
-    }
-    for d in c.result.steps.iter().flat_map(|s| &s.diagnostics) {
-        let loc = c
-            .document
-            .position(d)
-            .map(|(l, k)| format!(" · {}:{}", l + 1, k + 1))
-            .unwrap_or_default();
-        let (kind, color) = match d.severity {
-            1 => ("Error", Color::LightRed),
-            2 => ("Warning", Color::Yellow),
-            _ => ("Note", Color::Blue),
-        };
-        lines(&mut out, &format!("\n{kind}{loc}\n{}", d.message), color);
-    }
-    if c.result.steps.len() > 1 {
-        lines(&mut out, "\nPROOF STEPS", Color::Cyan);
-        for (i, s) in c.result.steps.iter().enumerate() {
-            let failed = s.diagnostics.iter().any(|d| d.severity == 1);
-            let color = if failed {
-                Color::LightRed
-            } else {
-                Color::LightBlue
-            };
-            if i == 0 {
-                lines(&mut out, "Initial goal", color);
-            } else {
-                // Keep the number outside the indentation of every source line.
-                let prefix = format!("{i}. ");
-                let width = prefix.len();
-                for (row, line) in clean(&s.tactic).split('\n').enumerate() {
-                    let label = if row == 0 { prefix.as_str() } else { "" };
-                    out.push(Line::styled(format!("{label:width$}{line}"), color));
-                }
-            }
-            if failed {
-                lines(&mut out, "  ✗ Error", Color::LightRed)
-            } else if s.goals.is_empty() {
-                lines(&mut out, "  ✓ No goals", Color::Green)
-            }
-            out.extend(goals(s, "  "));
         }
     }
     if c.result.solved() && !c.unsaved {
@@ -176,6 +110,9 @@ fn chat(c: &Checked) -> Vec<Line<'static>> {
         lines(&mut out, "\nLEVEL GUIDE", Color::Magenta);
         out.extend(prose::render(&guide.join("\n\n")))
     }
+    if out.is_empty() {
+        lines(&mut out, "No guidance for this level.", Color::DarkGray);
+    }
     out
 }
 impl Dock {
@@ -189,7 +126,7 @@ impl Dock {
         self.selected = 0;
     }
     fn listing(&self) -> bool {
-        !self.help && self.tab != Tab::Chat && self.detail.is_none()
+        !self.help && matches!(self.tab, Tab::Map | Tab::Inventory) && self.detail.is_none()
     }
     fn open_map(&mut self, ws: &Workspace) {
         self.switch(Tab::Map);
@@ -219,7 +156,7 @@ impl Dock {
         }
         let wrap = Wrap { trim: false };
         let mut context = Vec::new();
-        let mut extra = vec![];
+
         if let Some(c) = &self.checked {
             let name = c.data["title"]
                 .as_str()
@@ -252,23 +189,11 @@ impl Dock {
             } else if c.result.completed_with_warnings {
                 context.push(Line::styled("Warnings · not completed", Color::Yellow));
             }
-            if let Some((_, step)) = c.result.current() {
-                context.extend(goals(step, ""));
-            }
-            let budget = area.height.saturating_sub(8).max(1) as usize;
-            if Paragraph::new(context.clone())
-                .wrap(wrap)
-                .line_count(area.width)
-                > budget
+            if self.tab == Tab::Inventory
+                && !self.help
+                && let Some(g) = self.inspector.active(c).first()
             {
-                extra = std::mem::take(&mut context);
-                if let Some((_, step)) = c.result.current()
-                    && let Some(g) = step.goals.first()
-                {
-                    context.push(Line::styled(clean(&format!("⊢ {}", g.ty)), Color::Yellow));
-                } else {
-                    context.push(extra[0].clone());
-                }
+                context.push(Line::styled(clean(&format!("⊢ {}", g.ty)), Color::Yellow));
             }
         }
         let proof_height = Paragraph::new(context.clone())
@@ -276,7 +201,9 @@ impl Dock {
             .line_count(area.width)
             .min(area.height.saturating_sub(8).max(1) as usize) as u16;
         let separator = u16::from(proof_height > 0 && area.height >= 12);
-        let title_height = u16::from(self.tab != Tab::Chat || self.checked.is_none() || self.help);
+        let title_height = u16::from(
+            matches!(self.tab, Tab::Map | Tab::Inventory) || self.checked.is_none() || self.help,
+        );
         let [tabs, pinned, rule, head, body, foot] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(proof_height),
@@ -294,16 +221,15 @@ impl Dock {
         );
         let mut names = vec![];
         let mut x = 0;
-        for (tab, label) in
-            [Tab::Chat, Tab::Inventory, Tab::Map]
-                .into_iter()
-                .zip(if area.width >= 28 {
-                    [" 1 Chat ", " 2 Inventory ", " 3 Map "]
-                } else if area.width >= 20 {
-                    [" 1 Chat", " 2 Inv", " 3 Map"]
-                } else {
-                    [" 1 ", " 2 ", " 3 "]
-                })
+        for (tab, label) in [Tab::Goals, Tab::Inventory, Tab::Map, Tab::Guide]
+            .into_iter()
+            .zip(if area.width >= 38 {
+                [" 1 Goals ", " 2 Inventory ", " 3 Map ", " 4 Guide "]
+            } else if area.width >= 27 {
+                ["1 Goals", " 2 Inv", " 3 Map", " 4 Guide"]
+            } else {
+                [" 1 ", " 2 ", " 3 ", " 4 "]
+            })
         {
             x += label.len() as u16;
             self.tabs.push((x, tab));
@@ -450,9 +376,12 @@ impl Dock {
                 lines(&mut content, "Cannot read progress", Color::LightRed);
             }
         } else if let Some(c) = &self.checked {
-            if self.tab == Tab::Chat {
-                content = extra;
-                content.extend(chat(c));
+            if matches!(self.tab, Tab::Goals | Tab::Guide) {
+                content = if self.tab == Tab::Guide {
+                    guide(c)
+                } else {
+                    self.inspector.draw(c)
+                };
                 footer = if c.unsaved {
                     vec![("Save to finish ·", ""), ("[?] Help", "help")]
                 } else if c.result.solved() {
@@ -578,7 +507,12 @@ impl Dock {
                 }
                 match key.code {
                     Key::Char('q') => "quit",
-                    Key::Char('1') => "chat",
+                    Key::Char('1') => "goals",
+                    Key::Char('4') => "guide",
+                    Key::Char('P') => "pin",
+                    Key::Char('o') => "outline",
+                    Key::Char('[') => "earlier",
+                    Key::Char(']') => "later",
                     Key::Char('2') => "inventory",
                     Key::Char('3') => "map",
                     Key::Char('?') => "help",
@@ -606,7 +540,8 @@ impl Dock {
                     .find(|(end, _)| e.column < *end)
                     .map(|v| v.1)
                 {
-                    Some(Tab::Chat) => "chat",
+                    Some(Tab::Goals) => "goals",
+                    Some(Tab::Guide) => "guide",
                     Some(Tab::Inventory) => "inventory",
                     Some(Tab::Map) => "map",
                     _ => "",
@@ -648,13 +583,24 @@ impl Dock {
     async fn action(&mut self, cmd: &str, ws: &Workspace, client: &mut Client) -> Result<()> {
         self.error.clear();
         match cmd {
-            "chat" => self.switch(Tab::Chat),
+            "chat" | "goals" => self.switch(Tab::Goals),
+            "guide" => self.switch(Tab::Guide),
+            "pin" | "outline" | "earlier" | "later" => {
+                self.switch(Tab::Goals);
+                let c = self.checked.as_ref().context("Waiting for Lean")?;
+                match cmd {
+                    "pin" => self.inspector.toggle_pin(c),
+                    "outline" => self.inspector.outline = !self.inspector.outline,
+                    _ => self.inspector.step(cmd == "later"),
+                }
+            }
             "inventory" => self.switch(Tab::Inventory),
             "map" => self.open_map(ws),
             "cycle" => match self.tab {
-                Tab::Chat => self.switch(Tab::Inventory),
+                Tab::Goals => self.switch(Tab::Inventory),
                 Tab::Inventory => self.open_map(ws),
-                Tab::Map => self.switch(Tab::Chat),
+                Tab::Map => self.switch(Tab::Guide),
+                Tab::Guide => self.switch(Tab::Goals),
             },
             "help" => {
                 self.help = !self.help;
@@ -674,7 +620,7 @@ impl Dock {
                     if let Some(world) = self.world.take() {
                         let worlds = world_map::order(&ws.manifest);
                         if worlds.len() == 1 {
-                            self.switch(Tab::Chat);
+                            self.switch(Tab::Goals);
                         } else {
                             self.selected = worlds.iter().position(|&w| w == world).unwrap_or(0);
                         }
@@ -682,7 +628,7 @@ impl Dock {
                         self.filter.clear();
                         self.selected = 0
                     } else {
-                        self.switch(Tab::Chat)
+                        self.switch(Tab::Goals)
                     }
                 }
             }
@@ -701,13 +647,18 @@ impl Dock {
                     row.saturating_add(1)
                 }
             }
-            "hint" | "retry" => client.send(json!({cmd:true})).await?,
+            "hint" | "retry" => {
+                if cmd == "hint" {
+                    self.switch(Tab::Guide);
+                }
+                client.send(json!({cmd:true})).await?;
+            }
             "next" | "previous" => {
                 let c = self.checked.as_ref().context("Waiting for Lean")?;
                 match neighbor(ws, c, cmd == "next") {
                     Ok(f) => {
                         client.send(json!({"focus":f.path})).await?;
-                        self.switch(Tab::Chat)
+                        self.switch(Tab::Goals)
                     }
                     Err(e) => {
                         if cmd == "next" {
@@ -735,7 +686,7 @@ impl Dock {
                         .nth(self.selected)
                         .context("No level")?;
                     client.send(json!({"focus":level.path})).await?;
-                    self.switch(Tab::Chat);
+                    self.switch(Tab::Goals);
                 } else {
                     let worlds = world_map::order(&ws.manifest);
                     let name = *worlds.get(self.selected).context("No world")?;
@@ -792,7 +743,26 @@ impl Dock {
         Ok(())
     }
     fn receive(&mut self, msg: Value) -> Result<()> {
+        if msg.get("checked").is_none() && msg.get("cursor").is_some() {
+            if self.checking.is_none()
+                && self.version.is_some()
+                && msg["path"] == self.active_path
+                && msg["version"].as_i64() == self.version
+                && self
+                    .inspector
+                    .follow(serde_json::from_value(msg["cursor"].clone())?)
+                && self.tab == Tab::Goals
+                && !self.help
+            {
+                self.scroll = 0;
+            }
+            return Ok(());
+        }
         if let Some(path) = msg["path"].as_str() {
+            if path != self.active_path {
+                self.inspector = Inspector::default();
+            }
+            self.version = msg["version"].as_i64();
             self.active_path = path.into();
         }
         if let Some(e) = msg["error"].as_str() {
@@ -815,11 +785,14 @@ impl Dock {
             .is_some_and(|c| msg["path"] != c.file.path)
         {
             self.checked = None;
-            self.switch(Tab::Chat);
+            self.switch(Tab::Goals);
         }
         if self.checking.is_none() {
-            self.checked = Some(serde_json::from_value(msg["checked"].clone())?);
-            if self.tab == Tab::Chat {
+            let c = serde_json::from_value(msg["checked"].clone())?;
+            self.inspector
+                .update(&c, serde_json::from_value(msg["cursor"].clone())?);
+            self.checked = Some(c);
+            if self.tab == Tab::Goals {
                 self.scroll = 0
             }
         }
@@ -864,7 +837,9 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
                 if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();continue; }
                 if let Some(cmd)=msg["command"].as_str(){cmd.to_owned()}else{
+                    let cursor_only = msg.get("checked").is_none() && msg.get("cursor").is_some();
                     state.receive(msg)?;
+                    if cursor_only {continue;}
                     if state.tab == Tab::Inventory && (state.search || !state.filter.is_empty()) && let Some(c) = &state.checked {state.index.start(ws,c);}
                     continue
                 }}
@@ -922,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    fn chat_buttons_follow_the_rendered_labels() {
+    fn goal_buttons_follow_the_rendered_labels() {
         let (ws, mut dock) = fixture();
         let screen = render(&ws, &mut dock, 40, 20);
         assert!(screen.contains("[h] Hint   [?] Help   [q] Quit"));
@@ -941,6 +916,8 @@ mod tests {
         let c = dock.checked.as_mut().unwrap();
         c.result.completed = true;
         c.result.steps[0].goals.clear();
+        dock.switch(Tab::Guide);
+        let c = dock.checked.as_mut().unwrap();
         c.data["conclusion"] = json!("A long guide. ".repeat(50));
         let screen = render(&ws, &mut dock, 40, 10);
         assert!(screen.contains("↓ [n] Next   [3] Map"));
@@ -1000,14 +977,19 @@ mod tests {
             .unwrap();
         dock.open_map(&ws);
         assert!(render(&ws, &mut dock, 46, 15).contains("W WORLD  0/1"));
-        dock.switch(Tab::Chat);
+        dock.switch(Tab::Goals);
         assert!(render(&ws, &mut dock, 46, 15).contains("Unavailable"));
     }
     #[test]
     fn narrow_panels_and_wrapped_hits() {
         let (ws, mut dock) = fixture();
-        let chat = render(&ws, &mut dock, 26, 9);
-        assert!(chat.contains("⊢ x = 𝕏") && chat.contains("try rw") && !chat.contains("secret"));
+        let goals = render(&ws, &mut dock, 26, 9);
+        assert!(
+            goals.contains("⊢ x = 𝕏") && !goals.contains("try rw") && !goals.contains("secret")
+        );
+        dock.switch(Tab::Guide);
+        let tips = render(&ws, &mut dock, 26, 9);
+        assert!(tips.contains("try rw") && !tips.contains("secret"));
         assert!(render(&ws, &mut dock, 8, 2).contains("Resize"));
         dock.switch(Tab::Inventory);
         let inv = render(&ws, &mut dock, 23, 10);
@@ -1020,6 +1002,65 @@ mod tests {
         dock.open_map(&ws);
         let levels = render(&ws, &mut dock, 30, 9);
         assert!(levels.contains("W WORLD  0/1") && levels.contains("› 01 Level"));
+    }
+
+    #[test]
+    fn cursor_is_relative_to_checked_text_and_cannot_cross_revisions() {
+        let (ws, mut d) = fixture();
+        let c = d.checked.as_mut().unwrap();
+        c.text = "-- Header\n\n  have 𝕏 := by exact h\n\n  rw [𝕏]  \n".into();
+        c.document = lean4game_core::Document::parse(&c.text, true);
+        c.result.trace = Some(
+            serde_json::from_value(json!({
+                "goals":[{"hyps":[],"type":"Outer","hints":[]},
+                    {"hyps":[],"type":"Inner","hints":[]},
+                    {"hyps":[],"type":"Rewritten","hints":[]}],
+                "frames":[{"start":[0,2],"stop":[0,23],"before":[0],"after":[0]},
+                    {"start":[0,16],"stop":[0,23],"before":[1],"after":[]},
+                    {"start":[1,2],"stop":[1,9],"before":[0],"after":[2]}]
+            }))
+            .unwrap(),
+        );
+        let view = json!({"path":c.file.path,"version":7,"checked":c,"cursor":[2,16]});
+        d.receive(view.clone()).unwrap();
+        let screen = render(&ws, &mut d, 60, 20);
+        assert!(
+            screen.contains("L3 · exact h")
+                && screen.contains("⊢ Inner")
+                && screen.contains("ENCLOSING"),
+            "{screen}"
+        );
+        for (path, version) in [("W/01.leangame", 6), ("W/02.leangame", 7)] {
+            d.receive(json!({"path":path,"version":version,"cursor":[4,3]}))
+                .unwrap();
+            assert!(render(&ws, &mut d, 60, 20).contains("L3 · exact h"));
+        }
+        d.inspector.toggle_pin(d.checked.as_ref().unwrap());
+        d.receive(json!({"path":"W/01.leangame","version":7,"cursor":[3,0]}))
+            .unwrap();
+        let screen = render(&ws, &mut d, 60, 20);
+        for expected in [
+            "L5 · rw [𝕏]",
+            "− ⊢ Outer",
+            "+ ⊢ Rewritten",
+            "PINNED · line 3",
+            "⊢ Inner",
+        ] {
+            assert!(screen.contains(expected), "missing {expected}: {screen}");
+        }
+        let mut edit = view;
+        edit["version"] = json!(8);
+        edit["cursor"] = json!([5, 0]);
+        d.receive(edit).unwrap();
+        let screen = render(&ws, &mut d, 60, 20);
+        assert!(screen.contains("PINNED") && !screen.contains("Rewritten"));
+        d.inspector.toggle_pin(d.checked.as_ref().unwrap());
+        d.inspector.step(false);
+        assert!(render(&ws, &mut d, 60, 20).contains("L5 · rw"));
+        d.inspector.step(false);
+        assert!(render(&ws, &mut d, 60, 20).contains("L3 · exact h"));
+        d.inspector.step(true);
+        assert!(!render(&ws, &mut d, 60, 20).contains("PINNED"));
     }
 
     #[test]
@@ -1038,6 +1079,7 @@ mod tests {
             .into();
             result.steps.push(step.clone());
         }
+        dock.inspector.outline = true;
         let mut terminal = Terminal::new(TestBackend::new(48, 48)).unwrap();
         terminal.draw(|f| dock.draw(f, &ws)).unwrap();
         let rows: Vec<_> = terminal
@@ -1084,6 +1126,7 @@ mod tests {
             ],
             "definitions": [{"name":"fallback", "displayName":"", "new":true}]
         });
+        dock.switch(Tab::Guide);
         let chat = render(&ws, &mut dock, 58, 20);
         assert!(chat.contains("zero_ne_one · zero_ne_succ · fallback"));
         assert!(!chat.contains("MyNat."));

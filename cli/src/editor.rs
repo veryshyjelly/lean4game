@@ -194,6 +194,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 json!({"capabilities": {
                     "textDocumentSync": {"openClose":true,"change":1,"save":true},
                     "hoverProvider": true,
+                    "documentHighlightProvider": client.cursor_support,
                     "semanticTokensProvider": {"legend":{"tokenTypes":["function"],"tokenModifiers":[]},"full":true},
                     "completionProvider": {"triggerCharacters":language::symbol_triggers()},
                     "documentOnTypeFormattingProvider": {"firstTriggerCharacter":" "},
@@ -273,6 +274,22 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     continue;
                 }
                 Value::Null
+            }
+            // Zed asks for document highlights at the selection head. This is a
+            // best-effort cursor signal; don't highlight unrelated occurrences.
+            "textDocument/documentHighlight" => {
+                if client.cursor_support
+                    && let Some(path) = file
+                    && let Some(doc) = docs.get(&path).filter(|d| d.uri == uri)
+                    && let Some(line) = p["position"]["line"].as_u64()
+                    && let Some(col) = p["position"]["character"].as_u64()
+                    && language::cursor(&doc.text, line as usize, col as usize).is_some()
+                {
+                    client
+                        .send(json!({"path":path,"version":doc.version,"cursor":[line,col]}))
+                        .await?;
+                }
+                json!([])
             }
             "textDocument/hover"
             | "textDocument/completion"

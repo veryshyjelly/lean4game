@@ -26,7 +26,7 @@ pub fn symbol_triggers() -> BTreeSet<char> {
         .collect()
 }
 
-fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
+pub(crate) fn cursor(text: &str, line: usize, column: usize) -> Option<(&str, &str)> {
     let row = text.split('\n').nth(line)?;
     let mut used = 0;
     for (i, c) in row.char_indices() {
@@ -113,20 +113,23 @@ fn snippet(template: &str) -> String {
     }
     out
 }
-fn locals<'a>(c: &'a Checked, text: &str, line: usize) -> Vec<(&'a str, &'a str)> {
-    let prefix = text.split('\n').take(line).collect::<Vec<_>>().join("\n");
-    let d = Document::parse(&prefix, true);
-    let index = d
-        .tactics
-        .iter()
-        .zip(&c.document.tactics)
-        .take_while(|(a, b)| a == b)
-        .count()
-        .min(c.result.steps.len().saturating_sub(1));
-    c.result
-        .steps
-        .get(index)
-        .and_then(|s| s.goals.first())
+fn locals<'a>(c: &'a Checked, text: &str, line: usize, col: usize) -> Vec<(&'a str, &'a str)> {
+    let nested = (text == c.text)
+        .then(|| crate::goals::local_goal(c, (line, col)))
+        .flatten();
+    nested
+        .or_else(|| {
+            let prefix = text.split('\n').take(line).collect::<Vec<_>>().join("\n");
+            let d = Document::parse(&prefix, true);
+            let index = d
+                .tactics
+                .iter()
+                .zip(&c.document.tactics)
+                .take_while(|(a, b)| a == b)
+                .count()
+                .min(c.result.steps.len().saturating_sub(1));
+            c.result.steps.get(index).and_then(|s| s.goals.first())
+        })
         .into_iter()
         .flat_map(|g| &g.hyps)
         .flat_map(|h| h.names.iter().map(|name| (name.as_str(), h.ty.as_str())))
@@ -148,7 +151,7 @@ pub fn complete(c: Option<&Checked>, text: &str, line: usize, col: usize, snippe
     let Some(c) = c else { return json!([]) };
     let items = inventory(c, true);
     let qualifier = namespace(before.rsplit(|ch| !ident(ch)).next().unwrap_or(""));
-    let local = locals(c, text, line);
+    let local = locals(c, text, line, col);
     let mut out = vec![];
     if qualifier.is_empty() {
         for (name, ty) in &local {
@@ -221,7 +224,10 @@ pub fn hover(
     if name.is_empty() {
         return None;
     }
-    if let Some((_, ty)) = locals(c, text, line).into_iter().find(|(n, _)| *n == name) {
+    if let Some((_, ty)) = locals(c, text, line, col)
+        .into_iter()
+        .find(|(n, _)| *n == name)
+    {
         return Some(Ok(format!("{name} : {ty}")));
     }
     inventory(c, false)
