@@ -46,6 +46,24 @@ The independent [Lean package](../lean/) contains `GameApi` (the DSL) and
 `GameServer` (the proof checker). Changing `lean/` rebuilds both TestGame
 and the bundled ARM64 catalog.
 
+### Measuring first-proof latency
+
+Bundled games and TestGame start `lean --server` directly. Lean still calls
+`lake setup-file` for the opened document's imports, plugins and options.
+The proof API doesn't use workspace-wide reference search, so don't populate
+the watchdog's search path with every dependency via `lake serve`. External
+games keep the Lake launcher for custom global server arguments. If adding a
+bundled game, use per-file options rather than `moreGlobalServerArgs`.
+
+Run `bash catalog/check.sh IMAGE` against each ARM64 image on the same machine.
+The two `proof Congruence/9` times are a fresh Number Theory session's first
+check and an identical repeat. This exercises nested tactics and compares the
+full responses; the repeat is **not** the cost of checking an edit. Alternate
+images, use multiple samples, and distinguish fresh processes from cold disk
+caches. The catalog suite runs two games concurrently, so treat timing as a
+signal, not a CI threshold. For Number Theory, import the specific Mathlib
+modules needed for authored levels in `Game/Metadata.lean`, not `Mathlib.Tactic`.
+
 ### ARM64 community catalog
 
 `games/<shortname>/` contains the sources and licenses. The sorted IDs in

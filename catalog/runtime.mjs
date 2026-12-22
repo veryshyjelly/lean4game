@@ -91,6 +91,33 @@ function verifySharedLibraries() {
   console.log('Read-only shared libraries and Program Verification Cslib imports passed')
 }
 
+// Run a real nested proof on a fresh document, then repeat it in the same
+// session. Log both timings; hosted-runner load is not a correctness gate.
+async function verifyCongruence(instance) {
+  const proof = {
+    world: 'Congruence', level: 9, difficulty: 0, inventory: [], trace: true,
+    tactics: [
+      'unfold ModEq at *',
+      'constructor',
+      `· have h1 : m ∣ m * n := by
+    exact dvd_mul_right_int m n
+  exact dvd_trans_int m (m * n) (a - b) h1 h`,
+      `· have h2 : n ∣ m * n := by
+    have h21 : m * n = n * m := by ring
+    rw [h21]
+    exact dvd_mul_right_int n m
+  exact dvd_trans_int n (m * n) (a - b) h2 h`,
+    ],
+  }
+  const first = await request(`${instance}/check`, proof)
+  assert.equal(first.completed, true)
+  const {frames, goals} = first.trace
+  const rewrite = frames.find(f => f.start[0] === 7 && f.start[1] === 6)
+  assert.equal(goals[rewrite.before[0]].type, 'n ∣ m * n')
+  assert.equal(goals[rewrite.after[0]].type, 'n ∣ n * m')
+  assert.deepEqual(await request(`${instance}/check`, proof), first)
+}
+
 async function verifyCommunity(catalog) {
   const root = 'server/bundled-games'
   assert.deepEqual(JSON.parse(readFileSync(`${root}/community.json`, 'utf8')), ids)
@@ -106,6 +133,7 @@ async function verifyCommunity(catalog) {
     const { id } = await request(`/api/lean/start/${name}`, {})
     const instance = `/api/lean/instances/${id}`
     try {
+      if (name === 'number-theory') await verifyCongruence(instance)
       // Exercise the actual Lean RPC, not just the game metadata.
       const result = await request(`${instance}/check`, {
         world, level: 1, tactics: smoke?.tactics ?? [], difficulty: 2, inventory: [],
