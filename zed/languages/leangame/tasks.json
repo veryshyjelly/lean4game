@@ -1,7 +1,10 @@
 [
-  {"label": "Lean4Game: chat", "command": "lean4game send chat", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: goals", "command": "lean4game send goals", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: inventory", "command": "lean4game send inventory", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: map", "command": "lean4game send map", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: guide", "command": "lean4game send guide", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: pin", "command": "lean4game send pin", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: outline", "command": "lean4game send outline", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: cycle", "command": "lean4game send cycle", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: next", "command": "lean4game send next", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: previous", "command": "lean4game send previous", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},

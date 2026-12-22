@@ -63,6 +63,7 @@ pub struct Player {
     game: String,
     metadata: Option<(String, Value)>,
     preview: Option<(Check, Proof)>,
+    trace: bool,
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Checked {
@@ -75,13 +76,14 @@ pub struct Checked {
     pub file: Level,
 }
 impl Player {
-    pub fn new(ws: &Workspace) -> Result<Self> {
+    pub fn new(ws: &Workspace, trace: bool) -> Result<Self> {
         Ok(Self {
             api: Api::new(&ws.manifest.server)?,
             id: None,
             game: ws.manifest.game.clone(),
             metadata: None,
             preview: None,
+            trace,
         })
     }
     async fn verify(&mut self, check: &Check, shutdown: impl Future<Output = ()>) -> Result<Proof> {
@@ -196,6 +198,7 @@ impl Player {
             inventory: snapshot.inventory.clone(),
             tactics: document.tactics.clone(),
             hovers: false,
+            trace: self.trace,
         };
         let result = self.verify(&input, shutdown).await?;
         ensure!(current(), "Superseded");

@@ -226,6 +226,7 @@ mod tests {
                     inventory: vec![],
                     tactics: vec![],
                     hovers: false,
+                    trace: false,
                 },
                 deadline: Instant::now(),
                 reply,

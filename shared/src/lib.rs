@@ -36,6 +36,8 @@ pub struct Check {
     pub tactics: Vec<String>,
     #[serde(default)]
     pub hovers: bool,
+    #[serde(default)]
+    pub trace: bool,
 }
 impl Check {
     pub fn valid(&self) -> bool {
@@ -50,8 +52,24 @@ impl Check {
 #[serde(rename_all = "camelCase")]
 pub struct Proof {
     pub steps: Vec<Step>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<ProofTrace>,
     pub completed: bool,
     pub completed_with_warnings: bool,
+}
+/// Half-open runner ranges, with zero-based relative lines and UTF-16 columns.
+pub type Point = (usize, usize);
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct TacticFrame {
+    pub start: Point,
+    pub stop: Point,
+    pub before: Vec<usize>,
+    pub after: Vec<usize>,
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ProofTrace {
+    pub goals: Vec<Goal>,
+    pub frames: Vec<TacticFrame>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Step {
@@ -75,7 +93,7 @@ pub struct Goal {
     #[serde(rename = "userName")]
     pub name: Option<String>,
 }
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Hyp {
     pub names: Vec<String>,
     #[serde(rename = "type")]
@@ -134,8 +152,11 @@ impl Document {
         Self { lines, tactics }
     }
     pub fn position(&self, d: &Diagnostic) -> Option<(usize, usize)> {
-        let &(line, indent, width) = self.lines.get(usize::try_from(d.line).ok()?)?;
-        Some((line, indent + d.character.saturating_sub(2).min(width)))
+        self.source_point((usize::try_from(d.line).ok()?, d.character))
+    }
+    pub fn source_point(&self, (row, col): Point) -> Option<Point> {
+        let &(line, indent, width) = self.lines.get(row)?;
+        Some((line, indent + col.saturating_sub(2).min(width)))
     }
 }
 #[cfg(test)]

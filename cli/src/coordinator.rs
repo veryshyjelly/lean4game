@@ -24,7 +24,11 @@ use tokio::{
 };
 
 pub const COMMANDS: &[&str] = &[
-    "chat",
+    "chat", // legacy binding
+    "goals",
+    "guide",
+    "pin",
+    "outline",
     "inventory",
     "map",
     "cycle",
@@ -42,6 +46,7 @@ pub const COMMANDS: &[&str] = &[
 ];
 pub struct Client {
     out: OwnedWriteHalf,
+    pub cursor_support: bool,
     pub events: mpsc::Receiver<Value>,
 }
 impl Client {
@@ -87,7 +92,11 @@ fn connect(stream: UnixStream) -> Client {
             }
         }
     });
-    Client { out, events }
+    Client {
+        out,
+        events,
+        cursor_support: false,
+    }
 }
 // The helper has no terminal handles. Its lock covers binding, the entire
 // session, and unlinking. Concurrent launchers wait for a readiness line.
@@ -166,9 +175,12 @@ async fn handshake(stream: UnixStream, role: &str) -> Result<Client> {
     request(&mut client, json!({"refresh":true})).await.context(
         "Cannot refresh the running helper. Quit the old terminal and restart the Lean4Game language server in Zed",
     )?;
-    client.send(json!({"role":role})).await?;
+    client
+        .send(json!({"role":role,"cursorSupport":true}))
+        .await?;
     let msg = client.events.recv().await.context("Coordinator closed")?;
     ensure!(msg["ready"] == true, "{role} already connected");
+    client.cursor_support = msg["cursorSupport"] == true;
     Ok(client)
 }
 // Only a trusted open can change the selected server. Never accept a URL over IPC.
@@ -239,7 +251,7 @@ async fn worker(
     mut input: watch::Receiver<Revision>,
     output: mpsc::Sender<(Revision, Result<Checked>)>,
 ) -> Result<()> {
-    let mut player = Player::new(&ws)?;
+    let mut player = Player::new(&ws, true)?;
     loop {
         tokio::select! {
             r=input.changed()=>{
@@ -261,6 +273,8 @@ struct Room {
     buffers: HashMap<String, (i64, String)>,
     active: String,
     disk: Option<String>,
+    cursor: Option<lean4game_core::Point>,
+    follow: bool,
     // Late clients must distinguish an unfinished check from a failed one.
     result: Option<Result<Checked>>,
     version: Option<i64>,
@@ -285,14 +299,18 @@ impl Room {
                 json!({"path":self.active,"version":self.version,"error":e.to_string()})
             }
             result => {
-                json!({"path":self.active,"version":self.version,"checked":result.as_ref().and_then(|r| r.as_ref().ok())})
+                json!({"path":self.active,"version":self.version,"cursor":self.cursor,"checked":result.as_ref().and_then(|r| r.as_ref().ok())})
             }
         }
     }
     fn select(&mut self, ws: &Workspace, path: String, tx: &watch::Sender<Revision>) -> Result<()> {
         let disk = ws.read(ws.registered(Path::new(&path))?)?;
         let buffer = self.buffers.get(&path);
-        self.version = buffer.map(|b| b.0);
+        let version = buffer.map(|b| b.0);
+        if path != self.active || version != self.version {
+            self.cursor = None;
+        }
+        self.version = version;
         self.disk = Some(disk);
         self.active = path.clone();
         self.result = None;
@@ -320,7 +338,11 @@ impl Room {
                 "Already attached"
             );
             self.clients.insert(role.into(), (r.peer, r.reply.clone()));
-            r.reply.try_send(json!({"ready":true}))?;
+            if role == "terminal" {
+                self.follow = m["cursorSupport"] == true;
+            }
+            r.reply
+                .try_send(json!({"ready":true,"cursorSupport":true}))?;
             if !self.active.is_empty() {
                 r.reply.try_send(self.view())?;
                 if role == "terminal" {
@@ -362,6 +384,27 @@ impl Room {
                 "Not the editor"
             );
             let path = m["path"].as_str().context("Missing path")?.to_owned();
+            // Cursor messages are local view updates, never selections or edits. Keep the
+            // latest point for pending checks and late terminals. Reserve queue room for results.
+            if let Some(cursor) = m.get("cursor") {
+                if path == self.active
+                    && self.version.is_some()
+                    && self.version == m["version"].as_i64()
+                {
+                    let point = serde_json::from_value(cursor.clone())?;
+                    if self.cursor != Some(point) {
+                        self.cursor = Some(point);
+                        if self.follow
+                            && self.result.as_ref().is_some_and(Result::is_ok)
+                            && let Some((_, terminal)) = self.clients.get("terminal")
+                            && terminal.capacity() > 1
+                        {
+                            let _ = terminal.try_send(m.clone());
+                        }
+                    }
+                }
+                return Ok(());
+            }
             ws.registered(Path::new(&path))?;
             if let Some(text) = m["text"].as_str() {
                 ensure!(text.len() <= 102400, "Proof too large");

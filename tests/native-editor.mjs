@@ -46,7 +46,7 @@ editor.stdout.on('data', bytes => {
     }
   }
 })
-const timeout=setTimeout(()=>{editor.kill();process.exit(1)},25000)
+const timeout=setTimeout(()=>{editor.kill();terminal?.kill();process.exit(1)},40000)
 let terminal
 const results=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
@@ -93,6 +93,7 @@ async function switchServer() {
 }
 try {
   const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{textDocument:{completion:{completionItem:{snippetSupport:true}}},workspace:{semanticTokens:{refreshSupport:true}}}})
+  assert.equal(capabilities.documentHighlightProvider, true)
   assert.deepEqual(capabilities.semanticTokensProvider,{legend:{tokenTypes:['function'],tokenModifiers:[]},full:true})
   const tokens=()=>rpc.sendRequest('textDocument/semanticTokens/full',{textDocument:{uri}})
   assert.equal(capabilities.textDocumentSync.change,1)
@@ -212,9 +213,56 @@ try {
     })
     await until(() => log.includes('Completed') && results.some(r =>
       r.uri === nested && r.version === 2 && !r.diagnostics.length))
-    await cli('focus',path)
-    await until(() => log.includes('HelloWorld · Level 1'))
+    // A completed proof still has distinct nested contexts. Attach a real dock
+    // *after* the first highlight, as when Zed starts up before the terminal.
+    const text = '-- Q\n\n  have g : x + z = y + z := by\n    have p : x = y := by\n      exact h\n\n    rw [p]\n  exact g\n'
+    log = ''
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri:nested,version:3},contentChanges:[{text}],
+    })
+    await until(() => log.includes('Completed') && results.filter(r => r.uri === nested && r.version === 3 && !r.diagnostics.length).length === 2)
+    const move = async (line,character) => {
+      assert.deepEqual(await rpc.sendRequest('textDocument/documentHighlight', {
+        textDocument:{uri:nested},position:{line,character},
+      }), [])
+    }
+    const local = await rpc.sendRequest('textDocument/hover', {
+      textDocument:{uri:nested},position:{line:6,character:8},
+    })
+    assert.equal(local.contents.value, 'p : x = y')
     await closeTerminal()
+    await move(4,6)
+    const count = async () => (await (await fetch('http://127.0.0.1:9091/metrics')).text())
+      .match(/^lean4game_check_duration_seconds_count (\d+)$/m)[1]
+    const before = await count()
+    terminal = spawn('script',['-qefc','stty cols 68 rows 32; exec lean4game','/dev/null'],
+      {env:{...process.env,TERM:'xterm-256color'}})
+    log = ''
+    terminal.stdout.setEncoding('utf8').on('data', chunk => {log+=chunk})
+    const expectPanel = async (...parts) => {
+      const deadline = Date.now()+4000
+      await until(() => {
+        assert.ok(Date.now()<deadline, `Expected ${parts}: ${JSON.stringify(log.slice(-1000))}`)
+        return parts.every(p => log.includes(p))
+      })
+      log = ''
+    }
+    await expectPanel('exact h','⊢ x = y')
+    log = ''
+    terminal.stdin.write('P')
+    await expectPanel('PINNED')
+    await move(6,5)
+    await expectPanel('rw [p]')
+    terminal.stdin.write('o')
+    await expectPanel('PROOF OUTLINE')
+    await move(8,0)
+    await expectPanel('Inspect tactics')
+    assert.equal(await count(), before, 'cursor inspection rechecked the proof')
+    log = ''
+    await cli('focus',path)
+    const exit=once(terminal,'exit')
+    terminal.stdin.write('q')
+    assert.equal((await exit)[0],0)
     await closeEditor()
   }
   console.log('Native editor and terminal share a worker; previews, completion, diagnostics and saves passed')

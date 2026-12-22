@@ -20,7 +20,9 @@ function clickFooter(column) {
   child.stdin.write(`\x1b[<0;${column};20M\x1b[<0;${column};20m`)
 }
 try {
-  await expect(/Next/)
+  // Ratatui can reuse the e in Help when it repaints Next. Wait for the
+  // completed level, then verify the button by actually clicking it.
+  await expect(/Completed/)
   clickFooter(7) // Next
   await expect(/⊢ x \+ z = y \+ z/)
   clickFooter(19) // Help

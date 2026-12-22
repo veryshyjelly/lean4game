@@ -2,6 +2,7 @@ mod api;
 mod coordinator;
 mod dock;
 mod editor;
+mod goals;
 mod highlighting;
 mod inventory_search;
 mod inventory_view;
@@ -137,7 +138,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     if let Action::Check { file } = cmd {
         let ws = Workspace::find(&trust)?;
         let level = ws.registered(&file)?;
-        let mut player = player::Player::new(&ws)?;
+        let mut player = player::Player::new(&ws, false)?;
         let pending = player
             .check(&ws, level, None, || true, std::future::pending())
             .await;

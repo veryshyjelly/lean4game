@@ -115,8 +115,8 @@ async fn command(
         _ => {
             let c = checked.context("Waiting for Lean")?;
             match action {
-                "" | "chat" => println!("{}", c.transcript()),
-                "intro" => println!(
+                "" | "goals" | "chat" => println!("{}", c.transcript()),
+                "intro" | "guide" => println!(
                     "{}",
                     clean(c.data["introduction"].as_str().unwrap_or_default())
                 ),
@@ -162,6 +162,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -
         let cmd = tokio::select! {
             event=client.events.recv()=>{let msg=event.context("Session disconnected")?;
                 if msg["refresh"] == true { *ws=ws.reload()?;checked=None;index=Search::default();continue; }
+                if msg.get("checked").is_none() && msg.get("cursor").is_some() {continue;}
                 if let Some(name)=msg["command"].as_str(){name.to_owned()}else{
                     if let Some(e)=msg["error"].as_str(){eprintln!("{}",clean(e));continue}
                     checked=serde_json::from_value::<Option<Checked>>(msg["checked"].clone())?;

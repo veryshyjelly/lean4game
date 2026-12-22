@@ -98,12 +98,24 @@ workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` an
 
 ### Interactive dock
 
-Click **Chat**, **Inventory**, or **Map**, or press `1`, `2`, or `3`.
-The current proof stays above the tabs’ content. Chat shows the initial goal
-and Lean’s goals and hypotheses after each submitted step, even after completion.
-Compound tactics such as `repeat rw [h]` produce one result per submitted step. Scroll with the wheel or
-arrow keys; click a row or press Enter to open it. Esc goes back one step.
+Click **Goals**, **Inventory**, **Map** or **Guide**, or press `1`–`4`.
+Scroll with the wheel or arrow keys. Click a list item or press Enter to
+open it. Esc goes back one step.
 
+- **Goals** shows the hypotheses and goals **before** the selected tactic,
+  then what changed. For example, placing the cursor on `rw [h]` inside a
+  `have … := by` block shows the inner target, the rewrite result and the
+  enclosing goal. The completion badge always refers to the entire proof.
+  `[` / `]` inspect the previous / next tactic locally; moving the cursor
+  in Zed resumes following it. Press `o` to toggle the nested outline and
+  `P` to pin or clear a snapshot. Pins survive edits, not level changes.
+  Cursor movement, browsing and pinning do not submit new proof checks.
+  Outside the proof or without cursor updates, the dock shows the current
+  checked state. With older servers or an unavailable trace the outline
+  shows grouped source steps instead of individual tactic states.
+- **Guide** contains the level introduction, hints, conclusion and unlocks.
+  Press `h` to open Guide and request a hidden hint for the current **saved**
+  proof step, not the historical tactic under the cursor.
 - **Map** draws paths from prerequisites down to the worlds they unlock.
   Follow a path with `↑` / `↓` or change branches with `←` / `→`. Click a
   world or press Enter to see its levels. `✓` means complete, `◉` active,
@@ -120,9 +132,10 @@ arrow keys; click a row or press Enter to open it. Esc goes back one step.
   leaving search to retry missing items. Enter accepts the filter; Esc clears
   it. Click a name or its statement, or press Enter on the selected item,
   to open its documentation. Esc returns to the filtered list.
-- **Chat**: Click **Hint** (`h`) to reveal a hint or **Help** (`?`) to see shortcuts.
-  After saving a completed proof, click **Next** (`n`). At forks choose a world.
-  `p` goes back within a world, `r` retries and `q` quits.
+
+Click **Help** (`?`) to see shortcuts. After saving a completed proof, click
+**Next** (`n`). At forks choose a world. `p` goes back within a world,
+`r` retries and `q` quits.
 
 The terminal renders `$…$` and `$$…$$` in guides, titles and inventory docs
 as Unicode math using [techxt](https://docs.rs/techxt/). For example,
@@ -133,7 +146,7 @@ Markdown code spans stay literal.
 
 Selecting a level creates its proof if needed. With an attached editor that
 supports LSP `window/showDocument`, navigation requests that tab. Otherwise
-open the path shown in Chat. Restarting `lean4game` follows the live editor
+open the corresponding proof file manually. Restarting `lean4game` follows the live editor
 session if present, otherwise restores the last eligible terminal proof and
 rechecks it. The last path lives under `~/.lean4game`.
 
