@@ -36,3 +36,37 @@ assert.match(stats, /^lean4game_checks_active 0$/m)
 assert.match(stats, /^lean4game_checks_total\{result="completed"\} 2$/m)
 assert.match(stats, /^lean4game_checks_total\{result="incomplete"\} 1$/m)
 assert.match(stats, /^lean4game_check_duration_seconds_count [3-4]$/m)
+
+// Strict inventory checks must distinguish term syntax from tactics, even under `by`.
+const terms = await start()
+const run = async (source, overrides = {}) => {
+  const response = await terms('check', {...check, level:2, inventory:['rw','rfl'], tactics:[source], ...overrides})
+  assert.equal(response.status, 200)
+  return response.json()
+}
+for (const source of [
+  'exact show x + z = y + z from by rw [h]',
+  'exact let p := h; by rw [p]',
+  'exact have p := h; by rw [p]',
+  'exact (suffices p : x + z = y + z from p; by rw [h])',
+  'exact match x with | _ => by rw [h]',
+  'exact calc\n  x + z = y + z := by rw [h]',
+]) {
+  const result = await run(source)
+  assert.equal(result.completed, true, `${source}: ${JSON.stringify(result.steps)}`)
+}
+for (const [source, diagnostic, overrides] of [
+  ['exact by show x + z = y + z; rw [h]', /tactic 'show' is not available/],
+  ['exact by calc x + z = y + z := by rw [h]', /tactic 'calc' is not available/],
+  ['exact show _ from by simp [h]', /tactic 'simp' is not available/],
+  ['exact show _ from sorry', /uses `sorry`/],
+  ['exact show _ from by exact h', /Type mismatch/],
+  // `have` is explicitly locked until level 2, even when used in a term.
+  ['exact have p := h; by rw [p, g]', /not unlocked the tactic 'have'/, {level:1, inventory:['exact']}],
+]) {
+  const result = await run(source, overrides)
+  assert.equal(result.completed, false, source)
+  assert.match(result.steps.flatMap(s => s.diagnostics.map(d => d.message)).join('\n'), diagnostic, source)
+}
+assert.equal((await terms('stop')).status, 200)
+console.log('Lean proof terms, nested diagnostics and strict tactic restrictions passed')

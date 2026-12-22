@@ -8,31 +8,39 @@ namespace GameServer
 
 open Lean Meta Elab Command
 
+/-- These tokens also occur in ordinary proof terms, e.g. `exact show P from h`.
+Do not whitelist their spelling globally: `show P` in tactic position is a
+separate operation. Only the immediate atom is exempt, not its subproofs. -/
+private def proofTermKeyword (parent : SyntaxNodeKind) (word : String) : Bool :=
+  match word with
+  | "show" => parent == ``Lean.Parser.Term.show
+  | "from" => parent == ``Lean.Parser.Term.fromTerm
+  | "let" => parent == ``Lean.Parser.Term.let
+  | "have" => parent == ``Lean.Parser.Term.have
+  | "suffices" => parent == ``Lean.Parser.Term.suffices
+  | "match" => parent == ``Lean.Parser.Term.match
+  | "calc" => parent == ``Lean.calc
+  | _ => false
 
--- TODO: use HashSet for allowed tactics?
-/--
-Find all tactics in syntax object that are forbidden according to a
-set `allowed` of allowed tactics.
--/
+/-- Check tactic and theorem use against the current level and player inventory. -/
 partial def findForbiddenTactics
-    (levelInfo : LevelInfo) (inventory : List String) (difficulty : Nat) (stx : Syntax) : CommandElabM Unit := do
+    (levelInfo : LevelInfo) (inventory : List String) (difficulty : Nat) (stx : Syntax)
+    (parent : SyntaxNodeKind := .anonymous) : CommandElabM Unit := do
   -- Parse the syntax object and look for tactics and declarations.
   match stx with
   | .missing => return ()
-  | .node _info _kind args =>
+  | .node _info kind args =>
     -- Go inside a node.
     for arg in args do
-      findForbiddenTactics levelInfo inventory difficulty arg
+      findForbiddenTactics levelInfo inventory difficulty arg kind
   | .atom _ val =>
-    -- Atoms might be tactic names or other keywords.
-    -- Note: We whitelisted known keywords because we cannot
-    -- distinguish keywords from tactic names.
     let allowed := GameServer.ALLOWED_KEYWORDS
     -- Ignore syntax elements that do not start with a letter or are listed above.
     if 0 < val.length ∧ val.toList[0]!.isAlpha ∧ not (allowed.contains val) then
       match levelInfo.tactics.find? (·.name.toString == val) with
       | none =>
-        -- Tactic will never be introduced in the game.
+        -- Respect explicit level restrictions in the `some` branch below.
+        if proofTermKeyword parent val then return
         match inventory.find? (· == val) with
         | some _ =>
           -- Tactic is in the inventory, allow it.
