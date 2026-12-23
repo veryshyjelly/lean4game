@@ -10,3 +10,6 @@ docker run --rm --network none --read-only --tmpfs /tmp:exec \
 docker run --rm --network none --read-only --tmpfs /tmp:exec \
   -v "$RUNNER_TEMP/player/kit:/opt/lean4game:ro" \
   -v "$PWD/deploy/public/test.sh:/test.sh:ro" debian:bookworm-slim sh /test.sh
+docker run --rm --network none --read-only --tmpfs /tmp:exec \
+  -v "$RUNNER_TEMP/player/kit:/opt/lean4game:ro" \
+  -v "$PWD/deploy/public/test-setup.sh:/test.sh:ro" node:26-trixie-slim sh /test.sh

@@ -9,6 +9,10 @@ case $(uname -s) in
 esac
 extension="$data/extensions/installed/lean4game"
 if [ -e "$extension" ] || [ -L "$extension" ]; then
+  if [ "${1-}" = --if-missing ]; then
+    echo "Keeping existing Zed extension: $extension"
+    exit 0
+  fi
   echo "Quit Zed and move the old extension outside installed/ first: $extension" >&2
   exit 1
 fi

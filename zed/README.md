@@ -5,6 +5,9 @@ use the LeanGame language. The extension supplies lexical highlighting and
 starts the [companion](../cli/README.md) over stdio. Lean runs on the
 game server. **Unsaved edits to registered proof files are sent there.**
 
+The [one-line Docker installer](../README.md#play-locally) includes this extension.
+If you used it, restart Zed and skip to [playing](#play-and-check-the-installation).
+
 ## Install from GitHub Releases
 
 Already installed the [CLI](../cli/README.md#install)? Quit Zed. Download
@@ -16,7 +19,7 @@ needed. Restart Zed with `lean4game` on PATH. If you used the combined kit's
 
 ## Install from the image
 
-Start the [local server](../README.md#play-locally). Quit Zed and run the
+Start the [local server manually](../README.md#manual-installation). Quit Zed and run the
 following **once** on the host (skip this if you already used `--zed`):
 
 ```sh
