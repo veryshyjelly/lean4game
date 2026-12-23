@@ -8,8 +8,10 @@ and automatic startup, see the [Zed extension](../zed/README.md).
 
 ## Install
 
-Follow the [quick start](../README.md#play-locally) to run the local server and
-install the combined kit. For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
+Use the [one-line installer](../README.md#play-locally) to start the local server
+and install the CLI and Zed extension. Add `--no-zed` as shown there to skip Zed.
+
+For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
 (Apple Silicon) or `lean4game-linux-arm64.tar.gz` (Linux ARM64 glibc) from
 [GitHub Releases](https://github.com/veryshyjelly/lean4game/releases/latest).
 Check `SHA256SUMS`, extract the archive to a fresh directory, then run

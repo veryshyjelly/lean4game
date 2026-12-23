@@ -9,49 +9,34 @@ https://github.com/user-attachments/assets/734ee1b2-f0f9-431a-95f2-4a5555c83c6b
 
 ## Play locally
 
-You need **Docker** and an editor. The image includes Lean and the [bundled games](https://github.com/veryshyjelly/lean4game/tree/main/catalog). No
-source checkout, account or separate Lean installation is required. You run the
-checker on your own computer. The terminal and editor share the same session.
-
-- **Platforms:** Apple Silicon (macOS 13+, native terminal) or ARM64 Linux with glibc. No Intel/AMD, Rosetta or Windows build yet. The Mac binary is ad-hoc signed, not notarized.
-- **Editor:** [Zed](https://zed.dev/download) is optional. On macOS, run **zed: install cli** in Zed's command palette so `lean4game open` can launch it. Quit Zed before installing the extension.
-
-### 1. Start the game server
+Start **Docker** on an Apple Silicon Mac (macOS 13+, native terminal) or
+ARM64 Linux with glibc. Quit Zed if it’s running. Paste this into your terminal:
 
 ```sh
-docker pull veryshyjelly/lean4game:latest
-docker run -d --name lean4game --init --read-only --tmpfs /tmp \
-  -p 127.0.0.1:8000:8000 --cap-drop=ALL \
-  --security-opt no-new-privileges=true --security-opt seccomp=unconfined \
-  veryshyjelly/lean4game:latest
+docker run --rm --pull=always veryshyjelly/lean4game cat /opt/lean4game/setup.sh | sh
 ```
 
-The first download is several GB. This is an API, not a website. The port is
-bound to **this computer only**. Don't expose it to your network. Docker’s outer
-seccomp filter is relaxed for Bubblewrap's user namespaces; the proof checker
-still runs sandboxed as a non-root user. See troubleshooting below for Linux
-hosts with AppArmor.
+This pulls the [public image](https://hub.docker.com/r/veryshyjelly/lean4game)
+(several GB) and runs its [setup script](https://github.com/veryshyjelly/lean4game/blob/main/deploy/public/setup.sh)
+on your computer. It starts a local proof checker on `127.0.0.1:8000`, checks
+Lean’s sandbox and game catalog, and installs the matching CLI, language server
+and Zed extension. No account, source checkout or separate Lean install needed.
 
-### 2. Install the CLI and Zed extension
+- **Open a new terminal** after installation. If needed, setup adds `~/.local/bin`
+  to your Bash or Zsh startup file. For another shell, add that directory to PATH.
+- **Zed is optional.** To skip the extension, replace `| sh` with `| sh -s -- --no-zed`.
+  Add `--no-path` to skip shell profile changes. Existing extensions, server
+  settings and proof files are left alone.
+- **Other platforms:** no Intel/AMD, Rosetta or Windows build yet. The Mac
+  binary is ad-hoc signed, not notarized.
 
-The running container already has the matching installers. Run this in a
-**host terminal** with Zed closed. For CLI only, omit `--zed`.
+Prefer to run the [manual steps](#manual-installation) or use a
+[standalone download](#standalone-downloads)?
 
-```sh
-kit=$(mktemp -d)
-docker cp lean4game:/opt/lean4game/. "$kit/"
-sh "$kit/install.sh" --zed
-export PATH="$HOME/.local/bin:$PATH"
-lean4game ls
-```
+### Solve your first level
 
-`ls` should list the bundled IDs, including `nng4`. Keep the `export PATH` line in
-your shell profile so Zed can find the language server after restarting. You
-don't need to build an extension or install one from the marketplace.
-
-Prefer a standalone download? [Get the CLI or extension from GitHub Releases](#standalone-downloads).
-
-### 3. Solve your first level
+If you use [Zed](https://zed.dev/download) on macOS, run **zed: install cli**
+in its command palette so the following command can launch it:
 
 ```sh
 lean4game open nng4
@@ -86,13 +71,51 @@ lean4game open nng4          # resume, then run lean4game in the game terminal
 
 Proofs and progress live on the host under `~/Lean4GameProofs` by default.
 Keep that folder and `~/.lean4game` (workspace trust records). Replacing the
-container does not remove either. To upgrade, close the terminal player and
-Zed, run `docker stop lean4game && docker rm lean4game`, move the old extension
-out of `installed/` and repeat steps 1–2. The installer won't overwrite an
-existing extension. Its location is:
+container does not remove either. Repeating the one-liner reuses a server it
+created from the same image. It never replaces an older or manually created container.
+
+To upgrade, close the terminal player and Zed. If `lean4game` is your local game
+container, run `docker stop lean4game && docker rm lean4game`. Move the old
+extension outside `installed/` if you want to upgrade it, then rerun the
+[one-liner](#play-locally). The extension lives at:
 
 - macOS: `~/Library/Application Support/Zed/extensions/installed/lean4game`
 - Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/zed/extensions/installed/lean4game`
+
+### Manual installation
+
+Start the server:
+
+```sh
+docker pull veryshyjelly/lean4game:latest
+docker run -d --name lean4game --init --read-only --tmpfs /tmp \
+  -p 127.0.0.1:8000:8000 --cap-drop=ALL \
+  --security-opt no-new-privileges=true --security-opt seccomp=unconfined \
+  veryshyjelly/lean4game:latest
+```
+
+The first download is several GB. This is an API, not a website. The port is
+bound to **this computer only**. Don't expose it to your network. Docker’s outer
+seccomp filter is relaxed for Bubblewrap's user namespaces; the proof checker
+still runs sandboxed as a non-root user. See troubleshooting below for Linux
+hosts with AppArmor.
+
+The running container already has the matching installers. Run this in a
+**host terminal** with Zed closed. For CLI only, omit `--zed`.
+
+```sh
+kit=$(mktemp -d)
+docker cp lean4game:/opt/lean4game/. "$kit/"
+sh "$kit/install.sh" --zed
+export PATH="$HOME/.local/bin:$PATH"
+lean4game ls
+```
+
+`ls` should list the bundled IDs, including `nng4`. Keep the `export PATH` line in
+your shell profile so Zed can find the language server after restarting. You
+don't need to build an extension or install one from the marketplace.
+
+[Solve your first level](#solve-your-first-level).
 
 ### Standalone downloads
 

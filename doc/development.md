@@ -175,6 +175,11 @@ It checks that main still points at that commit before updating Latest. No
 write permissions are granted to PRs. Release notes include the full Docker
 tag; clients and server should be upgraded together.
 
+The public image includes `deploy/public/setup.sh`. Docker prints the script;
+the host shell runs it, so the server never needs the Docker socket or access
+to the player’s home. `deploy/public/check-kit.sh` tests the piped script in
+an isolated Linux home with a Docker stub and a loopback catalog.
+
 `deploy/public/kit.sh` selects tracked corresponding source, licenses and build
 files with `git archive`. **Everything in that allowlist becomes public**, as
 do the original image layers. Review both before merging. The cross-build
@@ -188,6 +193,9 @@ bash deploy/public/kit.sh "$out/kit"
 docker run --rm --network none --read-only --tmpfs /tmp:exec \
   -v "$out/kit:/opt/lean4game:ro" -v "$PWD/deploy/public/test.sh:/test.sh:ro" \
   debian:bookworm-slim sh /test.sh
+docker run --rm --network none --read-only --tmpfs /tmp:exec \
+  -v "$out/kit:/opt/lean4game:ro" -v "$PWD/deploy/public/test-setup.sh:/test.sh:ro" \
+  node:26-trixie-slim sh /test.sh
 ```
 
 `DOCKERHUB_TOKEN` must allow pushes and metadata edits on the public
