@@ -3,7 +3,7 @@
 **Learn Lean 4 by solving small proofs in your editor.** Write a tactic, see what
 changed in the terminal, and unlock the next level when Lean checks your proof.
 
-https://github.com/user-attachments/assets/734ee1b2-f0f9-431a-95f2-4a5555c83c6b
+[![Which zero goes first? A 44-second Lean proof in Zed and the terminal](doc/media/intro.webp)](doc/media/intro.mp4)
 
 [Quick start](#play-locally) · [Intro transcript](doc/media/README.md) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
