@@ -1,9 +1,9 @@
 # Lean4Game
 
-**Learn Lean 4 by solving small proofs in your editor.** Write a tactic, see what
+**Learn Lean 4 by writing proofs in your editor.** Try a tactic, see what
 changed in the terminal, and unlock the next level when Lean checks your proof.
 
-[![Which zero goes first? A 44-second Lean proof in Zed and the terminal](doc/media/intro.webp)](doc/media/intro.mp4)
+[![Resonance: two clocks, one proof of the Chinese Remainder Theorem in Lean (60 seconds)](doc/media/intro.webp)](doc/media/intro.mp4)
 
 [Quick start](#play-locally) · [Intro transcript](doc/media/README.md) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
