@@ -37,6 +37,7 @@ editor.stdout.on('data', bytes => {
     const msg = JSON.parse(buffer.toString('utf8', i + 4, end))
     buffer = buffer.subarray(end)
     if (msg.method === 'textDocument/publishDiagnostics') results.push(msg.params)
+    else if (msg.method === 'lean4game/proofState') states.push(msg.params)
     else if (msg.method === 'window/showMessage') assert.fail(msg.params.message)
     else if (msg.method === 'workspace/semanticTokens/refresh') {
       refreshes++
@@ -49,7 +50,7 @@ editor.stdout.on('data', bytes => {
 })
 const timeout=setTimeout(()=>{editor.kill();terminal?.kill();process.exit(1)},40000)
 let terminal
-const results=[]
+const results=[], states=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
 const until=async fn=>{while(!fn())await new Promise(resolve=>setTimeout(resolve,15))}
 const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
@@ -124,7 +125,7 @@ try {
   const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{
     textDocument:{completion:{completionItem:{snippetSupport:true}}},
     workspace:{semanticTokens:{refreshSupport:true}},
-    experimental: aliases ? {lean4gameSpaceAliases:true} : undefined,
+    experimental: aliases ? {lean4gameSpaceAliases:true, lean4gameProof:true} : undefined,
   }})
   if (!aliases) assert.equal(capabilities.experimental, undefined)
   assert.equal(capabilities.documentHighlightProvider, true)
@@ -136,6 +137,20 @@ try {
   await until(()=>results.some(r=>r.version===1) && refreshes===1)
   assert.deepEqual((await tokens()).data,[0,0,2,0,0,1,0,2,0,0])
   assert.equal(progress().completed,false)
+  if (aliases) {
+    assert.equal(capabilities.experimental.lean4gameProof,true)
+    const goal = version => rpc.sendRequest('lean4game/goal', {
+      textDocument:{uri,version},position:{line:1,character:0},
+    })
+    assert.deepEqual(await goal(1), {version:1,target:'x + x = 4'})
+    assert.equal(await goal(0), null, 'stale document version')
+    const state = states.at(-1)
+    assert.equal(state.uri,uri)
+    assert.equal(state.version,1)
+    assert.equal(state.solved,true)
+    assert.equal(state.remaining,0)
+    assert.equal(state.unsaved,true)
+  } else assert.deepEqual(states, [])
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)
   await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))

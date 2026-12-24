@@ -108,6 +108,7 @@ require('lean4game').setup({
   cli = 'lean4game',   -- or an absolute path to the executable
   layout = 'auto',     -- 'right' or 'bottom' to force a split direction
   auto_dock = true,    -- false to wait for :LeanGame
+  inline_goals = true, -- preview the goal on the cursor line
   unicode = true,      -- false to disable symbol expansion on Space
   keymaps = true,      -- false to disable all mappings, including Space
 })
@@ -116,7 +117,10 @@ require('lean4game').setup({
 `lean4game open nng4 --editor nvim` still starts a new Neovim session using
 the same plugin, even if you haven't put it on your runtime path.
 
-Edit in the proof pane. The dock follows your cursor and active proof.
+Edit in the proof pane. Inline text shows the goal **before** the tactic at
+your cursor, or the current target off a tactic. It uses the same replay as
+the dock, even with `auto_dock = false`. `:LeanGame inline` toggles previews
+in this buffer. Moving the cursor does not send another proof check.
 In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
 or `≤`. Expansion is local, leaves the space in place, and respects existing
 Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
@@ -133,6 +137,7 @@ These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 
 | Keys | Action |
 | --- | --- |
+| `\gi` | Toggle inline goals |
 | `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
 | `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
 | `\gn` / `\gp` | Next / previous level |

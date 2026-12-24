@@ -1,0 +1,91 @@
+-- Buffer-local view of the last check. Neither moving nor drawing runs Lean.
+local api = vim.api
+local modern = vim.fn.has('nvim-0.11') == 1
+local namespace = api.nvim_create_namespace('lean4game.goals')
+local views = {}
+local View = {}
+View.__index = View
+
+function View:request(method, params, callback)
+  local function handle(err, result)
+    if views[self.buf] ~= self then return end
+    if err then return vim.notify(err.message, vim.log.levels.WARN) end
+    if callback then callback(result) end
+  end
+  if modern then self.client:request(method, params, handle, self.buf)
+  else self.client.request(method, params, handle, self.buf) end
+end
+
+function View:clear()
+  self.generation = self.generation + 1
+  api.nvim_buf_clear_namespace(self.buf, namespace, 0, -1)
+end
+
+function View:cursor()
+  local buf = self.buf
+  self:clear()
+  local ticket = self.generation
+  local function current()
+    return self.generation == ticket and buf == api.nvim_get_current_buf()
+      and vim.lsp.buf_is_attached(buf, self.client.id)
+  end
+  vim.defer_fn(function()
+    if not current() then return end
+    local params = vim.lsp.util.make_position_params(0, 'utf-16')
+    local state = self.state
+    if not self.inline or not state or state.checking or state.error then
+      -- Older CLIs and disabled previews still drive the terminal inspector.
+      if self.client.server_capabilities.documentHighlightProvider then
+        self:request('textDocument/documentHighlight', params)
+      end
+      return
+    end
+    params.textDocument.version = state.version
+    self:request('lean4game/goal', params, function(result)
+      if not current() or not result or result.version ~= vim.lsp.util.buf_versions[buf] then return end
+      local text, hl
+      if type(result.target) == 'string' then
+        text, hl = '⊢ ' .. result.target:gsub('%s+', ' '), 'DiagnosticVirtualTextHint'
+      elseif state.solved then
+        text, hl = '✓ No goals', 'DiagnosticOk'
+      else
+        return
+      end
+      api.nvim_buf_set_extmark(buf, namespace, params.position.line, 0, {
+        virt_text = { { text, hl } }, virt_text_pos = 'eol', priority = 50,
+      })
+    end)
+  end, 90)
+end
+
+local function update(_, state, ctx)
+  for buf, view in pairs(views) do
+    if ctx.client_id == view.client.id and state.uri == view.uri and state.version == vim.lsp.util.buf_versions[buf] then
+      view.state = state
+      view:cursor()
+      return
+    end
+  end
+end
+
+local function attach(client, buf, group, opts)
+  local view = setmetatable({
+    buf = buf, uri = vim.uri_from_bufnr(buf), client = client, generation = 0, inline = opts.inline_goals,
+  }, View)
+  views[buf] = view
+  api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'BufEnter', 'TextChanged', 'TextChangedI', 'TextChangedP' }, {
+    group = group, buffer = buf, callback = function() view:cursor() end,
+  })
+  api.nvim_create_autocmd({ 'LspDetach', 'BufWipeout' }, {
+    group = group, buffer = buf, callback = function(ev)
+      if ev.event == 'LspDetach' and ev.data.client_id ~= client.id then return end
+      view:clear()
+      views[buf] = nil
+      api.nvim_clear_autocmds({ group = group, buffer = buf })
+    end,
+  })
+  view:cursor()
+  return view
+end
+
+return { attach = attach, update = update }

@@ -1,11 +1,12 @@
 local api = vim.api
 local dock = require('lean4game.dock')
+local proof = require('lean4game.proof')
 local modern = vim.fn.has('nvim-0.11') == 1
 local Session = {}
 Session.__index = Session
 
 local keys = {
-  d = 'dock', t = 'toggle', ['1'] = 'goals', ['2'] = 'inventory', ['3'] = 'map', ['4'] = 'guide',
+  i = 'inline', d = 'dock', t = 'toggle', ['1'] = 'goals', ['2'] = 'inventory', ['3'] = 'map', ['4'] = 'guide',
   n = 'next', p = 'previous', h = 'hint', o = 'outline', a = 'pin', r = 'retry',
 }
 local actions = vim.tbl_values(keys)
@@ -62,13 +63,6 @@ function Session:attach(client, buf)
       end
     end)
   end
-  local function report(err)
-    if err then vim.notify(err.message, vim.log.levels.WARN) end
-  end
-  local function request(method, params)
-    if modern then client:request(method, params, report, buf)
-    else client.request(method, params, report, buf) end
-  end
   -- Scope callbacks to this proof and replace them on an LSP restart.
   local group = api.nvim_create_augroup('Lean4GameProof' .. buf, { clear = true })
   api.nvim_create_autocmd('BufEnter', {
@@ -80,34 +74,22 @@ function Session:attach(client, buf)
       else client.notify('lean4game/didFocus', params) end
     end,
   })
-  -- Inspect replay frames only after movement settles. No hover or proof check.
-  if client.server_capabilities.documentHighlightProvider then
-    local generation = 0
-    local function cursor()
-      generation = generation + 1
-      local ticket = generation
-      vim.defer_fn(function()
-        if ticket == generation and buf == api.nvim_get_current_buf() and vim.lsp.buf_is_attached(buf, client.id) then
-          request('textDocument/documentHighlight', vim.lsp.util.make_position_params(0, 'utf-16'))
-        end
-      end, 100)
-    end
-    api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'BufEnter', 'TextChanged', 'TextChangedI' }, {
-      group = group, buffer = buf, callback = cursor,
-    })
-    cursor()
-  end
+  local view = proof.attach(client, buf, group, self.opts)
   local aliases = vim.tbl_get(client.server_capabilities, 'experimental', 'lean4gameSpaceAliases')
   if aliases then symbol_input(buf, aliases) end
   vim.bo[buf].omnifunc = 'v:lua.vim.lsp.omnifunc'
   local function action(name)
     self.proof_win = api.nvim_get_current_win()
     if name == '' or name == 'dock' then return dock.open(self, true) end
+    if name == 'inline' then
+      view.inline = not view.inline
+      return view:cursor()
+    end
     if name == 'toggle' then return dock.toggle(self) end
     if not vim.tbl_contains(actions, name) then return vim.notify('Unknown Lean4Game action: ' .. name) end
     if not self.terminal then return vim.notify('Open the dock with :LeanGame first') end
     if not dock.visible(self) then dock.open(self, false) end
-    request('workspace/executeCommand', { command = 'lean4game.' .. name })
+    view:request('workspace/executeCommand', { command = 'lean4game.' .. name })
   end
   api.nvim_buf_create_user_command(buf, 'LeanGame', function(cmd) action(cmd.args) end, {
     nargs = '?', desc = 'Focus the game dock or send an action',
@@ -140,14 +122,16 @@ local function new(root, cli, opts)
   local session = setmetatable({ root = root, cli = cli, opts = opts }, Session)
   local capabilities = vim.lsp.protocol.make_client_capabilities()
   capabilities.window.showDocument = { support = true }
+  capabilities.experimental = { lean4gameProof = true }
   if opts.unicode and opts.keymaps then
-    capabilities.experimental = { lean4gameSpaceAliases = true }
+    capabilities.experimental.lean4gameSpaceAliases = true
   end
   session.config = {
     name = 'lean4game', root_dir = root, cmd = { cli, 'lsp', root },
     capabilities = capabilities,
     on_attach = function(client, buf) session:attach(client, buf) end,
     handlers = {
+      ['lean4game/proofState'] = proof.update,
       ['window/showDocument'] = function(_, params)
         local path = vim.uri_to_fname(params.uri)
         if not session.proofs[path] then return { success = false } end

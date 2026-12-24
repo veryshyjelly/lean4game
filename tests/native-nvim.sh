@@ -34,3 +34,11 @@ run_plugin() {
 run_plugin
 run_plugin --cmd 'lua require("lean4game").setup({auto_dock=false,layout="bottom",keymaps=false})' \
   -- "$L4G_LIBRARY/testgame/HelloWorld/01_proof_api_fixture.leangame"
+
+# Play entirely in Neovim, without starting the CLI terminal.
+export L4G_LIBRARY="$HOME/Native views #2"
+lean4game config --workspace "$L4G_LIBRARY"
+timeout 75 "$NVIM_BIN" --headless --clean --cmd 'set columns=142 lines=42 nohidden' \
+  --cmd 'set runtimepath^=/app/lean4game.nvim' \
+  --cmd 'lua require("lean4game").setup({ auto_dock = false })' \
+  --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-proof.lua'

@@ -2,7 +2,7 @@
 use crate::{
     api::Api,
     coordinator::{COMMANDS, Client},
-    highlighting, language,
+    goals, highlighting, language,
     player::Checked,
     workspace::{Workspace, question},
 };
@@ -22,6 +22,37 @@ struct Doc {
     text: String,
     checked: Option<Checked>,
 }
+// Only opted-in clients receive game state. Keep replay frames, proof text and
+// progress in the CLI; the editor only needs the summary and one cursor target.
+async fn proof_state(out: &mut Stdout, doc: &Doc, event: &Value) -> Result<()> {
+    let mut params = json!({"uri":doc.uri, "version":doc.version});
+    if let Some(error) = event["error"].as_str() {
+        params["error"] = error.into();
+    } else if event["checked"].is_null() {
+        params["checking"] = true.into();
+    } else if let Some(c) = &doc.checked {
+        params["world"] = json!(c.file.world);
+        params["level"] = c.file.level.into();
+        params["remaining"] = c.result.current().map_or(0, |(_, s)| s.goals.len()).into();
+        params["solved"] = c.result.solved().into();
+        params["unsaved"] = c.unsaved.into();
+    }
+    lsp::write(
+        out,
+        &json!({"jsonrpc":"2.0","method":"lean4game/proofState","params":params}),
+    )
+    .await
+}
+
+fn target(doc: &Doc, point: lean4game_core::Point) -> Value {
+    // Completion can use the previous check during typing; a goal cannot.
+    let Some(c) = doc.checked.as_ref().filter(|c| c.text == doc.text) else {
+        return Value::Null;
+    };
+    let goal = goals::local_goal(c, point).or_else(|| c.result.current()?.1.goals.first());
+    json!({"version":doc.version, "target":goal.map(|g| &g.ty)})
+}
+
 async fn publish(out: &mut Stdout, doc: &Doc, clear: bool) -> Result<()> {
     let mut diagnostics = vec![];
     if !clear && let Some(c) = &doc.checked {
@@ -135,6 +166,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     });
     let mut out = tokio::io::stdout();
     let mut docs = HashMap::<String, Doc>::new();
+    let mut proof_updates = false;
     let mut snippets = false;
     let mut show = false;
     let mut refresh = false;
@@ -149,6 +181,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     *ws=ws.reload()?;
                     for doc in docs.values_mut() {
                         doc.checked=None;
+                        if proof_updates {proof_state(&mut out, doc, &v).await?;}
                         publish(&mut out,doc,true).await?;
                     }
                     if refresh {refresh_tokens(&mut out, &mut serial).await?;}
@@ -158,13 +191,18 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 if show && let Some(f)=v["show"].as_str() && let Ok(uri)=Url::from_file_path(ws.root.join(f)){
                     serial+=1;lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":serial,"method":"window/showDocument","params":{"uri":uri.as_str(),"takeFocus":true}})).await?;
                 }
-                if let Some(doc)=v["path"].as_str().and_then(|path|docs.get_mut(path)) && v["version"]==doc.version && !v["checked"].is_null(){
+                if let Some(doc)=v["path"].as_str().and_then(|path|docs.get_mut(path)) && v["version"]==doc.version {
+                    if v["checked"].is_null() {
+                        if proof_updates {proof_state(&mut out, doc, &v).await?;}
+                        continue;
+                    }
                     let next = serde_json::from_value(v["checked"].clone())?;
                     // Zed may have requested tokens before the first check returned.
                     let changed = refresh && doc.checked.as_ref().is_none_or(|prev|
                         highlighting::tactics(prev) != highlighting::tactics(&next));
                     doc.checked=Some(next);
                     publish(&mut out,doc,false).await?;
+                    if proof_updates {proof_state(&mut out, doc, &v).await?;}
                     if changed {refresh_tokens(&mut out, &mut serial).await?;}
                 }
                 continue
@@ -204,6 +242,10 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 if caps["experimental"]["lean4gameSpaceAliases"] == true {
                     response["capabilities"]["experimental"] =
                         json!({"lean4gameSpaceAliases": language::space_aliases()});
+                }
+                proof_updates = caps["experimental"]["lean4gameProof"] == true;
+                if proof_updates {
+                    response["capabilities"]["experimental"]["lean4gameProof"] = true.into();
                 }
                 response
             }
@@ -294,19 +336,26 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
             }
             // Zed asks for document highlights at the selection head. This is a
             // best-effort cursor signal; don't highlight unrelated occurrences.
-            "textDocument/documentHighlight" => {
-                if client.cursor_support
-                    && let Some(path) = file
+            "textDocument/documentHighlight" | "lean4game/goal" => {
+                let preview = method == "lean4game/goal";
+                let mut result = if preview { Value::Null } else { json!([]) };
+                if let Some(path) = file
                     && let Some(doc) = docs.get(&path).filter(|d| d.uri == uri)
+                    && (!preview || (proof_updates && td["version"] == doc.version))
                     && let Some(line) = p["position"]["line"].as_u64()
                     && let Some(col) = p["position"]["character"].as_u64()
                     && language::cursor(&doc.text, line as usize, col as usize).is_some()
                 {
-                    client
-                        .send(json!({"path":path,"version":doc.version,"cursor":[line,col]}))
-                        .await?;
+                    if client.cursor_support {
+                        client
+                            .send(json!({"path":path,"version":doc.version,"cursor":[line,col]}))
+                            .await?;
+                    }
+                    if preview {
+                        result = target(doc, (line as usize, col as usize));
+                    }
                 }
-                json!([])
+                result
             }
             "textDocument/hover"
             | "textDocument/completion"

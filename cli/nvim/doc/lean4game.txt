@@ -10,6 +10,7 @@ it to 'runtimepath' in init.lua before using the optional setup function: >lua
     cli = 'lean4game',      -- or an absolute executable path
     layout = 'auto',        -- 'right', 'bottom', or auto at 105 columns
     auto_dock = true,       -- false: wait for :LeanGame
+    inline_goals = true,    -- preview the goal at the cursor
     unicode = true,         -- expand exact Lean aliases on Space
     keymaps = true,         -- false: use commands instead of the mappings
   })
@@ -30,6 +31,7 @@ for the default workspace and server. Ordinary .lean files are not attached.
 
 Default normal-mode mappings in proof buffers (see <LocalLeader>):
 
+  <LocalLeader>gi    inline       Toggle inline goal previews
   <LocalLeader>gd    dock         Focus the terminal
   <LocalLeader>gt    toggle       Hide/show the dock without stopping it
   <LocalLeader>g1    goals        Show goals at the cursor
@@ -42,6 +44,10 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>go    outline      Toggle the proof outline
   <LocalLeader>ga    pin          Pin or clear a goal snapshot
   <LocalLeader>gr    retry        Retry a failed check
+
+The inline preview shows the target before the tactic at the cursor, or
+the current target outside tactics. It uses the last check of this buffer,
+even without the terminal. No proof checks are made on cursor movement.
 
 In Insert mode, type a Lean abbreviation such as \forall, \N or \<= and
 press Space to expand it. Unknown abbreviations stay literal. No mapping is
