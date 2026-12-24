@@ -30,12 +30,9 @@ def TraceCache.addStep (cache : TraceCache) (ci : ContextInfo) (id : MVarId) (go
 private def TraceCache.find? (cache : TraceCache) (ci : ContextInfo) (id : MVarId) :
     Option TraceEntry := do
   let (prev, entry) ← cache.entries[id]?
-  -- An assignment can change the presentation of a surviving goal. Require
-  -- identical inputs to ContextInfo.runMetaM, not just the same MVarId. Both
-  -- snapshots are live; losing pointer sharing only costs a cache miss.
-  guard (unsafe ptrEq prev.mctx ci.mctx && ptrEq prev.env ci.env &&
-    ptrEq prev.options ci.options && ptrEq prev.ngen ci.ngen &&
-    ptrEq prev.openDecls ci.openDecls && prev.currNamespace == ci.currNamespace)
+  -- The goal itself can depend on assignments even if all its hypotheses are fixed.
+  guard (unsafe ptrEq prev.mctx ci.mctx)
+  guard (samePrinterContext prev.toCommandContextInfo ci.toCommandContextInfo)
   return entry
 
 private structure TraceBuilder where
@@ -43,6 +40,7 @@ private structure TraceBuilder where
   indices : Std.HashMap String Nat := {}
   bytes : Nat := 0
   cache : TraceCache
+  renderPlain : MVarId → MetaM InteractiveGoal
 
 /-- Different snapshots can still render identically. Intern by wire representation
     in first-use order and charge the byte budget only once per distinct goal. -/
@@ -71,7 +69,7 @@ private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List M
       continue
     let goal ← if let some (.checked goal) := cached then pure goal else
       ci.runMetaM {} do
-        return CheckGoal.ofInteractive (← goalToInteractive id (tagged := false)) #[]
+        return CheckGoal.ofInteractive (← b.renderPlain id) #[]
     let (idx, next) ← internGoal goal b
     b := { next with cache := next.cache.insert ci id (.recorded idx) }
     result := result.push idx
@@ -80,11 +78,13 @@ private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List M
 /-- Only original tactic nodes, not generated macro steps, punctuation or sequence
     wrappers. Positions use the same relative lines and UTF-16 columns as diagnostics. -/
 def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
-    (cache : TraceCache := {}) : RequestM ProofTrace := do
+    (cache : TraceCache := {})
+    (renderPlain : MVarId → MetaM InteractiveGoal := fun id => goalToInteractive id false) :
+    RequestM ProofTrace := do
   let relative := fun pos =>
     let p := text.utf8PosToLspPos pos
     (p.line - first, p.character)
-  let b ← tree.foldInfoM (init := ({ cache } : TraceBuilder)) fun ci info b => do
+  let b ← tree.foldInfoM (init := ({ cache, renderPlain } : TraceBuilder)) fun ci info b => do
     let .ofTacticInfo ti := info | return b
     let stx := ti.stx
     unless stx.getHeadInfo matches .original .. do return b

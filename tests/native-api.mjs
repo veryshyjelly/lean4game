@@ -130,14 +130,31 @@ assert.deepEqual(at(4,8).after,[])
 assert.ok(goals[at(5,6).before[0]].hyps.some(h => h.names.includes('p')))
 assert.equal(frames.filter(f => f.start[0] === 6).length,1)
 assert.ok(goals.every(g => !g.hints.length))
-// The second goal survives the first bullet, but assigning the witness changes
-// its type. The earlier frame must still show the unassigned metavariable.
-const witness = await run('have p : ∃ n : Nat, n = x := by\n  refine ⟨?_, ?_⟩\n  · exact x\n  · rfl',
-  {difficulty:0, trace:true, hovers:false})
-const refine = witness.trace.frames.find(f => f.start[0] === 1)
-const refl = witness.trace.frames.find(f => f.start[0] === 3 && f.start[1] === 6)
-assert.match(witness.trace.goals[refine.after[1]].type, /^\?.+ = x$/)
-assert.equal(witness.trace.goals[refl.before[0]].type, 'x = x')
+// Introduce hx while the witness is still unknown, then fill the witness.
+// The surviving goal and its local context have the same IDs, but both the
+// goal and hx must reflect the assignment without changing the earlier frame.
+const witness = await run(`have p : ∃ n : Nat, n = x → x = n := by
+  refine ⟨?_, ?_⟩
+  rotate_left
+  intro hx
+  rotate_left
+  exact x
+  exact hx`, {difficulty:0, trace:true, hovers:false})
+const assign = witness.trace.frames.find(f => f.start[0] === 5)
+const before = witness.trace.goals[assign.before[1]]
+const after = witness.trace.goals[assign.after[0]]
+assert.match(before.type, /^x = \?.+$/)
+assert.match(before.hyps.at(-1).type, /^\?.+ = x$/)
+assert.deepEqual(after.hyps.at(-1).names, ['hx'])
+assert.equal(after.hyps.at(-1).type, 'x = x')
+assert.equal(after.type, 'x = x')
+// Shadowing changes the displayed name and must not overwrite a prior value.
+const shadow = await run('', {difficulty:0, hovers:false, tactics:['let n := x', 'let n := y', 'rw [h]']})
+assert.equal(shadow.completed, true)
+const lets = shadow.steps[2].goals[0].hyps.slice(-2)
+assert.deepEqual(lets.map(h => h.value), ['x', 'y'])
+assert.notDeepEqual(lets[0].names, lets[1].names)
+assert.deepEqual(lets[1].names, ['n'])
 // Reusing one rendering cannot bypass the frame limit or change the verdict.
 const oversized = await run('skip\n'.repeat(512) + 'rw [h]', {difficulty:0, trace:true, hovers:false})
 assert.equal(oversized.completed, true)

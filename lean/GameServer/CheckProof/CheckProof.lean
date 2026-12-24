@@ -88,6 +88,8 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
       let mut traceCache : TraceCache := {}
+      let renderPlain ← mkPlainGoalRenderer
+      let render := if p.hovers then fun id => goalToInteractive id else renderPlain
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
         let lspPos := text.utf8PosToLspPos pos
@@ -118,7 +120,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
               let some level ← getLevel? levelId
                 | throwError "Level not found: {levelId.world} {levelId.level}"
               goalMVars.toArray.mapM fun goal => do
-                return (← goalToInteractive goal (tagged := p.hovers), ← findHints goal level)
+                return (← render goal, ← findHints goal level)
             for (goal, hints) in interactiveGoals do
               if p.hovers then
                 let (checkGoal, table) ←
@@ -142,7 +144,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       if p.trace then
         if let some snap := runner? then
           try
-            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache)
+            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache renderPlain)
           catch _ => pure ()
       return {
         trace, steps,
