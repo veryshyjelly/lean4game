@@ -89,7 +89,7 @@ impl Sessions {
                 .unwrap()
                 .get_mut(id)
                 .and_then(|s| s.pending.take());
-            let Some(job) = next else { continue };
+            let Some(mut job) = next else { continue };
             if job.reply.is_closed() {
                 continue;
             }
@@ -97,8 +97,9 @@ impl Sessions {
                 let _ = job.reply.send(Err(TIMEOUT));
                 continue;
             }
-            match timeout_at(job.deadline, lean.check(&job.check)).await {
-                Ok(Ok(value)) => {
+            match timeout_at(job.deadline, lean.check(&job.check, &mut job.reply)).await {
+                Ok(Ok(None)) => continue,
+                Ok(Ok(Some(value))) => {
                     let _ = job.reply.send(Ok(value));
                 }
                 Ok(Err(e)) => {

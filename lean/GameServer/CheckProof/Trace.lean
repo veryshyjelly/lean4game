@@ -119,6 +119,7 @@ def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
     let some rg := stx.getRange? | return b
     if rg.start < text.positions[first]! || rg.start >= rg.stop then return b
     if b.trace.frames.size >= maxTraceFrames then throw <| RequestError.internalError "Too many tactics to trace"
+    RequestM.checkCancelled
     let (before, b) ← recordState ci ti.mctxBefore ti.goalsBefore b
     let (after, b) ← recordState ci ti.mctxAfter ti.goalsAfter b
     let frame : TacticFrame := { start := relative rg.start, stop := relative rg.stop, before, after }

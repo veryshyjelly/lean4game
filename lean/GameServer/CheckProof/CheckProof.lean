@@ -92,6 +92,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       let render := if p.hovers then fun id => goalToInteractive id else renderPlain
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
+        checkCancelled
         let lspPos := text.utf8PosToLspPos pos
         let isLast := i + 1 == stepPositions.size
         -- the last step also gets everything after the last tactic, e.g. unsolved goals
@@ -145,7 +146,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         if let some snap := runner? then
           try
             trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache renderPlain)
-          catch _ => pure ()
+          catch _ => checkCancelled
       return {
         trace, steps,
         completed,
