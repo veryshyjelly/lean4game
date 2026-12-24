@@ -250,6 +250,18 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 docs.insert(path, doc);
                 continue;
             }
+            // Returning to an already-open proof sends neither didOpen nor didChange.
+            // Select that editor buffer without a disk save or a showDocument echo.
+            "lean4game/didFocus" => {
+                if let Some(path) = file
+                    && let Some(doc) = docs.get(&path).filter(|d| d.uri == uri)
+                {
+                    client
+                        .send(json!({"path":path,"activate":true,"version":doc.version}))
+                        .await?;
+                }
+                continue;
+            }
             "textDocument/didClose" | "textDocument/didSave" => {
                 let Some(path) = file else { continue };
                 if !docs.contains_key(&path) {

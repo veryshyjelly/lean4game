@@ -245,6 +245,15 @@ try {
     assert.deepEqual(updates().at(-1).diagnostics, [])
     assert.match(log, /⊢ y \+ z = z \+ y/)
     assert.doesNotMatch(log, /unsolved goals/)
+    // Switching open buffers must restore the unsaved revision, not the file on disk.
+    const focus = uri => rpc.sendNotification('lean4game/didFocus', {textDocument:{uri}})
+    log = ''
+    focus(uri)
+    await until(() => log.includes('HelloWorld · Level 1'))
+    log = ''
+    focus(nested)
+    await until(() => log.includes('⊢ y + z = z + y'))
+    assert.match(log, /Unsaved preview/)
     log = ''
     await rpc.sendNotification('textDocument/didChange', {
       textDocument:{uri:nested,version:3},contentChanges:[{text:proof('rw [h]')}],
@@ -286,6 +295,7 @@ try {
       log = ''
     }
     await expectPanel('exact h','⊢ x = y')
+    focus(nested) // Returning from the same proof's dock must not recheck.
     log = ''
     terminal.stdin.write('P')
     await expectPanel('PINNED')

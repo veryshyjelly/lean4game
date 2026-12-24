@@ -393,6 +393,15 @@ impl Room {
                 "Not the editor"
             );
             let path = m["path"].as_str().context("Missing path")?.to_owned();
+            if m["activate"] == true {
+                if path != self.active
+                    && let Some((version, _)) = self.buffers.get(&path)
+                    && m["version"] == *version
+                {
+                    self.select(ws, path, tx)?;
+                }
+                return Ok(());
+            }
             // Cursor messages are local view updates, never selections or edits. Keep the
             // latest point for pending checks and late terminals. Reserve queue room for results.
             if let Some(cursor) = m.get("cursor") {
