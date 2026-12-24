@@ -80,8 +80,11 @@ After 50 warm-up checks, this alternates successful and failed final rewrites
 with replay enabled. The first argument is the number of measured edits (default
 500). The second adds 0–510 `rw [Nat.add_comm]` steps to the unchanged prefix
 (default 0). Each swaps `x + x`, keeping the goal fixed while increasing the
-number of snapshots and replay frames. Each edit changes the document, and the
-script verifies the verdict, step and frame counts, and worker PID. CSV rows
+number of snapshots and replay frames. Each swap also matches the starting
+hint, so this workload measures repeated hint formatting as well as goal
+rendering. After timing the response, the script checks the hint text at each
+prefix step, the verdict and the step and frame counts. It also verifies that
+the worker PID stays the same. CSV rows
 show end-to-end p50/p95 latency for each batch of 50 edits and Linux memory
 samples for the Lean **file worker**, not the watchdog or the HTTP server.
 RSS includes memory-mapped libraries. PSS apportions shared pages; anonymous

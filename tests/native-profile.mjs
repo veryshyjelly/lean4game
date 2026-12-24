@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {spawn} from 'node:child_process'
 import {readdirSync, readFileSync} from 'node:fs'
 import {setTimeout as sleep} from 'node:timers/promises'
+import proof from './fixtures/proof.json' with {type:'json'}
 
 const edits = Number(process.argv[2] ?? 500)
 assert.ok(Number.isSafeInteger(edits) && edits > 0, 'Expected a positive edit count')
@@ -65,10 +66,13 @@ try {
       const p = await api(`${session}/check`, {
         world:'HelloWorld', level:1, difficulty:2, inventory:[], trace:true, tactics,
       })
+      const elapsed = performance.now()-start
       assert.equal(p.completed, solved)
       assert.equal(p.steps.length, tactics.length + 1)
       assert.equal(p.trace?.frames.length, tactics.length)
-      return performance.now()-start
+      // A faster run that skipped the repeated authored hint is not comparable.
+      for (let j=0; j<=swaps; j++) assert.equal(p.steps[j].goals[0].hints[0]?.text, proof.hint)
+      return elapsed
     }
     for (let i=-50; i<0; i++) await check(i)
     const pid = workerPid()
