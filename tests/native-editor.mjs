@@ -207,20 +207,32 @@ try {
     assert.deepEqual(diagnostic.range.start, {line:3,character:2})
     assert.match(diagnostic.message, /Type mismatch/)
     assert.match(log, /02_second_proof_fixture\.leangame:4:3: Type mismatch/)
+    // A valid rewrite in the last, unfinished `by` is work in progress. The
+    // editor should clear the squiggle and the terminal should show its result.
+    const draft = 'have g : x + z = z + y := by\n  rw [h]\n-- next step\n-- exact g'
     log = ''
     await rpc.sendNotification('textDocument/didChange', {
-      textDocument:{uri:nested,version:2},contentChanges:[{text:proof('rw [h]')}],
+      textDocument:{uri:nested,version:2},contentChanges:[{text:draft}],
+    })
+    const updates = () => results.filter(r => r.uri === nested && r.version === 2)
+    await until(() => log.includes('Incomplete') && updates().length >= 2)
+    assert.deepEqual(updates().at(-1).diagnostics, [])
+    assert.match(log, /⊢ y \+ z = z \+ y/)
+    assert.doesNotMatch(log, /unsolved goals/)
+    log = ''
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri:nested,version:3},contentChanges:[{text:proof('rw [h]')}],
     })
     await until(() => log.includes('Completed') && results.some(r =>
-      r.uri === nested && r.version === 2 && !r.diagnostics.length))
+      r.uri === nested && r.version === 3 && !r.diagnostics.length))
     // A completed proof still has distinct nested contexts. Attach a real dock
     // *after* the first highlight, as when Zed starts up before the terminal.
     const text = '-- Q\n\n  have g : x + z = y + z := by\n    have p : x = y := by\n      exact h\n\n    rw [p]\n  exact g\n'
     log = ''
     await rpc.sendNotification('textDocument/didChange', {
-      textDocument:{uri:nested,version:3},contentChanges:[{text}],
+      textDocument:{uri:nested,version:4},contentChanges:[{text}],
     })
-    await until(() => log.includes('Completed') && results.filter(r => r.uri === nested && r.version === 3 && !r.diagnostics.length).length === 2)
+    await until(() => log.includes('Completed') && results.filter(r => r.uri === nested && r.version === 4 && !r.diagnostics.length).length === 2)
     const move = async (line,character) => {
       assert.deepEqual(await rpc.sendRequest('textDocument/documentHighlight', {
         textDocument:{uri:nested},position:{line,character},

@@ -57,6 +57,14 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
             return ⟨lineStart.byteIdx + line.utf8ByteSize - tactic.utf8ByteSize⟩
         return text.positions[p.proofStartLine]!
 
+      let runner? := snaps.find? (·.endPos >= startPos)
+      -- Only a final Runner command can have a trailing draft. If parsing
+      -- stopped early, preserve the normal per-position diagnostics and goals.
+      let finalRunner? := runner?.filter (·.endPos == text.source.rawEndPos)
+      let tail? := finalRunner?.bind (·.stx.getTailPos?)
+      let pending? := finalRunner?.bind fun snap => pendingBy? snap text diags
+      let diags := pending?.map Prod.fst |>.getD diags
+
       -- The position after each step together with its tactic, without the indentation
       -- of its first line, which is also removed from the other lines.
       let stepPositions : Array (String.Pos.Raw × String) := Id.run do
@@ -92,7 +100,11 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
 
         let mut goals : Array CheckGoal := #[]
         if let some snap := snaps.find? (·.endPos >= pos) then
-          for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in snap.infoTree.goalsAt? text pos do
+          let atEnd := i > 0 && tail?.any (· ≤ pos)
+          let states := match atEnd, pending? with
+            | true, some (_, g) => [g]
+            | _, _ => snap.infoTree.goalsAt? text pos
+          for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in states do
             let ci := { ci with mctx := if useAfter then ti.mctxAfter else ti.mctxBefore }
             let goalMVars := if useAfter then ti.goalsAfter else ti.goalsBefore
             let interactiveGoals ← ci.runMetaM {} do
@@ -118,7 +130,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       -- change the proof verdict, diagnostics or hint accounting.
       let mut trace := none
       if p.trace then
-        if let some snap := snaps.find? (·.endPos >= startPos) then
+        if let some snap := runner? then
           try
             trace := some (← proofTrace snap.infoTree text p.proofStartLine)
           catch _ => pure ()

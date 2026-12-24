@@ -69,6 +69,46 @@ for (const [source, diagnostic, overrides] of [
   assert.equal(result.completed, false, source)
   assert.match(result.steps.flatMap(s => s.diagnostics.map(d => d.message)).join('\n'), diagnostic, source)
 }
+// An unfinished trailing `by` is a draft, not a solved outer proof or a
+// failed tactic. Comments preserve both the step count and the active state.
+const draft = 'have g : x + z = z + y := by\n  rw [h]'
+const commented = [draft, '-- next', '/- exact g -/']
+const open = await run('', {tactics:commented, trace:true, hovers:false})
+assert.equal(open.completed, false)
+assert.equal(open.completedWithWarnings, false)
+assert.deepEqual(open.steps.flatMap(s => s.diagnostics), [])
+assert.equal(open.steps.length, commented.length + 1)
+const active = open.steps[1].goals
+assert.deepEqual(active.map(g => g.type), ['y + z = z + y'])
+assert.ok(!active[0].hyps.some(h => h.names.includes('g')))
+for (const s of open.steps.slice(2)) assert.deepEqual(s.goals, active)
+const rewrite = open.trace.frames.find(f => f.start[0] === 1)
+assert.deepEqual(rewrite.after.map(i => open.trace.goals[i]), active)
+const nestedDraft = await run('have p : x = y := by\n  have q : y = x := by')
+assert.deepEqual(nestedDraft.steps.flatMap(s => s.diagnostics), [])
+assert.equal(nestedDraft.steps.at(-1).goals[0].type, 'y = x')
+assert.ok(nestedDraft.steps.at(-1).goals[0].typeWithHover)
+// Even when Lean's recovery closes the outer goal, no completion is awarded.
+const unfinished = await run('exact by')
+assert.equal(unfinished.completedWithWarnings, false)
+assert.deepEqual(unfinished.steps.flatMap(s => s.diagnostics), [])
+assert.equal(unfinished.steps.at(-1).goals[0].type, 'x + z = y + z')
+const split = await run('have p : x = y ∧ y = x := by\n  constructor', {difficulty:0})
+assert.deepEqual(split.steps.at(-1).goals.map(g => g.type), ['x = y', 'y = x'])
+// Leaving the block, closing it explicitly, and genuine tactic errors still fail.
+for (const [tactics, line, message] of [
+  [[draft, 'rw [h]'], 0, /unsolved goals/],
+  [[draft+'\n  done'], 2, /unsolved goals/],
+  [['exact (by skip)'], 0, /unsolved goals/],
+  [[draft+'\n  exact h'], 2, /Type mismatch/],
+]) {
+  const result = await run('', {tactics, difficulty:0})
+  assert.equal(result.completedWithWarnings, false)
+  const [diag] = result.steps.flatMap(s => s.diagnostics)
+  assert.equal(diag.line, line)
+  assert.equal(diag.severity, 1)
+  assert.match(diag.message, message)
+}
 // Inspect a nested proof in unrestricted mode. Verify the checked result
 // remains identical and that expansion nodes (e.g. inside rw) stay hidden.
 const tacticsWithCases = [
