@@ -11,6 +11,8 @@ const api = async (path, body) => {
   const res = await fetch(endpoint + 'lean/' + path, {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body),
   })
+  // A failed check can retire the session. Don't mask that failure on cleanup.
+  if (res.status === 404 && path.endsWith('/stop')) return
   assert.ok(res.ok, `${path}: ${res.status}`)
   return res.json()
 }
