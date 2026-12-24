@@ -81,6 +81,10 @@ function M.open(game)
   end)
 end
 
+function M.statusline(buf)
+  return require('lean4game.proof').statusline(buf)
+end
+
 function M.setup(opts)
   if vim.fn.has('nvim-0.10') ~= 1 then return warn('Neovim 0.10 or newer is required') end
   if opts then

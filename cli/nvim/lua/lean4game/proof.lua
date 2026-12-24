@@ -62,10 +62,33 @@ local function update(_, state, ctx)
   for buf, view in pairs(views) do
     if ctx.client_id == view.client.id and state.uri == view.uri and state.version == vim.lsp.util.buf_versions[buf] then
       view.state = state
+      if state.world then view.label = ('%s / %02d · '):format(state.world, state.level) end
       view:cursor()
+      vim.cmd.redrawstatus()
       return
     end
   end
+end
+
+-- Called during redraw: never schedule work or request a check from here.
+local function statusline(buf)
+  if type(buf) ~= 'number' then
+    local win = vim.g.statusline_winid
+    buf = win and api.nvim_win_is_valid(win) and api.nvim_win_get_buf(win) or 0
+  end
+  if buf == 0 then buf = api.nvim_get_current_buf() end
+  local view = views[buf]
+  if not view then return '' end
+  local label = view.label or 'Lean4Game · '
+  local state = view.state
+  if not state or state.version ~= vim.lsp.util.buf_versions[buf] or state.checking then
+    return label .. 'Checking…'
+  end
+  if state.error then return label .. 'Check failed' end
+  if state.solved then return label .. (state.unsaved and 'Solved · save to finish' or '✓ Completed') end
+  local remaining = state.remaining
+  local info = remaining == 0 and 'Incomplete' or remaining .. (remaining == 1 and ' goal' or ' goals')
+  return label .. info .. (state.unsaved and ' · Unsaved' or '')
 end
 
 local function attach(client, buf, group, opts)
@@ -88,4 +111,4 @@ local function attach(client, buf, group, opts)
   return view
 end
 
-return { attach = attach, update = update }
+return { attach = attach, update = update, statusline = statusline }

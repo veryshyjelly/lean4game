@@ -125,6 +125,16 @@ In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
 or `≤`. Expansion is local, leaves the space in place, and respects existing
 Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
 
+For level and goal counts in your statusline, use the cached component. It
+returns an empty string outside attached proofs. An unsaved solution says
+“Solved · save to finish”; only a successful save shows “✓ Completed”.
+
+```lua
+-- Built-in statusline: include this expression in your existing layout.
+vim.opt.statusline:append([[ %{v:lua.require'lean4game'.statusline()}]])
+-- Or add require('lean4game').statusline to a lualine section.
+```
+
 From a proof, `:LeanGame` opens or focuses the dock. Use
 `:LeanGame toggle` to hide or restore it without stopping the terminal.
 `:LeanGame inventory` and `:LeanGame next` send actions without changing
