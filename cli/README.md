@@ -108,7 +108,8 @@ require('lean4game').setup({
   cli = 'lean4game',   -- or an absolute path to the executable
   layout = 'auto',     -- 'right' or 'bottom' to force a split direction
   auto_dock = true,    -- false to wait for :LeanGame
-  keymaps = true,      -- false to use commands without the shortcuts
+  unicode = true,      -- false to disable symbol expansion on Space
+  keymaps = true,      -- false to disable all mappings, including Space
 })
 ```
 
@@ -116,12 +117,16 @@ require('lean4game').setup({
 the same plugin, even if you haven't put it on your runtime path.
 
 Edit in the proof pane. The dock follows your cursor and active proof.
-Use `K` for hover and `Ctrl-X Ctrl-O` in insert mode for completion, including
-Lean symbols. From a proof, `:LeanGame` opens or focuses the dock. Use
+In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
+or `≤`. Expansion is local, leaves the space in place, and respects existing
+Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
+
+From a proof, `:LeanGame` opens or focuses the dock. Use
 `:LeanGame toggle` to hide or restore it without stopping the terminal.
 `:LeanGame inventory` and `:LeanGame next` send actions without changing
 focus. Tab completes the available actions. In terminal mode, press `Ctrl-G`
-to return, `n` to open the next unlocked proof, or `q` to close the dock. Use `:qa` to quit Neovim after saving.
+to return, `n` to open the next unlocked proof, or `q` to close the dock.
+Use `:qa` to quit Neovim after saving.
 
 These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 `<LocalLeader>` if you've set one:
@@ -272,7 +277,10 @@ latest proof edit. The Neovim plugin also sends `lean4game/didFocus` with
 Completion uses the available inventory and hypotheses from matching preceding
 steps, not type-directed Lean elaboration. Clients supporting snippets get
 placeholders from tactic templates. Hover shows local types or game docs.
-Lean supplies the severity and message of each diagnostic.
+Lean supplies the severity and message of each diagnostic. Editors can set
+`capabilities.experimental.lean4gameSpaceAliases` to `true` in `initialize`
+to receive the plain-text abbreviation map under the same capability key.
+Other clients can use standard `textDocument/onTypeFormatting` for Space.
 
 One editor and one terminal can share a workspace. The first process hosts
 the coordinator, so it can remain running after its client quits until the

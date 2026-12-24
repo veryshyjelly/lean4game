@@ -1,6 +1,6 @@
 local api = vim.api
 local M = {}
-local config = { cli = 'lean4game', auto_dock = true, layout = 'auto', keymaps = true }
+local config = { cli = 'lean4game', auto_dock = true, layout = 'auto', keymaps = true, unicode = true }
 local sessions, pending = {}, {}
 local initialized = false
 

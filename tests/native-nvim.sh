@@ -7,8 +7,11 @@ export NVIM_BIN=$(command -v nvim)
 cat >"$HOME/nvim" <<'SH'
 #!/bin/bash
 # Also exercise the launcher with a plugin already installed in Neovim.
-flags=()
-if [[ $L4G_COLUMNS == 80 ]]; then flags=(--cmd 'set runtimepath^=/app/lean4game.nvim'); fi
+if [[ $L4G_COLUMNS == 80 ]]; then
+  flags=(--cmd 'set runtimepath^=/app/lean4game.nvim' --cmd 'lua require("lean4game").setup({unicode=false})')
+else
+  flags=(--cmd 'inoremap <Space> existing-space')
+fi
 exec "$NVIM_BIN" --headless --clean "${flags[@]}" --cmd "set columns=$L4G_COLUMNS lines=42 nohidden" \
   --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim.lua' "$@"
 SH

@@ -33,6 +33,24 @@ function Session:show(path)
   api.nvim_set_current_win(self.proof_win)
 end
 
+local function symbol_input(buf, aliases)
+  -- Leave an existing insert-mode Space binding (including a prefix) alone.
+  if api.nvim_buf_call(buf, function() return vim.fn.mapcheck(' ', 'i') end) ~= '' then return end
+  -- Expression mappings can run before typeahead reaches the buffer. Read
+  -- the line at execution time and put the edit ahead of any queued input.
+  local backspace = vim.keycode('<BS>')
+  vim.keymap.set('i', '<Space>', function()
+    local col = api.nvim_win_get_cursor(0)[2]
+    local before = api.nvim_get_current_line():sub(1, col)
+    -- Treat doubled backslashes as one escape, just like expand_on_space.
+    local key = before:match('\\(\\?[^\\]*)$')
+    local symbol = key and aliases[key]
+    -- Escape literal UTF-8 (including K_SPECIAL bytes), not the backspaces.
+    api.nvim_feedkeys((symbol or '') .. ' ', 'ni', true)
+    if symbol then api.nvim_feedkeys(backspace:rep(vim.fn.strchars(key) + 1), 'ni', false) end
+  end, { buffer = buf, desc = 'Lean4Game: expand exact Lean symbol' })
+end
+
 function Session:attach(client, buf)
   -- didOpen precedes on_attach, so the terminal joins the live proof rather
   -- than briefly resuming a different one from disk.
@@ -79,6 +97,8 @@ function Session:attach(client, buf)
     })
     cursor()
   end
+  local aliases = vim.tbl_get(client.server_capabilities, 'experimental', 'lean4gameSpaceAliases')
+  if aliases then symbol_input(buf, aliases) end
   vim.bo[buf].omnifunc = 'v:lua.vim.lsp.omnifunc'
   local function action(name)
     self.proof_win = api.nvim_get_current_win()
@@ -120,6 +140,9 @@ local function new(root, cli, opts)
   local session = setmetatable({ root = root, cli = cli, opts = opts }, Session)
   local capabilities = vim.lsp.protocol.make_client_capabilities()
   capabilities.window.showDocument = { support = true }
+  if opts.unicode and opts.keymaps then
+    capabilities.experimental = { lean4gameSpaceAliases = true }
+  end
   session.config = {
     name = 'lean4game', root_dir = root, cmd = { cli, 'lsp', root },
     capabilities = capabilities,

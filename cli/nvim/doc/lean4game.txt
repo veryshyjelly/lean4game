@@ -10,6 +10,7 @@ it to 'runtimepath' in init.lua before using the optional setup function: >lua
     cli = 'lean4game',      -- or an absolute executable path
     layout = 'auto',        -- 'right', 'bottom', or auto at 105 columns
     auto_dock = true,       -- false: wait for :LeanGame
+    unicode = true,         -- expand exact Lean aliases on Space
     keymaps = true,         -- false: use commands instead of the mappings
   })
 <
@@ -41,6 +42,10 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>go    outline      Toggle the proof outline
   <LocalLeader>ga    pin          Pin or clear a goal snapshot
   <LocalLeader>gr    retry        Retry a failed check
+
+In Insert mode, type a Lean abbreviation such as \forall, \N or \<= and
+press Space to expand it. Unknown abbreviations stay literal. No mapping is
+installed if Space is already mapped, or unicode or keymaps is false.
 
 Use K for hover and CTRL-X CTRL-O for completion. From terminal mode,
 CTRL-G returns to the proof, ? shows help and q exits the dock.

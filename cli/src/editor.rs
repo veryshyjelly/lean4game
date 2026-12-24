@@ -191,7 +191,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     caps["textDocument"]["completion"]["completionItem"]["snippetSupport"] == true;
                 show = caps["window"]["showDocument"]["support"] == true;
                 refresh = caps["workspace"]["semanticTokens"]["refreshSupport"] == true;
-                json!({"capabilities": {
+                let mut response = json!({"capabilities": {
                     "textDocumentSync": {"openClose":true,"change":1,"save":true},
                     "hoverProvider": true,
                     "documentHighlightProvider": client.cursor_support,
@@ -200,7 +200,12 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     "documentOnTypeFormattingProvider": {"firstTriggerCharacter":" "},
                     "codeActionProvider": {"codeActionKinds":["refactor.rewrite"]},
                     "executeCommandProvider": {"commands":COMMANDS.iter().map(|s|format!("lean4game.{s}")).collect::<Vec<_>>()}
-                }})
+                }});
+                if caps["experimental"]["lean4gameSpaceAliases"] == true {
+                    response["capabilities"]["experimental"] =
+                        json!({"lean4gameSpaceAliases": language::space_aliases()});
+                }
+                response
             }
             "shutdown" => {
                 shutdown = true;

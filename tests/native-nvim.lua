@@ -11,6 +11,8 @@ local function test()
   until_true('dock split', function() return #api.nvim_tabpage_list_wins(0) == 2 end)
   assert(api.nvim_get_current_buf() == first, 'startup stole focus')
   assert(#api.nvim_get_autocmds({ group = 'Lean4Game', event = 'BufEnter' }) == 1)
+  -- The wide launcher has a custom Space binding, the narrow one opts out.
+  assert(vim.fn.maparg(' ', 'i') == (vim.o.columns >= 105 and 'existing-space' or ''))
   local proof_win = api.nvim_get_current_win()
   local dock_win = vim.fn.win_getid(vim.fn.winnr('#'))
   local term = api.nvim_win_get_buf(dock_win)

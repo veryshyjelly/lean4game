@@ -49,7 +49,24 @@ local function test()
   vim.cmd('LeanGame inventory')
   wait('reopened inventory', function() return dock() == terminal and contains(terminal, 'Search') end)
   assert(api.nvim_get_current_buf() == proof)
-  if not direct then
+  if direct then
+    assert(vim.fn.maparg(' ', 'i') == '')
+  else
+    -- Exercise real insert input, including suffix text, escaped aliases,
+    -- UTF-8 before the abbreviation, and consecutive expansions in one undo.
+    local client = vim.lsp.get_clients({ name = 'lean4game' })[1]
+    assert(vim.tbl_get(client.server_capabilities, 'experimental', 'lean4gameSpaceAliases', 'N') == 'ℕ', 'missing aliases')
+    assert(vim.fn.maparg(' ', 'i', false, true).buffer == 1, 'no buffer-local Space mapping')
+    local line = '𝕏: rest'
+    api.nvim_buf_set_lines(proof, 0, -1, false, { line })
+    api.nvim_win_set_cursor(0, { 1, #'𝕏: ' })
+    local input = [[i\forall \N \<= \<> \foral \\N ]] .. string.char(27)
+    api.nvim_feedkeys(input, 'mxt', false)
+    local actual = api.nvim_get_current_line()
+    assert(actual == [[𝕏: ∀ ℕ ≤ ⟨⟩ \foral \\N rest]], actual)
+    vim.cmd.undo()
+    assert(api.nvim_get_current_line() == line, 'symbol input broke undo')
+    print('Local Unicode input, escapes and undo passed')
     api.nvim_buf_set_lines(proof, 0, -1, false, { 'rw [g]', 'rw [h]' })
     vim.cmd('LeanGame goals')
     wait('live preview', function() return contains(terminal, 'Solved · save to finish') end)

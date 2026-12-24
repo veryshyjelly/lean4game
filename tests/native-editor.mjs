@@ -120,7 +120,13 @@ async function switchServer() {
   }
 }
 try {
-  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{textDocument:{completion:{completionItem:{snippetSupport:true}}},workspace:{semanticTokens:{refreshSupport:true}}}})
+  const aliases = process.argv.includes('--editor-first')
+  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{
+    textDocument:{completion:{completionItem:{snippetSupport:true}}},
+    workspace:{semanticTokens:{refreshSupport:true}},
+    experimental: aliases ? {lean4gameSpaceAliases:true} : undefined,
+  }})
+  if (!aliases) assert.equal(capabilities.experimental, undefined)
   assert.equal(capabilities.documentHighlightProvider, true)
   assert.deepEqual(capabilities.semanticTokensProvider,{legend:{tokenTypes:['function'],tokenModifiers:[]},full:true})
   const tokens=()=>rpc.sendRequest('textDocument/semanticTokens/full',{textDocument:{uri}})
@@ -190,6 +196,7 @@ try {
     })
   }
   for (const [input, symbol] of [['\\N', 'ℕ'], ['\\<', '⟨'], ['\\<=', '≤'], ['\\<>', '⟨⟩']]) {
+    if (aliases) assert.equal(capabilities.experimental.lean4gameSpaceAliases[input.slice(1)], symbol)
     assert.deepEqual(await formatSpace(input), [{newText:symbol, range:{
       start:{line:1,character:prefix.length}, end:{line:1,character:prefix.length + input.length},
     }}])
