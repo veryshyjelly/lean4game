@@ -87,6 +87,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       let mut steps : Array CheckStep := #[]
       let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
+      let mut traceCache : TraceCache := {}
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
         let lspPos := text.utf8PosToLspPos pos
@@ -125,7 +126,9 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
                 hoverTable := table
                 goals := goals.push checkGoal
               else
-                goals := goals.push (CheckGoal.ofInteractive goal hints)
+                let checked := CheckGoal.ofInteractive goal hints
+                goals := goals.push checked
+                if p.trace then traceCache := traceCache.addStep ci goal.mvarId checked
           if atEnd then finalGoals? := some goals
 
         steps := steps.push {
@@ -139,7 +142,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       if p.trace then
         if let some snap := runner? then
           try
-            trace := some (← proofTrace snap.infoTree text p.proofStartLine)
+            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache)
           catch _ => pure ()
       return {
         trace, steps,

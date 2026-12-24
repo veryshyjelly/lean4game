@@ -5,42 +5,86 @@ open Lean Server Elab
 
 namespace GameServer
 
+private def maxTraceFrames := 512
+
+private inductive TraceEntry where
+  | checked (goal : CheckGoal)
+  | recorded (index : Nat)
+
+/-- The most recent rendering of each goal, scoped to a single check. -/
+structure TraceCache where
+  private entries : Std.HashMap MVarId (ContextInfo × TraceEntry) := {}
+
+-- Steps are collected before we know whether the trace fits. Budget one cache
+-- slot per allowed frame; additional goals still render and intern normally.
+private def TraceCache.insert (cache : TraceCache) (ci : ContextInfo) (id : MVarId)
+    (entry : TraceEntry) : TraceCache :=
+  if cache.entries.size >= maxTraceFrames && !cache.entries.contains id then cache
+  else ⟨cache.entries.insert id (ci, entry)⟩
+
+/-- Seed replay with plain steps only. Hints belong to steps, not frames. -/
+def TraceCache.addStep (cache : TraceCache) (ci : ContextInfo) (id : MVarId) (goal : CheckGoal) :
+    TraceCache :=
+  cache.insert ci id (.checked { goal with hints := #[] })
+
+private def TraceCache.find? (cache : TraceCache) (ci : ContextInfo) (id : MVarId) :
+    Option TraceEntry := do
+  let (prev, entry) ← cache.entries[id]?
+  -- An assignment can change the presentation of a surviving goal. Require
+  -- identical inputs to ContextInfo.runMetaM, not just the same MVarId. Both
+  -- snapshots are live; losing pointer sharing only costs a cache miss.
+  guard (unsafe ptrEq prev.mctx ci.mctx && ptrEq prev.env ci.env &&
+    ptrEq prev.options ci.options && ptrEq prev.ngen ci.ngen &&
+    ptrEq prev.openDecls ci.openDecls && prev.currNamespace == ci.currNamespace)
+  return entry
+
 private structure TraceBuilder where
   trace : ProofTrace := {}
   indices : Std.HashMap String Nat := {}
   bytes : Nat := 0
+  cache : TraceCache
 
-/-- Intern the rendered goals, not metavariable IDs: the same ID can have a different
-    presentation in another metavariable context. Don't compute hints or hovers here. -/
+/-- Different snapshots can still render identically. Intern by wire representation
+    in first-use order and charge the byte budget only once per distinct goal. -/
+private def internGoal (goal : CheckGoal) (b : TraceBuilder) : RequestM (Nat × TraceBuilder) := do
+  let key := (toJson goal).compress
+  if let some idx := b.indices[key]? then return (idx, b)
+  let idx := b.trace.goals.size
+  let bytes := b.bytes + key.utf8ByteSize
+  if bytes > 2097152 then throw <| RequestError.internalError "Goal trace too large"
+  return (idx, { b with
+    bytes
+    indices := b.indices.insert key idx
+    trace := { b.trace with goals := b.trace.goals.push goal } })
+
 private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List MVarId)
     (b : TraceBuilder) : RequestM (Array Nat × TraceBuilder) := do
   if ids.isEmpty then return (#[], b)
   if ids.length > 64 then throw <| RequestError.internalError "Too many goals to trace"
-  let goals ← { ci with mctx }.runMetaM {} do
-    ids.toArray.mapM fun id => do
-      return CheckGoal.ofInteractive (← goalToInteractive id (tagged := false)) #[]
+  let ci := { ci with mctx }
   let mut b := b
   let mut result := #[]
-  for goal in goals do
-    let key := (toJson goal).compress
-    if let some idx := b.indices[key]? then
+  for id in ids do
+    let cached := b.cache.find? ci id
+    if let some (.recorded idx) := cached then
       result := result.push idx
-    else
-      let idx := b.trace.goals.size
-      let bytes := b.bytes + key.utf8ByteSize
-      if bytes > 2097152 then throw <| RequestError.internalError "Goal trace too large"
-      b := { bytes, indices := b.indices.insert key idx,
-             trace := { b.trace with goals := b.trace.goals.push goal } }
-      result := result.push idx
+      continue
+    let goal ← if let some (.checked goal) := cached then pure goal else
+      ci.runMetaM {} do
+        return CheckGoal.ofInteractive (← goalToInteractive id (tagged := false)) #[]
+    let (idx, next) ← internGoal goal b
+    b := { next with cache := next.cache.insert ci id (.recorded idx) }
+    result := result.push idx
   return (result, b)
 
 /-- Only original tactic nodes, not generated macro steps, punctuation or sequence
     wrappers. Positions use the same relative lines and UTF-16 columns as diagnostics. -/
-def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat) : RequestM ProofTrace := do
+def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
+    (cache : TraceCache := {}) : RequestM ProofTrace := do
   let relative := fun pos =>
     let p := text.utf8PosToLspPos pos
     (p.line - first, p.character)
-  let b ← tree.foldInfoM (init := ({} : TraceBuilder)) fun ci info b => do
+  let b ← tree.foldInfoM (init := ({ cache } : TraceBuilder)) fun ci info b => do
     let .ofTacticInfo ti := info | return b
     let stx := ti.stx
     unless stx.getHeadInfo matches .original .. do return b
@@ -49,7 +93,7 @@ def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat) : RequestM Proof
        stx.isOfKind nullKind || stx.isToken "·" || stx.isToken "]" || stx.isToken ";" then return b
     let some rg := stx.getRange? | return b
     if rg.start < text.positions[first]! || rg.start >= rg.stop then return b
-    if b.trace.frames.size >= 512 then throw <| RequestError.internalError "Too many tactics to trace"
+    if b.trace.frames.size >= maxTraceFrames then throw <| RequestError.internalError "Too many tactics to trace"
     let (before, b) ← recordState ci ti.mctxBefore ti.goalsBefore b
     let (after, b) ← recordState ci ti.mctxAfter ti.goalsAfter b
     let frame : TacticFrame := { start := relative rg.start, stop := relative rg.stop, before, after }
