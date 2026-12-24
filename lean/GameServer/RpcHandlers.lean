@@ -88,6 +88,7 @@ def getProofState (p : ProofStateParams) : RequestM (RequestTask (Option ProofSt
       let completedWithWarnings : Bool := ¬ diag.any (·.severity? == some .error)
       let completed : Bool := completedWithWarnings ∧ ¬ diag.any (·.severity? == some .warning)
 
+      let compileHint ← mkHintCompiler
       let mut intermediateGoalCount := 0
 
       let positionsWithSource : Array (String.Pos.Raw × String) := Id.run do
@@ -149,7 +150,7 @@ def getProofState (p : ProofStateParams) : RequestM (RequestTask (Option ProofSt
                     | throwError "GameId not found"
                   let some level ← getLevel? {game := game, world := p.worldId, level := p.levelId}
                     | throwError "Level not found"
-                  let hints ← findHints goal level
+                  let hints ← findHints goal level compileHint
                   let interactiveGoal ← goalToInteractive goal
                   return ⟨interactiveGoal, hints⟩
               return interactiveGoals

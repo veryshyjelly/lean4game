@@ -194,5 +194,18 @@ const oversized = await run('skip\n'.repeat(512) + 'rw [h]', {difficulty:0, trac
 assert.equal(oversized.completed, true)
 assert.ok(oversized.trace == null)
 assert.equal(oversized.steps.at(-1).goals.length, 0)
+// Reusing a compiled hint must still substitute the current player's names.
+for (const hovers of [false, true]) {
+  const renamed = await run('', {level:1, difficulty:0, hovers,
+    tactics:['have player := h', 'clear h', 'rw [player]', 'skip', 'rw [g]']})
+  assert.equal(renamed.completed, true)
+  const hints = i => renamed.steps[i].goals[0].hints
+  assert.equal(hints(0)[0].text, proof.hint)
+  assert.equal(hints(2)[0].text, proof.hint.replace('`h`', '`player`'))
+  assert.equal(hints(2)[0].rawText, hints(0)[0].rawText)
+  assert.equal(new Map(hints(2)[0].varNames).get('h'), 'player')
+  assert.deepEqual(hints(3).map(h => h.hidden), [false, true, true])
+  assert.deepEqual(hints(4), hints(3))
+}
 assert.equal((await terms('stop')).status, 200)
 console.log('Lean proof terms, nested diagnostics and strict tactic restrictions passed')

@@ -85,32 +85,52 @@ def matchDecls (patterns : Array Expr) (fvars : Array Expr) (strict := true) (in
   then return some bij
   else return none
 
-open Meta in
-/-- Find all hints whose trigger matches the current goal -/
-def findHints (goal : MVarId) (level : GameLevel) : MetaM (Array GameHint) := do
+abbrev HintCompiler := Expr → MetaM (Array Expr → MessageData)
+
+private structure CompiledHint where
+  expr : Expr
+  env : Environment
+  opts : Options
+  start : Name
+  next : NameGenerator
+  format : Array Expr → MessageData
+
+/-- `evalHintMessage` compiles a temporary declaration. Share just the closed
+    function within one request, never its arguments or rendered text. -/
+def mkHintCompiler (compile : HintCompiler := evalHintMessage) : BaseIO HintCompiler := do
+  let recent ← IO.mkRef ([] : List CompiledHint)
+  return fun expr => do
+    if expr.hasMVar || expr.hasFVar || expr.hasLooseBVars then return ← compile expr
+    let env ← getEnv
+    let opts ← getOptions
+    let start := (← getNGen).curr
+    let entries ← recent.get
+    if let some hit := entries.find? fun (e : CompiledHint) =>
+        (unsafe ptrEq e.expr expr && ptrEq e.env env) && e.opts == opts && e.start == start then
+      -- Compilation allocates fresh IDs. Subsequent hint bijections are emitted
+      -- in FVarId hash order, so leave the generator exactly where a miss would.
+      setNGen hit.next
+      return hit.format
+    let format ← compile expr
+    recent.set (⟨expr, env, opts, start, ← getNGen, format⟩ :: entries.take 15)
+    return format
+
+/-- Find all hints whose trigger matches the current goal. -/
+def findHints (goal : MVarId) (level : GameLevel) (compile : HintCompiler := evalHintMessage) :
+    MetaM (Array GameHint) := do
+  if level.hints.isEmpty then return #[]
   goal.withContext do
+    let target ← instantiateMVars (← goal.getType)
+    let lctx := (← goal.getDecl).lctx
     let hints ← level.hints.filterMapM fun hint => do
       openAbstractCtxResult hint.goal fun hintFVars hintGoal => do
-        if let some fvarBij := matchExpr (← instantiateMVars $ hintGoal) (← instantiateMVars $ ← inferType $ mkMVar goal)
-        then
-
-          -- NOTE: This code for `hintFVarsNames` is also duplicated in the
-          -- "Statement" command, where `hint.rawText` is created. They need to be matching.
-          -- NOTE: This is a bit a hack of somebody who does not know how meta-programming works.
-          -- All we want here is a list of `userNames` for the `FVarId`s in `hintFVars`...
-          -- and we wrap them in `«{}»` here since I don't know how to do it later.
-          let mut hintFVarsNames : Array Expr := #[]
-          for fvar in hintFVars do
-            let name₁ ← fvar.fvarId!.getUserName
-            hintFVarsNames := hintFVarsNames.push <| Expr.fvar ⟨s!"«\{{name₁}}»"⟩
-
-          let lctx := (← goal.getDecl).lctx -- the player's local context
+        if let some fvarBij := matchExpr (← instantiateMVars hintGoal) target then
           if let some bij ← matchDecls hintFVars lctx.getFVars
             (strict := hint.strict) (initBij := fvarBij)
           then
             let userFVars := hintFVars.map fun v => bij.forward.getD v.fvarId! v.fvarId!
             -- Evaluate the text in the player's context to get the new variable names.
-            let text := (← evalHintMessage hint.text) (userFVars.map Expr.fvar)
+            let text := (← compile hint.text) (userFVars.map Expr.fvar)
             let ctx := {env := ← getEnv, mctx := ← getMCtx, lctx := lctx, opts := {}}
             let text ← (MessageData.withContext ctx text).toString
 

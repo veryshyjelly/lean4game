@@ -104,6 +104,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         let header := String.Pos.Raw.extract text.source
           text.positions[runnerLine]! text.positions[p.proofStartLine]!
         return ⟨doc.meta.uri, header, prior.env⟩
+      let compileHint ← mkHintCompiler
       let (renderPlain, publish) ← prepareRenderer scope? (← mkPlainGoalRenderer)
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
@@ -141,9 +142,9 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
                 | throwError "Level not found: {levelId.world} {levelId.level}"
               goalMVars.toArray.mapM fun id => do
                 if p.hovers then
-                  return Sum.inl (← goalToInteractive id, ← findHints id level)
+                  return Sum.inl (← goalToInteractive id, ← findHints id level compileHint)
                 let goal ← renderPlain ci id
-                return Sum.inr { goal with hints := ← findHints id level }
+                return Sum.inr { goal with hints := ← findHints id level compileHint }
             for id in goalMVars, result in rendered do
               match result with
               | .inl (goal, hints) =>
