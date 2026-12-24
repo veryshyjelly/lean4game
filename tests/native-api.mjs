@@ -177,6 +177,10 @@ const lets = shadow.steps[2].goals[0].hyps.slice(-2)
 assert.deepEqual(lets.map(h => h.value), ['x', 'y'])
 assert.notDeepEqual(lets[0].names, lets[1].names)
 assert.deepEqual(lets[1].names, ['n'])
+// Two swaps restore the initial rendering under a different metavariable ID.
+const swaps = await run('rw [Nat.add_comm]\nrw [Nat.add_comm]', {difficulty:0, trace:true, hovers:false})
+assert.equal(swaps.trace.goals.length, 2)
+assert.deepEqual(swaps.trace.frames[0].before, swaps.trace.frames[1].after)
 // Reusing one rendering cannot bypass the frame limit or change the verdict.
 const oversized = await run('skip\n'.repeat(512) + 'rw [h]', {difficulty:0, trace:true, hovers:false})
 assert.equal(oversized.completed, true)

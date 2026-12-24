@@ -35,20 +35,45 @@ private def TraceCache.find? (cache : TraceCache) (ci : ContextInfo) (id : MVarI
   guard (samePrinterContext prev.toCommandContextInfo ci.toCommandContextInfo)
   return entry
 
+-- Plain frames have no hints or hover tags. Compare all other fields, not
+-- just their hashes: distinct goals can have the same pretty-printed target.
+private abbrev GoalKey := Option String × String × Array (Array String × String × Option String × Bool)
+
+private def goalKey (g : CheckGoal) : GoalKey :=
+  (g.userName, g.type, g.hyps.map fun h => (h.names, h.type, h.value, h.isAssumption))
+
+-- Measure the fixed object syntax once using the wire encoder. The templates
+-- already include empty array brackets and quotes around empty strings.
+private def goalOverhead := (toJson ({
+  userName := some "", type := "", hints := #[], hyps := #[] } : CheckGoal)).compress.utf8ByteSize
+private def hypOverhead := (toJson ({
+  names := #[], type := "", value := some "", isAssumption := true } : CheckHypothesis)).compress.utf8ByteSize
+
+/-- Exact compact JSON length for a plain trace goal, without serializing the object. -/
+def CheckGoal.traceBytes (g : CheckGoal) : Nat := Id.run do
+  let escaped (s : String) := (Json.escape s).utf8ByteSize
+  let optional (s : Option String) := (s.map escaped).getD 2 -- null instead of ""
+  let mut bytes := goalOverhead + escaped g.type + optional g.userName + (g.hyps.size - 1)
+  for h in g.hyps do
+    bytes := bytes + hypOverhead + escaped h.type + optional h.value + (h.names.size - 1)
+    if !h.isAssumption then bytes := bytes + 1 -- false instead of true
+    for n in h.names do bytes := bytes + 2 + escaped n
+  return bytes
+
 private structure TraceBuilder where
   trace : ProofTrace := {}
-  indices : Std.HashMap String Nat := {}
+  indices : Std.HashMap GoalKey Nat := {}
   bytes : Nat := 0
   cache : TraceCache
   renderPlain : MVarId → MetaM InteractiveGoal
 
-/-- Different snapshots can still render identically. Intern by wire representation
+/-- Different snapshots can still render identically. Intern by value
     in first-use order and charge the byte budget only once per distinct goal. -/
 private def internGoal (goal : CheckGoal) (b : TraceBuilder) : RequestM (Nat × TraceBuilder) := do
-  let key := (toJson goal).compress
+  let key := goalKey goal
   if let some idx := b.indices[key]? then return (idx, b)
   let idx := b.trace.goals.size
-  let bytes := b.bytes + key.utf8ByteSize
+  let bytes := b.bytes + goal.traceBytes
   if bytes > 2097152 then throw <| RequestError.internalError "Goal trace too large"
   return (idx, { b with
     bytes
