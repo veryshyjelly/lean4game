@@ -10,6 +10,7 @@ it to 'runtimepath' in init.lua before using the optional setup function: >lua
     cli = 'lean4game',      -- or an absolute executable path
     layout = 'auto',        -- 'right', 'bottom', or auto at 105 columns
     auto_dock = true,       -- false: wait for :LeanGame
+    completion = 'auto',    -- 'blink', 'cmp' or 'native'
     inline_goals = true,    -- preview the goal at the cursor
     unicode = true,         -- expand exact Lean aliases on Space
     keymaps = true,         -- false: use commands instead of the mappings
@@ -65,6 +66,12 @@ empty outside game proofs. Use as a lualine function or in 'statusline': >lua
 In Insert mode, type a Lean abbreviation such as \forall, \N or \<= and
 press Space to expand it. Unknown abbreviations stay literal. No mapping is
 installed if Space is already mapped, or unicode or keymaps is false.
+
+CTRL-X CTRL-G requests completion from the game LSP, including local names,
+unlocked inventory and Lean symbols. With completion = 'auto' it uses loaded
+blink.cmp, then nvim-cmp with cmp-nvim-lsp, then CTRL-X CTRL-O. It leaves
+existing mappings and normal completion sources alone. For a custom binding,
+map require('lean4game').complete in Insert mode in game buffers.
 
 Use K for hover and CTRL-X CTRL-O for completion. From terminal mode,
 CTRL-G returns to the proof, ? shows help and q exits the dock.

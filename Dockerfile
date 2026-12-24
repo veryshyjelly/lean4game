@@ -130,6 +130,14 @@ COPY tests/native* tests/
 COPY cli/nvim/ /app/lean4game.nvim/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
 
+# Opt-in third-party integration tests; ordinary checks exercise clean Neovim.
+FROM base AS nvim-plugins
+COPY tests/native-nvim-deps.sh /tmp/
+RUN sh /tmp/native-nvim-deps.sh
+
+FROM checks AS nvim-checks
+COPY --from=nvim-plugins /app/nvim-plugins /app/nvim-plugins
+
 # Only ARM64 ships the community games. Reuse the base's package layers in place.
 FROM ${LEAN_BASE} AS engine
 USER root

@@ -1,6 +1,7 @@
 local api = vim.api
 local M = {}
 local config = {
+  completion = 'auto',
   cli = 'lean4game', auto_dock = true, layout = 'auto', keymaps = true, unicode = true, inline_goals = true,
 }
 local sessions, pending = {}, {}
@@ -81,6 +82,10 @@ function M.open(game)
   end)
 end
 
+function M.complete()
+  return require('lean4game.completion').complete(config.completion)
+end
+
 function M.statusline(buf)
   return require('lean4game.proof').statusline(buf)
 end
@@ -88,6 +93,9 @@ end
 function M.setup(opts)
   if vim.fn.has('nvim-0.10') ~= 1 then return warn('Neovim 0.10 or newer is required') end
   if opts then
+    if opts.completion and not vim.tbl_contains({ 'auto', 'native', 'blink', 'cmp' }, opts.completion) then
+      error('Lean4Game completion must be auto, native, blink or cmp')
+    end
     if opts.layout and not vim.tbl_contains({ 'auto', 'right', 'bottom' }, opts.layout) then
       error('Lean4Game layout must be auto, right or bottom')
     end

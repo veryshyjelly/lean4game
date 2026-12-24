@@ -42,3 +42,18 @@ timeout 75 "$NVIM_BIN" --headless --clean --cmd 'set columns=142 lines=42 nohidd
   --cmd 'set runtimepath^=/app/lean4game.nvim' \
   --cmd 'lua require("lean4game").setup({ auto_dock = false })' \
   --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-proof.lua'
+
+# Each completion engine runs in a fresh Neovim process. No plugins are
+# fetched at runtime; the optional nvim-checks image includes the real sources.
+plugins=/app/nvim-plugins
+completion() {
+  lean4game config --workspace "$HOME/Completion $1"
+  L4G_COMPLETION=$1 timeout 35 "$NVIM_BIN" --headless --clean --cmd 'set columns=142 lines=42' \
+    --cmd "set runtimepath^=/app/lean4game.nvim${2:+,$2}" \
+    --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-completion.lua'
+}
+completion native
+if [[ -d $plugins ]]; then
+  completion blink "$plugins/blink"
+  completion cmp "$plugins/cmp,$plugins/cmp-lsp,$plugins/cmp-lsp/after"
+fi

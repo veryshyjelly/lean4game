@@ -10,6 +10,7 @@ docker compose run --rm --build quick-checks  # locked Cargo tests + both binari
 # The full check uses the same Rust build, then runs Lake and real proof checks offline.
 docker compose run --rm --build checks
 docker compose run --rm --build checks sh -c 'cd lean && lake test'
+docker compose run --rm --build nvim-checks  # also test optional Neovim plugins
 docker build --target package-linux .          # test the installed native CLI
 ```
 
@@ -20,8 +21,10 @@ previews, navigation and terminal restoration. It also launches headless Neovim
 at two widths and checks the real dock PTY, cursor replay, unsaved buffer
 switches and keyboard controls. It tests both the embedded launcher and the
 [Neovim plugin](../cli/README.md#neovim) from the runtime path, including game
-selection, direct proof opens and optional mappings. Neovim itself is only in
-the checks image.
+selection, direct proof opens, inline replay, hints, statusline and native
+completion. `nvim-checks` adds pinned integration fixtures for blink.cmp and
+nvim-cmp with cmp-nvim-lsp at build time. Neovim and the test plugins exist
+only in test images; the suite runs with the network disabled.
 The runtime images contain no Node or npm dependencies.
 
 To try the trusted fixture without a catalog:

@@ -51,6 +51,7 @@ local function test()
   assert(api.nvim_get_current_buf() == proof)
   if direct then
     assert(vim.fn.maparg(' ', 'i') == '')
+    assert(vim.fn.maparg('<C-x><C-g>', 'i') == '')
   else
     -- Exercise real insert input, including suffix text, escaped aliases,
     -- UTF-8 before the abbreviation, and consecutive expansions in one undo.

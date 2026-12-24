@@ -100,6 +100,11 @@ function Session:attach(client, buf)
     end,
   })
   if self.opts.keymaps then
+    local lhs = '<C-x><C-g>'
+    if api.nvim_buf_call(buf, function() return vim.fn.mapcheck(vim.keycode(lhs), 'i') end) == '' then
+      vim.keymap.set('i', lhs, require('lean4game').complete,
+        { buffer = buf, desc = 'Lean4Game: complete from game LSP' })
+    end
     for key, name in pairs(keys) do
       vim.keymap.set('n', '<LocalLeader>g' .. key, function() action(name) end,
         { buffer = buf, desc = 'Lean4Game: ' .. name })
@@ -122,7 +127,7 @@ end
 
 local function new(root, cli, opts)
   local session = setmetatable({ root = root, cli = cli, opts = opts }, Session)
-  local capabilities = vim.lsp.protocol.make_client_capabilities()
+  local capabilities = require('lean4game.completion').capabilities(opts.completion)
   capabilities.window.showDocument = { support = true }
   capabilities.experimental = { lean4gameProof = true }
   if opts.unicode and opts.keymaps then

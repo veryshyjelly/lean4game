@@ -108,6 +108,7 @@ require('lean4game').setup({
   cli = 'lean4game',   -- or an absolute path to the executable
   layout = 'auto',     -- 'right' or 'bottom' to force a split direction
   auto_dock = true,    -- false to wait for :LeanGame
+  completion = 'auto', -- 'blink', 'cmp' or 'native' to force a provider
   inline_goals = true, -- preview the goal on the cursor line
   unicode = true,      -- false to disable symbol expansion on Space
   keymaps = true,      -- false to disable all mappings, including Space
@@ -124,6 +125,15 @@ in this buffer. Moving the cursor does not send another proof check.
 In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
 or `≤`. Expansion is local, leaves the space in place, and respects existing
 Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
+
+In Insert mode, `Ctrl-X Ctrl-G` requests game completions: local hypotheses,
+unlocked tactics and theorems, and Lean symbols. With an already loaded
+**blink.cmp** (LSP provider) or **nvim-cmp** with **cmp-nvim-lsp**, this uses
+your menu and snippets, e.g. `rw []` with the cursor inside. Otherwise it
+uses the built-in omnifunc. `auto` prefers blink if both are loaded. No
+second source, client, or global completion setup is needed. Your other
+completion providers still work during normal typing. For a custom Insert
+mapping use `require('lean4game').complete` in a proof buffer.
 
 `:LeanGame statement` opens the level theorem in a floating window. Use `K`
 on an unlocked theorem for its documentation. `:LeanGame hints` previews the
