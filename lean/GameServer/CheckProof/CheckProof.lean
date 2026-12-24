@@ -85,6 +85,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         return res
 
       let mut steps : Array CheckStep := #[]
+      let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
@@ -99,19 +100,24 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         prevLspPos := lspPos
 
         let mut goals : Array CheckGoal := #[]
-        if let some snap := snaps.find? (·.endPos >= pos) then
-          let atEnd := i > 0 && tail?.any (· ≤ pos)
+        -- Comment-only steps after the last token share one state. Keep the
+        -- steps and their diagnostic ranges, not repeated rendering/hint work.
+        let atEnd := i > 0 && tail?.any (· ≤ pos)
+        if let some cached := finalGoals? then
+          goals := cached
+        else if let some snap := snaps.find? (·.endPos >= pos) then
           let states := match atEnd, pending? with
             | true, some (_, g) => [g]
             | _, _ => snap.infoTree.goalsAt? text pos
           for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in states do
             let ci := { ci with mctx := if useAfter then ti.mctxAfter else ti.mctxBefore }
             let goalMVars := if useAfter then ti.goalsAfter else ti.goalsBefore
+            if goalMVars.isEmpty then continue
             let interactiveGoals ← ci.runMetaM {} do
               let some level ← getLevel? levelId
                 | throwError "Level not found: {levelId.world} {levelId.level}"
               goalMVars.toArray.mapM fun goal => do
-                return (← goalToInteractive goal, ← findHints goal level)
+                return (← goalToInteractive goal (tagged := p.hovers), ← findHints goal level)
             for (goal, hints) in interactiveGoals do
               if p.hovers then
                 let (checkGoal, table) ←
@@ -120,6 +126,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
                 goals := goals.push checkGoal
               else
                 goals := goals.push (CheckGoal.ofInteractive goal hints)
+          if atEnd then finalGoals? := some goals
 
         steps := steps.push {
           tactic

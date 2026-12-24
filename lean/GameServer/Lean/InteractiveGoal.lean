@@ -82,11 +82,20 @@ def InteractiveGoals.append (l r : InteractiveGoals) : InteractiveGoals where
 instance : Append InteractiveGoals := ⟨InteractiveGoals.append⟩
 instance : EmptyCollection InteractiveGoals := ⟨{goals := #[]}⟩
 
+/-- Plain checks and replay only use text. Avoid building tagged subexpressions
+    and RPC references just to strip them off again. Keep Lean's raw-mode path. -/
+private def ppGoalExpr (tagged : Bool) (e : Expr) : MetaM CodeWithInfos := do
+  if tagged || pp.raw.get (← getOptions) then
+    ppExprTagged e
+  else
+    return .text (← PrettyPrinter.ppExpr e).pretty
+
 open Meta in
 -- duplicated with custom `InteractiveHypothesisBundle` and therefore added `isAssumption?`
 @[inherit_doc Lean.Widget.addInteractiveHypothesisBundle]
 def addInteractiveHypothesisBundle (hyps : Array InteractiveHypothesisBundle)
-    (ids : Array (String × FVarId)) (type : Expr) (value? : Option Expr := none) :
+    (ids : Array (String × FVarId)) (type : Expr) (value? : Option Expr := none)
+    (tagged := true) :
     MetaM (Array InteractiveHypothesisBundle) := do
   if ids.size == 0 then
     throwError "Can only add a nonzero number of ids as an InteractiveHypothesisBundle."
@@ -95,8 +104,8 @@ def addInteractiveHypothesisBundle (hyps : Array InteractiveHypothesisBundle)
   return hyps.push {
     names
     fvarIds
-    type        := (← ppExprTagged type)
-    val?        := (← value?.mapM ppExprTagged)
+    type        := (← ppGoalExpr tagged type)
+    val?        := (← value?.mapM (ppGoalExpr tagged))
     isInstance? := if (← isClass? type).isSome then true else none
     isType?     := if (← instantiateMVars type).isSort then true else none
     -- Added:
@@ -116,7 +125,7 @@ open Meta in
 
 -- Duplicated from `Lean.Widget.goalToInteractive` with custom structures
 @[inherit_doc Lean.Widget.goalToInteractive]
-def goalToInteractive (mvarId : MVarId) : MetaM InteractiveGoal := do
+def goalToInteractive (mvarId : MVarId) (tagged := true) : MetaM InteractiveGoal := do
   let ppAuxDecls := pp.auxDecls.get (← getOptions)
   let ppImplDetailHyps := pp.implementationDetailHyps.get (← getOptions)
   let showLetValues := pp.showLetValues.get (← getOptions)
@@ -128,7 +137,7 @@ def goalToInteractive (mvarId : MVarId) : MetaM InteractiveGoal := do
       else
         match type? with
         | none      => pure hyps
-        | some type => addInteractiveHypothesisBundle hyps ids type
+        | some type => addInteractiveHypothesisBundle hyps ids type (tagged := tagged)
     let mut varNames : Array (String × FVarId) := #[]
     let mut prevType? : Option Expr := none
     let mut hyps : Array InteractiveHypothesisBundle := #[]
@@ -153,12 +162,12 @@ def goalToInteractive (mvarId : MVarId) : MetaM InteractiveGoal := do
           hyps ← pushPending varNames prevType? hyps
           let type ← instantiateMVars type
           let val? ← if showLetValues then pure (some (← instantiateMVars val)) else pure none
-          hyps ← addInteractiveHypothesisBundle hyps #[(varName, fvarId)] type val?
+          hyps ← addInteractiveHypothesisBundle hyps #[(varName, fvarId)] type val? tagged
           varNames := #[]
           prevType? := none
     hyps ← pushPending varNames prevType? hyps
     let goalTp ← instantiateMVars mvarDecl.type
-    let goalFmt ← ppExprTagged goalTp
+    let goalFmt ← ppGoalExpr tagged goalTp
     let userName? := match mvarDecl.userName with
       | Name.anonymous => none
       | name           => some <| toString name.eraseMacroScopes

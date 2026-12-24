@@ -14,10 +14,11 @@ private structure TraceBuilder where
     presentation in another metavariable context. Don't compute hints or hovers here. -/
 private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List MVarId)
     (b : TraceBuilder) : RequestM (Array Nat × TraceBuilder) := do
+  if ids.isEmpty then return (#[], b)
   if ids.length > 64 then throw <| RequestError.internalError "Too many goals to trace"
   let goals ← { ci with mctx }.runMetaM {} do
     ids.toArray.mapM fun id => do
-      return CheckGoal.ofInteractive (← goalToInteractive id) #[]
+      return CheckGoal.ofInteractive (← goalToInteractive id (tagged := false)) #[]
   let mut b := b
   let mut result := #[]
   for goal in goals do
