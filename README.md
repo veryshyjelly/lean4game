@@ -35,6 +35,9 @@ Prefer to run the [manual steps](#manual-installation) or use a
 
 ### Solve your first level
 
+**Neovim:** run `lean4game open nng4 --editor nvim` to open the proof and
+[game dock](cli/README.md#neovim) together. No plugin or second terminal needed.
+
 If you use [Zed](https://zed.dev/download) on macOS, run **zed: install cli**
 in its command palette so the following command can launch it:
 

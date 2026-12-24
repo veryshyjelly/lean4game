@@ -4,7 +4,8 @@ The CLI opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation
 or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
-and automatic startup, see the [Zed extension](../zed/README.md).
+and automatic startup, use the [Zed extension](../zed/README.md) or the built-in
+[Neovim launcher](#neovim).
 
 ## Install
 
@@ -41,6 +42,7 @@ and progress are outside the installation.
 ```sh
 lean4game ls                       # one short name per line
 lean4game open nng4                # create or resume; open the proof in Zed
+lean4game open nng4 --editor nvim  # proof and interactive dock in one Neovim session
 lean4game open nng4 --no-editor
 lean4game config                   # show current settings
 lean4game config --workspace "$HOME/Math Proofs"
@@ -69,6 +71,38 @@ Run `lean4game` in the opened project's terminal to play. If the `zed` command
 is unavailable, open the printed folder and proof in your preferred editor.
 Only open games on servers you trust: live proof checks send unsaved edits.
 
+## Neovim
+
+With `nvim` 0.10 or newer on PATH, run:
+
+```sh
+lean4game open nng4 --editor nvim
+```
+
+This starts Neovim with your normal settings. It attaches the game language
+server to registered proofs in this workspace and runs `lean4game tui` in a
+terminal split on the right (below on narrow screens). Both share one player.
+There's no plugin to install, no change to `init.lua` and no second terminal
+to start. Opening a file with plain `nvim` does not load this integration.
+
+Edit in the proof pane. The dock follows your cursor and active proof. Live
+checks send unsaved edits to your selected server; `:write` records progress.
+Use `K` for hover and `Ctrl-X Ctrl-O` in insert mode for completion, including
+Lean symbols. From a proof, `:LeanGame` opens or focuses the dock. In terminal
+mode, press `Ctrl-G` to return, `n` to open the next unlocked proof, or `q` to
+close the dock. Use `:qa` to quit Neovim after saving.
+
+These normal-mode shortcuts are local to proof buffers. Replace `\` with your
+`<LocalLeader>` if you've set one:
+
+| Keys | Action |
+| --- | --- |
+| `\gd` | Focus or reopen the dock |
+| `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
+| `\gn` / `\gp` | Next / previous level |
+| `\gh` / `\go` / `\ga` | Reveal a hint / toggle outline / pin or clear a snapshot |
+| `\gr` | Retry a failed check |
+
 ## Try the development fixture
 
 If you have a TestGame preview running locally on port 8000, try:
@@ -93,7 +127,7 @@ edit. Existing proofs are never rewritten by `open`. Leading `--` comments
 and blank lines are ignored by proof checking; leave the tactics uncommented.
 
 The terminal should show `Completed` and the level conclusion.
-The player follows the last saved proof, **not** every tab switch. Keep one
+Without an editor integration the player follows the last saved proof, not tab switches. Keep one
 terminal active per workspace. Run `lean4game` anywhere inside the generated
 workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` and
 `lean4game check HelloWorld/01.leangame` for older numeric workspaces. Use the actual workspace-relative filenames for new games.
@@ -109,7 +143,7 @@ open it. Esc goes back one step.
   `have … := by` block shows the inner target, the rewrite result and the
   enclosing goal. The completion badge always refers to the entire proof.
   `[` / `]` inspect the previous / next tactic locally; moving the cursor
-  in Zed resumes following it. Press `o` to toggle the nested outline and
+  in Zed or Neovim resumes following it. Press `o` to toggle the nested outline and
   `P` to pin or clear a snapshot. Pins survive edits, not level changes.
   Cursor movement, browsing and pinning do not submit new proof checks.
   Outside the proof or without cursor updates, the dock shows the current
@@ -190,7 +224,9 @@ This speaks LSP, not an interactive shell. Configure the client for
 `.leangame` only, with full document sync. Only registered paths are submitted.
 **Unsaved text is sent to the selected server** for live checks. Save the
 matching proof to record progress and unlock items. The terminal follows the
-latest proof edit; use `focus` when switching tabs without editing.
+latest proof edit. The Neovim launcher also sends `lean4game/didFocus` with
+`{textDocument: {uri}}` on entry to an open proof. Other clients can use
+`lean4game focus` when switching tabs without editing.
 
 Completion uses the available inventory and hypotheses from matching preceding
 steps, not type-directed Lean elaboration. Clients supporting snippets get

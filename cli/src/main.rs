@@ -15,7 +15,7 @@ mod workspace;
 mod world_map;
 use anyhow::{Context, Result, ensure};
 use api::{Api, server_root};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use std::{
     env, fs,
     path::PathBuf,
@@ -27,6 +27,11 @@ use workspace::{Workspace, atomic, mkdir};
 struct Args {
     #[command(subcommand)]
     cmd: Option<Action>,
+}
+#[derive(Clone, Copy, ValueEnum)]
+enum Editor {
+    Zed,
+    Nvim,
 }
 #[derive(Subcommand)]
 enum Action {
@@ -54,6 +59,9 @@ enum Action {
         server: Option<String>,
         #[arg(long)]
         workspace: Option<PathBuf>,
+        /// Open the proof in Zed (default) or Neovim with the game dock.
+        #[arg(long, value_enum, conflicts_with = "no_editor")]
+        editor: Option<Editor>,
         #[arg(long)]
         no_editor: bool,
     },
@@ -224,6 +232,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         }
         Action::Open {
             ref game,
+            editor,
             no_editor,
             ..
         } => {
@@ -234,18 +243,38 @@ async fn run(cmd: Action) -> Result<ExitCode> {
                 );
             }
             println!("Workspace: {}\nProof:     {path}", ws.root.display());
-            if !no_editor {
+            if matches!(editor, Some(Editor::Nvim)) {
+                open_neovim(&ws, &path)?;
+            } else if !no_editor {
                 match Command::new("zed")
                     .arg(&ws.root)
                     .arg(ws.root.join(&path))
                     .status()
                 {
                     Ok(status) => ensure!(status.success(), "Editor failed"),
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                    Err(e) if editor.is_none() && e.kind() == std::io::ErrorKind::NotFound => (),
                     Err(e) => return Err(e.into()),
                 }
             }
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+// Use the exact binary which opened this game, even outside PATH. Keep the
+// adapter out of the proof folder, the user's config and the command string.
+fn open_neovim(ws: &Workspace, path: &str) -> Result<()> {
+    use std::io::Write;
+    let mut init = tempfile::NamedTempFile::new()?;
+    init.write_all(include_bytes!("nvim.lua"))?;
+    let status = Command::new("nvim")
+        .env("LEAN4GAME_INIT", init.path())
+        .env("LEAN4GAME_CLI", env::current_exe()?)
+        .env("LEAN4GAME_ROOT", &ws.root)
+        .args(["-c", "lua dofile(vim.env.LEAN4GAME_INIT)", "--"])
+        .arg(ws.root.join(path))
+        .status()
+        .context("Could not start Neovim; install nvim or use --no-editor")?;
+    ensure!(status.success(), "Neovim exited with {status}");
+    Ok(())
 }
