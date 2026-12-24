@@ -1,4 +1,5 @@
 import GameServer.CheckProof.Trace
+import GameServer.CheckProof.GoalPositions
 import GameApi.EnvExtensions
 import GameServer.CheckProof.CheckResult
 import GameServer.CheckProof.FilterUnsolvedGoal
@@ -84,6 +85,15 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
           res := res.push (text.positions[last]!, tactic)
         return res
 
+      -- A complete Runner has one tree for every step. Stop after the first
+      -- trailing boundary: later comments share its rendered goals below.
+      checkCancelled
+      let batch := if let some snap := finalRunner? then
+          let ps := stepPositions.map Prod.fst
+          let ps := if let some stop := tail? then ps.take (ps.findIdx (· ≥ stop) + 1) else ps
+          goalsAtPositions snap.infoTree text ps
+        else #[]
+
       let mut steps : Array CheckStep := #[]
       let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
@@ -109,10 +119,14 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         let atEnd := i > 0 && tail?.any (· ≤ pos)
         if let some cached := finalGoals? then
           goals := cached
-        else if let some snap := snaps.find? (·.endPos >= pos) then
-          let states := match atEnd, pending? with
-            | true, some (_, g) => [g]
-            | _, _ => snap.infoTree.goalsAt? text pos
+        else
+          let states := Id.run do
+            if atEnd then
+              if let some (_, g) := pending? then return [g]
+            if let some gs := batch[i]? then return gs
+            -- A parse error may split the proof across several snapshots.
+            let some snap := snaps.find? (·.endPos >= pos) | return []
+            return snap.infoTree.goalsAt? text pos
           for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in states do
             let ci := { ci with mctx := if useAfter then ti.mctxAfter else ti.mctxBefore }
             let goalMVars := if useAfter then ti.goalsAfter else ti.goalsBefore
