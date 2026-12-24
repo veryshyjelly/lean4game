@@ -71,6 +71,28 @@ for (const [source, diagnostic, overrides] of [
   assert.equal(result.completed, false, source)
   assert.match(result.steps.flatMap(s => s.diagnostics.map(d => d.message)).join('\n'), diagnostic, source)
 }
+// An info message from an executed tactic is a snapshot marker, not a timing
+// threshold. A suffix edit must reuse it but re-check the changed suffix.
+const marker = 'run_tac Lean.logInfo m!"prefix: {← IO.monoNanosNow}"'
+const edit = (tail, overrides = {}) => run('', {
+  difficulty:0, hovers:false, trace:true, tactics:[marker, tail], ...overrides,
+})
+const stamp = result => result.steps[1].diagnostics.find(d => d.message.startsWith('prefix: '))?.message
+const initial = await edit('rw [h]')
+assert.ok(stamp(initial))
+assert.equal(initial.completed, true)
+const failed = await edit('exact h')
+assert.equal(stamp(failed), stamp(initial))
+assert.equal(failed.completed, false)
+assert.match(failed.steps[2].diagnostics[0].message, /Type mismatch/)
+assert.deepEqual(await edit('rw [h]'), initial)
+const strict = await edit('rw [h]', {difficulty:2})
+assert.notEqual(stamp(strict), stamp(initial))
+assert.equal(strict.completed, false)
+assert.match(strict.steps[1].diagnostics[0].message, /tactic 'run_tac' is not available/)
+const unlocked = await edit('rw [h]', {difficulty:2, inventory:['rw','run_tac','m!']})
+assert.notEqual(stamp(unlocked), stamp(strict))
+assert.equal(unlocked.completed, true)
 // An unfinished trailing `by` is a draft, not a solved outer proof or a
 // failed tactic. Comments preserve both the step count and the active state.
 const draft = 'have g : x + z = z + y := by\n  rw [h]'

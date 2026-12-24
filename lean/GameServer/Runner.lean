@@ -103,11 +103,13 @@ where addMessageByDifficulty (s : MessageData) :=
 -- TODO(Alex): Use config parser?
 -- TODO(Alex): Ensure Runner is the last command in the file
 /-- Run a game level -/
-elab "Runner" gameId:str worldId:str levelId:num
- "(" &"difficulty" ":=" difficulty:num ")"
- "(" &"inventory" ":=" "[" inventory:str,* "]" ")" ":=" byStx:&"by"
- tacticStx:tacticSeq ? : command => do
+syntax "Runner" str str num
+ "(" &"difficulty" ":=" num ")"
+ "(" &"inventory" ":=" "[" str,* "]" ")" ":=" &"by" tacticSeq ? : command
 
+@[incremental] elab_rules : command
+| `(Runner $gameId:str $worldId:str $levelId:num (difficulty := $difficulty:num)
+      (inventory := [$inventory:str,*]) := by%$byStx $[$tacticStx:tacticSeq]?) => do
   let levelId := {game := gameId.getString, world := worldId.getString, level := levelId.getNat}
   let difficulty := difficulty.getNat
   let inventory := inventory.getElems.map (·.getString) |>.toList
@@ -154,17 +156,32 @@ elab "Runner" gameId:str worldId:str levelId:num
     let done := Syntax.node (.synthetic endPos endPos) ``Lean.Parser.Tactic.done #[]
     let tacticStx := tacticStx ++ #[⟨done⟩]
 
-    let tacticStx := ← `(Lean.Parser.Tactic.tacticSeq| $[$(tacticStx)]*)
+    -- Quote the generated declaration and separators against the Runner header,
+    -- not the changing end of the proof. Leave original tactic ranges intact.
+    let runner ← getRef
+    let header := mkNullNode runner.getArgs.pop
+    -- The default hygiene context hashes the *whole* command, which would
+    -- also rename `the_theorem` on every keystroke.
+    withInitQuotContext (some (hash `GameServer.Runner)) <| withRef header do
+    let tacticStx ← `(Lean.Parser.Tactic.tacticSeq| $[$(tacticStx)]*)
 
     let goal := ⟨level.goal.raw.rewriteBottomUp fun stx => stx.setInfo .none⟩
 
-    let isProp := level.isProp
     let optDeclSig := declSig.toOptDeclSig goal
 
+    -- Lean 4.36 recognizes unbraced `by` sequences for tactic snapshots.
+    let thmStatement ← match level.isProp with
+    | true => `(command| theorem the_theorem $(goal) := by let_intros; $(⟨level.preamble⟩); $(⟨tacticStx⟩) )
+    | false => `(command| def the_theorem $(optDeclSig) := by let_intros; $(⟨level.preamble⟩); $(⟨tacticStx⟩) )
 
-    -- Run the proof
-    let thmStatement ← match isProp with
-    | true => `(command| theorem the_theorem $(goal) := by {let_intros; $(⟨level.preamble⟩); $(⟨tacticStx⟩)} )
-    | false => `(command| def the_theorem $(optDeclSig) := by {let_intros; $(⟨level.preamble⟩); $(⟨tacticStx⟩)} )
-
+    -- Only the final (optional) tactic sequence may vary. In particular, never
+    -- pass an old declaration snapshot across a level, difficulty or inventory
+    -- change. Lean checks the generated declaration and each tactic for reuse.
+    if let some old := (← read).snap?.bind (·.old?) then
+      if old.stx.getKind != runner.getKind || !header.eqWithInfo (mkNullNode old.stx.getArgs.pop) then
+        old.val.cancelRec
+        -- Keep the new snapshot so the very next edit can reuse it.
+        return ← withReader (fun ctx => { ctx with
+          snap? := ctx.snap?.map fun snap => { snap with old? := none } }) do
+          elabCommand thmStatement
     elabCommand thmStatement
