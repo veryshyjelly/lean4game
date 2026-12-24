@@ -18,6 +18,7 @@ struct Level {
     uri: Url,
     text: String,
     version: u64,
+    rpc_session: Option<Value>,
 }
 pub struct Lean {
     root: PathBuf,
@@ -135,11 +136,13 @@ impl Lean {
         .await
     }
     async fn rpc(&mut self, method: &str, params: Value) -> Result<Value> {
-        self.cancellable_rpc(method, params, std::future::pending())
+        let msg = self
+            .request(method, params, std::future::pending())
             .await?
-            .context("Unexpected RPC cancellation")
+            .context("Unexpected RPC cancellation")?;
+        rpc_result(msg, method)
     }
-    async fn cancellable_rpc(
+    async fn request(
         &mut self,
         method: &str,
         params: Value,
@@ -152,7 +155,7 @@ impl Lean {
             &json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}),
         )
         .await?;
-        response(&mut self.input, &mut self.output, id, method, cancel).await
+        response(&mut self.input, &mut self.output, id, cancel).await
     }
     pub async fn initialize(&mut self) -> Result<()> {
         self.rpc(
@@ -187,6 +190,7 @@ impl Lean {
             source,
             text: String::new(),
             version: 0,
+            rpc_session: None,
         })
     }
     pub async fn check<T>(
@@ -218,29 +222,67 @@ impl Lean {
                 self.notify("textDocument/didChange",json!({"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]})).await?
             }
             doc.text = text;
+            // Finish this barrier even on disconnect: the next check may
+            // reuse the same document version.
             self.rpc(
                 "textDocument/waitForDiagnostics",
                 json!({"uri":uri,"version":version}),
             )
             .await?;
         }
-        // Finish the diagnostics barrier even on disconnect: the document
-        // stays warm and the next check may reuse this exact version.
-        if reply.is_closed() {
-            self.document = Some(doc);
-            return Ok(None);
-        }
-        let session = self.rpc("$/lean/rpc/connect", json!({"uri":uri})).await?;
-        let params = json!({
-            "textDocument":{"uri":uri}, "position":{"line":start,"character":0},
-            "sessionId":session["sessionId"], "method":"Game.checkProof",
-            "params":{"gameId":self.game, "worldId":c.world, "levelId":c.level,
-                "proofStartLine":start, "stepLines":counts, "hovers":c.hovers, "trace":c.trace}
-        });
+        // The Lean worker scans all unexpired RPC sessions on every message.
+        // Reuse this file's session; Game.checkProof returns plain JSON, not
+        // remote object references. Only reconnect on Lean's explicit signal.
+        let result = loop {
+            if reply.is_closed() {
+                break None;
+            }
+            let cached = doc.rpc_session.is_some();
+            if !cached {
+                let session = self.rpc("$/lean/rpc/connect", json!({"uri":uri})).await?;
+                // Lean may encode a UInt64 as a string. Echo the wire value.
+                doc.rpc_session = Some(
+                    session
+                        .get("sessionId")
+                        .context("Missing Lean RPC session ID")?
+                        .clone(),
+                );
+            }
+            let params = json!({
+                "textDocument":{"uri":uri}, "position":{"line":start,"character":0},
+                "sessionId":doc.rpc_session, "method":"Game.checkProof",
+                "params":{"gameId":self.game, "worldId":c.world, "levelId":c.level,
+                    "proofStartLine":start, "stepLines":counts, "hovers":c.hovers, "trace":c.trace}
+            });
+            let Some(msg) = self
+                .request("$/lean/rpc/call", params, reply.closed())
+                .await?
+            else {
+                break None;
+            };
+            if let Some(proof) = proof_result(msg, cached)? {
+                break Some(proof);
+            }
+            doc.rpc_session = None;
+        };
         self.document = Some(doc);
-        self.cancellable_rpc("$/lean/rpc/call", params, reply.closed())
-            .await
+        Ok(result)
     }
+}
+
+// None means reconnect once. Lean rejects an expired session before running
+// the handler, so this is the only error that is safe to retry.
+fn proof_result(msg: Value, cached: bool) -> Result<Option<Value>> {
+    const RPC_NEEDS_RECONNECT: i64 = -32900;
+    if cached && msg["error"]["code"] == RPC_NEEDS_RECONNECT {
+        return Ok(None);
+    }
+    rpc_result(msg, "$/lean/rpc/call").map(Some)
+}
+
+fn rpc_result(mut msg: Value, method: &str) -> Result<Value> {
+    ensure!(msg.get("result").is_some(), "Lean RPC {method} failed");
+    Ok(msg["result"].take())
 }
 
 // Never abandon a partial Content-Length frame. Send at most one cancellation,
@@ -249,7 +291,6 @@ async fn response(
     input: &mut (impl AsyncWrite + Unpin),
     output: &mut (impl AsyncBufRead + Unpin),
     id: u64,
-    method: &str,
     cancel: impl Future<Output = ()>,
 ) -> Result<Option<Value>> {
     tokio::pin!(cancel);
@@ -257,7 +298,7 @@ async fn response(
     loop {
         let frame = lsp::read(output);
         tokio::pin!(frame);
-        let mut msg = tokio::select! {
+        let msg = tokio::select! {
             msg = &mut frame => msg?,
             _ = &mut cancel, if !cancelled => {
                 cancelled = true;
@@ -276,16 +317,23 @@ async fn response(
             continue;
         }
         ensure!(msg["id"] == id, "Unexpected response ID");
-        if cancelled {
-            return Ok(None);
-        }
-        ensure!(msg.get("result").is_some(), "Lean RPC {method} failed");
-        return Ok(Some(msg["result"].take()));
+        return Ok((!cancelled).then_some(msg));
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reconnect_only_for_expired_cached_session() -> Result<()> {
+        let expired = json!({"error":{"code":-32900}});
+        assert_eq!(proof_result(expired.clone(), true)?, None);
+        assert!(proof_result(expired, false).is_err());
+        assert!(proof_result(json!({"error":{"code":-32603}}), true).is_err());
+        let failed = json!({"completed":false});
+        assert_eq!(proof_result(json!({"result":failed}), true)?, Some(failed));
+        Ok(())
+    }
+
     #[tokio::test]
     async fn cancel_during_frame_drains_only_the_abandoned_id() -> Result<()> {
         use tokio::io::{AsyncWriteExt, duplex};
@@ -308,11 +356,10 @@ mod tests {
             lsp::write(&mut replies, &json!({"id":8,"result":true})).await
         };
         let reader = async {
-            let result = response(&mut input, &mut output, 7, "check", cancel.closed()).await?;
+            let result = response(&mut input, &mut output, 7, cancel.closed()).await?;
             assert!(result.is_none());
-            let next =
-                response(&mut input, &mut output, 8, "check", std::future::pending()).await?;
-            assert_eq!(next, Some(json!(true)));
+            let next = response(&mut input, &mut output, 8, std::future::pending()).await?;
+            assert_eq!(rpc_result(next.unwrap(), "check")?, json!(true));
             Ok(())
         };
         tokio::try_join!(peer, reader)?;
