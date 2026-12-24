@@ -234,6 +234,36 @@ impl Player {
     }
 }
 impl Checked {
+    // Reveal records belong to the first goal of the current step. Keep
+    // unrevealed text out of editor notifications as well as the dock.
+    pub fn hints(&self) -> (Vec<&str>, bool) {
+        let mut visible = Vec::new();
+        let mut more = false;
+        if let Some((index, step)) = self.result.current() {
+            let mut left = self.revealed(index);
+            for (i, goal) in step.goals.iter().enumerate() {
+                for hint in &goal.hints {
+                    if hint.hidden {
+                        if i != 0 {
+                            continue;
+                        }
+                        if left == 0 {
+                            more = true;
+                            continue;
+                        }
+                        left -= 1;
+                    }
+                    visible.push(hint.text.as_str());
+                }
+            }
+        }
+        (visible, more)
+    }
+    fn revealed(&self, index: usize) -> usize {
+        self.progress
+            .record(&self.file)
+            .map_or(0, |r| r.help.iter().filter(|&&i| i == index).count())
+    }
     pub fn transcript(&self) -> String {
         let f = &self.file;
         let mut lines = vec![format!("{} · Level {}", f.world, f.level)];
@@ -246,11 +276,7 @@ impl Checked {
             lines.push(format!("{}{loc}: {}", f.path, d.message));
         }
         if let Some((index, step)) = self.result.current() {
-            let mut left = self
-                .progress
-                .record(f)
-                .map(|r| r.help.iter().filter(|i| **i == index).count())
-                .unwrap_or_default();
+            let mut left = self.revealed(index);
             for (i, goal) in step.goals.iter().enumerate() {
                 for h in &goal.hyps {
                     lines.push(format!("{} : {}", h.names.join(" "), h.ty));

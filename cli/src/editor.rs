@@ -36,6 +36,16 @@ async fn proof_state(out: &mut Stdout, doc: &Doc, event: &Value) -> Result<()> {
         params["remaining"] = c.result.current().map_or(0, |(_, s)| s.goals.len()).into();
         params["solved"] = c.result.solved().into();
         params["unsaved"] = c.unsaved.into();
+        let (hints, more) = c.hints();
+        params["hints"] = json!(hints);
+        params["moreHints"] = more.into();
+        params["revealed"] = (event["revealed"] == true).into();
+        params["statement"] = ["descrFormat", "descrText", "introduction"]
+            .iter()
+            .filter_map(|key| c.data[*key].as_str())
+            .find(|s| !s.trim().is_empty())
+            .unwrap_or("No level statement available.")
+            .into();
     }
     lsp::write(
         out,
@@ -320,6 +330,18 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 client.send(json!({"path":path,"close":close})).await?;
                 continue;
+            }
+            "lean4game/revealHint" if proof_updates => {
+                if let Some(path) = file
+                    && let Some(doc) = docs.get(&path)
+                    && doc.uri == uri
+                    && td["version"] == doc.version
+                {
+                    client
+                        .send(json!({"hint":true,"path":path,"version":doc.version}))
+                        .await?;
+                }
+                Value::Null
             }
             "workspace/executeCommand" => {
                 if let Some(cmd) = p["command"]

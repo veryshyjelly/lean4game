@@ -6,7 +6,8 @@ local Session = {}
 Session.__index = Session
 
 local keys = {
-  i = 'inline', d = 'dock', t = 'toggle', ['1'] = 'goals', ['2'] = 'inventory', ['3'] = 'map', ['4'] = 'guide',
+  i = 'inline', s = 'statement', H = 'hints',
+  d = 'dock', t = 'toggle', ['1'] = 'goals', ['2'] = 'inventory', ['3'] = 'map', ['4'] = 'guide',
   n = 'next', p = 'previous', h = 'hint', o = 'outline', a = 'pin', r = 'retry',
 }
 local actions = vim.tbl_values(keys)
@@ -85,6 +86,7 @@ function Session:attach(client, buf)
       view.inline = not view.inline
       return view:cursor()
     end
+    if name == 'statement' or name == 'hints' or name == 'hint' then return view:preview(name) end
     if name == 'toggle' then return dock.toggle(self) end
     if not vim.tbl_contains(actions, name) then return vim.notify('Unknown Lean4Game action: ' .. name) end
     if not self.terminal then return vim.notify('Open the dock with :LeanGame first') end

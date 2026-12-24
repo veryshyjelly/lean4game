@@ -58,6 +58,33 @@ function View:cursor()
   end, 90)
 end
 
+local function float(title, text, syntax)
+  vim.lsp.util.open_floating_preview(vim.split(text, '\n', { plain = true }), syntax, {
+    title = ' ' .. title .. ' ', border = 'rounded', focus_id = 'lean4game_' .. title,
+    max_width = math.min(90, math.floor(vim.o.columns * 0.8)), max_height = math.floor(vim.o.lines * 0.6),
+  })
+end
+
+function View:preview(name)
+  local state = self.state
+  if not state or state.checking or state.version ~= vim.lsp.util.buf_versions[self.buf] then
+    return vim.notify('Waiting for Lean4Game to check this proof')
+  end
+  if state.error then return vim.notify(state.error, vim.log.levels.WARN) end
+  if name == 'statement' then return float('Statement', state.statement, 'leangame') end
+  local text = table.concat(state.hints, '\n\n')
+  if state.moreHints then
+    if state.unsaved then
+      text = text .. '\n\nSave before revealing another hint.'
+    elseif name == 'hint' then
+      return self:request('lean4game/revealHint', { textDocument = { uri = self.uri, version = state.version } })
+    else
+      text = text .. '\n\nUse `:LeanGame hint` to reveal one more hint.'
+    end
+  end
+  float('Hints', text == '' and 'No hints for this step.' or vim.trim(text), 'markdown')
+end
+
 local function update(_, state, ctx)
   for buf, view in pairs(views) do
     if ctx.client_id == view.client.id and state.uri == view.uri and state.version == vim.lsp.util.buf_versions[buf] then
@@ -65,6 +92,7 @@ local function update(_, state, ctx)
       if state.world then view.label = ('%s / %02d · '):format(state.world, state.level) end
       view:cursor()
       vim.cmd.redrawstatus()
+      if state.revealed and api.nvim_get_current_buf() == buf then view:preview('hints') end
       return
     end
   end

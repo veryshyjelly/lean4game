@@ -368,6 +368,17 @@ impl Room {
         } else if let Some(path) = m["focus"].as_str() {
             self.focus(ws, path, tx).await?;
         } else if m["hint"] == true {
+            // A delayed editor request must not spend a hint on another
+            // buffer, or on a different revision of the same proof.
+            let editor = self.clients.get("editor").is_some_and(|c| c.0 == r.peer);
+            if editor {
+                ensure!(
+                    m["path"] == self.active
+                        && self.version.is_some()
+                        && m["version"].as_i64() == self.version,
+                    "Proof changed"
+                );
+            }
             let c = self
                 .result
                 .as_mut()
@@ -380,7 +391,11 @@ impl Room {
                 );
                 p.reveal(c)
             })?;
-            self.publish(self.view());
+            let mut view = self.view();
+            if editor {
+                view["revealed"] = true.into();
+            }
+            self.publish(view);
         } else if m["retry"] == true {
             if self.active.is_empty() {
                 self.resume(ws, tx).await?;

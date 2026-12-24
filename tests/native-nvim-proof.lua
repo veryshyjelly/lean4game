@@ -17,6 +17,24 @@ local function expect(line, text)
     return target == text and row == line
   end)
 end
+local function preview(action, text, hidden)
+  local proof = api.nvim_get_current_buf()
+  vim.cmd('LeanGame ' .. action)
+  wait(text, function()
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+      if api.nvim_win_get_config(win).relative ~= '' then
+        local lines = api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, -1, false)
+        local body = table.concat(lines, '\n')
+        if hidden then assert(not body:find(hidden, 1, true), body) end
+        if body:find(text, 1, true) then
+          api.nvim_win_close(win, true)
+          return true
+        end
+      end
+    end
+  end)
+  assert(api.nvim_get_current_buf() == proof)
+end
 local function test()
   local status = require('lean4game').statusline
   local previous = vim.o.statusline
@@ -28,10 +46,24 @@ local function test()
   local stl = api.nvim_eval_statusline([[%{v:lua.require'lean4game'.statusline()}]], {})
   assert(stl.str == status(), stl.str)
   assert(vim.o.statusline == previous)
+  preview('statement', 'theorem MyLevel1')
+  preview('hints', 'You can either start')
+  api.nvim_buf_set_lines(0, 0, -1, false, { 'rw [h]' })
+  wait('first unsaved step', function() return status():find('Unsaved') end)
+  preview('hint', 'Save before revealing', 'Hidden Hint')
+  vim.cmd.write()
+  wait('saved step', function() return status() == 'HelloWorld / 01 · 1 goal' end)
+  preview('hints', 'You should use', 'Hidden Hint')
+  preview('hint', 'Hidden Hint 1', 'Hidden Hint 2')
+  preview('hints', 'Hidden Hint 1', 'Hidden Hint 2')
+  local progress = vim.json.decode(table.concat(vim.fn.readfile(vim.env.L4G_LIBRARY .. '/testgame/.lean4game/progress.json')))
+  assert(vim.deep_equal(progress.data.HelloWorld['1'].help, { 1 }))
+  preview('hint', 'Hidden Hint 2')
+  print('Level statement, visible hints and one saved reveal per request passed')
   vim.cmd('LeanGame inline')
   assert(not mark())
   vim.cmd([[normal \gi]])
-  api.nvim_buf_set_lines(0, 0, -1, false, { 'rw [h]' })
+  api.nvim_buf_set_lines(0, 0, -1, false, { 'invalidTactic' })
   api.nvim_buf_set_lines(0, 0, -1, false, { 'rw [g]', 'rw [h]', '' })
   expect(2, '⊢ x + x = 4')
   assert(status(0) == 'HelloWorld / 01 · Solved · save to finish', status())

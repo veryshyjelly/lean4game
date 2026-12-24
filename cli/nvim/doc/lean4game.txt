@@ -40,10 +40,16 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>g4    guide        Show the guide
   <LocalLeader>gn    next         Next level
   <LocalLeader>gp    previous     Previous level
+  <LocalLeader>gs    statement    Float the level statement
+  <LocalLeader>gH    hints        Preview visible hints (read-only)
   <LocalLeader>gh    hint         Reveal a hint for the saved proof
   <LocalLeader>go    outline      Toggle the proof outline
   <LocalLeader>ga    pin          Pin or clear a goal snapshot
   <LocalLeader>gr    retry        Retry a failed check
+
+Hints follow the current proof step, not the cursor. Only :LeanGame hint
+reveals another hidden hint, and only when the proof has been saved. Use K
+on a theorem in the proof to read its statement and documentation.
 
 The inline preview shows the target before the tactic at the cursor, or
 the current target outside tactics. It uses the last check of this buffer,

@@ -73,23 +73,7 @@ fn guide(c: &Checked) -> Vec<Line<'static>> {
     if let Some(s) = c.data["introduction"].as_str() {
         guide.push(s)
     }
-    if let Some((index, step)) = c.result.current() {
-        let mut reveal = c
-            .progress
-            .record(&c.file)
-            .map_or(0, |r| r.help.iter().filter(|&&v| v == index).count());
-        for (i, g) in step.goals.iter().enumerate() {
-            for hint in &g.hints {
-                if hint.hidden {
-                    if i != 0 || reveal == 0 {
-                        continue;
-                    }
-                    reveal -= 1;
-                }
-                guide.push(&hint.text)
-            }
-        }
-    }
+    guide.extend(c.hints().0);
     if c.result.solved() && !c.unsaved {
         if let Some(s) = c.data["conclusion"].as_str() {
             guide.push(s)

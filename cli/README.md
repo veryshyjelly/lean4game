@@ -125,6 +125,12 @@ In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
 or `≤`. Expansion is local, leaves the space in place, and respects existing
 Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
 
+`:LeanGame statement` opens the level theorem in a floating window. Use `K`
+on an unlocked theorem for its documentation. `:LeanGame hints` previews the
+current step's public and previously revealed hints without spending one.
+`:LeanGame hint` reveals **one** more if available, only on a saved proof.
+Hints follow the current proof step, not the tactic under inspection.
+
 For level and goal counts in your statusline, use the cached component. It
 returns an empty string outside attached proofs. An unsaved solution says
 “Solved · save to finish”; only a successful save shows “✓ Completed”.
@@ -147,6 +153,7 @@ These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 
 | Keys | Action |
 | --- | --- |
+| `\gs` / `\gH` | Show level statement / preview visible hints |
 | `\gi` | Toggle inline goals |
 | `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
 | `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
