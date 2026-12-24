@@ -35,8 +35,14 @@ Prefer to run the [manual steps](#manual-installation) or use a
 
 ### Solve your first level
 
-**Neovim:** run `lean4game open nng4 --editor nvim` to open the proof and
-[game dock](cli/README.md#neovim) together. No plugin or second terminal needed.
+**Neovim:** add the [bundled plugin](cli/README.md#neovim) to `init.lua`:
+
+```lua
+vim.opt.runtimepath:prepend(vim.fn.expand('~/.local/share/lean4game/nvim'))
+```
+
+Run `:LeanGameOpen nng4` to play with the CLI dock inside Neovim. To try it
+without changing your config, run `lean4game open nng4 --editor nvim`.
 
 If you use [Zed](https://zed.dev/download) on macOS, run **zed: install cli**
 in its command palette so the following command can launch it:

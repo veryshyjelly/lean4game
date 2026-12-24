@@ -12,6 +12,7 @@ const rejected = (...args) => {
   assert.equal(result.status, 2)
   assert.equal(result.stdout, '')
 }
+assert.deepEqual(cli('ls', '--json'), ['testgame'])
 const library = join(home, 'Proofs #1 %')
 const info = cli('open', 'testgame', '--workspace', library, '--json')
 assert.equal(info.root, join(library, 'testgame'))

@@ -7,6 +7,7 @@ mod highlighting;
 mod inventory_search;
 mod inventory_view;
 mod language;
+mod nvim;
 mod player;
 mod progress;
 mod prose;
@@ -53,6 +54,9 @@ enum Action {
     Ls {
         #[arg(long)]
         server: Option<String>,
+        /// Return a JSON array of game identifiers.
+        #[arg(long)]
+        json: bool,
     },
     /// Open or resume a trusted local proof library.
     Open {
@@ -202,7 +206,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         | Action::Check { .. } => {
             unreachable!()
         }
-        Action::Ls { server } => (server, None),
+        Action::Ls { server, .. } => (server, None),
         Action::Open {
             server, workspace, ..
         }
@@ -232,7 +236,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             }
             println!("Workspace: {}\nServer:    {server}", library.display());
         }
-        Action::Ls { .. } => {
+        Action::Ls { json, .. } => {
             let mut names: Vec<String> = Api::new(&server)?.get(&["games"]).await?;
             names.sort();
             ensure!(
@@ -242,7 +246,9 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             for n in &names {
                 lean4game_core::game_id(n)?;
             }
-            if names.is_empty() {
+            if json {
+                println!("{}", serde_json::to_string(&names)?);
+            } else if names.is_empty() {
                 println!("No games listed on this server.")
             } else {
                 println!("{}", names.join("\n"));
@@ -267,7 +273,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             }
             println!("Workspace: {}\nProof:     {path}", ws.root.display());
             if matches!(editor, Some(Editor::Nvim)) {
-                open_neovim(&ws, &path)?;
+                nvim::open(&ws.root.join(&path))?;
             } else if !no_editor {
                 match Command::new("zed")
                     .arg(&ws.root)
@@ -290,22 +296,4 @@ fn print_proof(ws: &Workspace, path: &str) {
     let files: Vec<_> = ws.manifest.files.iter().map(|f| &f.path).collect();
     let info = serde_json::json!({"root":ws.root,"proof":ws.root.join(path),"files":files});
     println!("{info}");
-}
-
-// Use the exact binary which opened this game, even outside PATH. Keep the
-// adapter out of the proof folder, the user's config and the command string.
-fn open_neovim(ws: &Workspace, path: &str) -> Result<()> {
-    use std::io::Write;
-    let mut init = tempfile::NamedTempFile::new()?;
-    init.write_all(include_bytes!("nvim.lua"))?;
-    let status = Command::new("nvim")
-        .env("LEAN4GAME_INIT", init.path())
-        .env("LEAN4GAME_CLI", env::current_exe()?)
-        .env("LEAN4GAME_ROOT", &ws.root)
-        .args(["-c", "lua dofile(vim.env.LEAN4GAME_INIT)", "--"])
-        .arg(ws.root.join(path))
-        .status()
-        .context("Could not start Neovim; install nvim or use --no-editor")?;
-    ensure!(status.success(), "Neovim exited with {status}");
-    Ok(())
 }

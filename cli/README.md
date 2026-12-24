@@ -4,8 +4,8 @@ The CLI opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation
 or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
-and automatic startup, use the [Zed extension](../zed/README.md) or the built-in
-[Neovim launcher](#neovim).
+and automatic startup, use the [Zed extension](../zed/README.md) or the bundled
+[Neovim plugin](#neovim).
 
 ## Install
 
@@ -73,31 +73,62 @@ Only open games on servers you trust: live proof checks send unsaved edits.
 
 ## Neovim
 
-With `nvim` 0.10 or newer on PATH, run:
+The CLI installer includes a Neovim 0.10+ plugin. It does not change your
+Neovim configuration. To use it from any session, add this to `init.lua`:
 
-```sh
-lean4game open nng4 --editor nvim
+```lua
+vim.opt.runtimepath:prepend(vim.fn.expand('~/.local/share/lean4game/nvim'))
 ```
 
-This starts Neovim with your normal settings. It attaches the game language
-server to registered proofs in this workspace and runs `lean4game tui` in a
-terminal split on the right (below on narrow screens). Both share one player.
-There's no plugin to install, no change to `init.lua` and no second terminal
-to start. Opening a file with plain `nvim` does not load this integration.
+Use `$PREFIX/share/lean4game/nvim` for a custom installation or point to
+`cli/nvim` in a checkout with a matching CLI. For lazy.nvim, use this **instead**:
 
-Edit in the proof pane. The dock follows your cursor and active proof. Live
-checks send unsaved edits to your selected server; `:write` records progress.
+```lua
+{
+  dir = vim.fn.expand('~/.local/share/lean4game/nvim'),
+  name = 'lean4game.nvim',
+  main = 'lean4game',
+  opts = {},
+}
+```
+
+Run `:LeanGameOpen` for a picker or `:LeanGameOpen nng4` to play directly.
+Opening a registered `.leangame` file also attaches automatically. The plugin
+uses the CLI's workspace and server settings, verifies proof registration,
+and leaves `.lean` files alone. It starts the game LSP and runs `lean4game tui`
+in a terminal split on the right (below on narrow screens). They share one
+player. **Unsaved proof edits go to your selected server**; save to record
+progress. Only open games on servers you trust.
+
+For optional settings, add this after the runtime path line (or put the same
+table in `opts` above). Shown values are the defaults:
+
+```lua
+require('lean4game').setup({
+  cli = 'lean4game',   -- or an absolute path to the executable
+  layout = 'auto',     -- 'right' or 'bottom' to force a split direction
+  auto_dock = true,    -- false to wait for :LeanGame
+  keymaps = true,      -- false to use commands without the shortcuts
+})
+```
+
+`lean4game open nng4 --editor nvim` still starts a new Neovim session using
+the same plugin, even if you haven't put it on your runtime path.
+
+Edit in the proof pane. The dock follows your cursor and active proof.
 Use `K` for hover and `Ctrl-X Ctrl-O` in insert mode for completion, including
-Lean symbols. From a proof, `:LeanGame` opens or focuses the dock. In terminal
-mode, press `Ctrl-G` to return, `n` to open the next unlocked proof, or `q` to
-close the dock. Use `:qa` to quit Neovim after saving.
+Lean symbols. From a proof, `:LeanGame` opens or focuses the dock. Use
+`:LeanGame toggle` to hide or restore it without stopping the terminal.
+`:LeanGame inventory` and `:LeanGame next` send actions without changing
+focus. Tab completes the available actions. In terminal mode, press `Ctrl-G`
+to return, `n` to open the next unlocked proof, or `q` to close the dock. Use `:qa` to quit Neovim after saving.
 
 These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 `<LocalLeader>` if you've set one:
 
 | Keys | Action |
 | --- | --- |
-| `\gd` | Focus or reopen the dock |
+| `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
 | `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
 | `\gn` / `\gp` | Next / previous level |
 | `\gh` / `\go` / `\ga` | Reveal a hint / toggle outline / pin or clear a snapshot |
@@ -213,6 +244,7 @@ errors. Each one-shot invocation opens and closes its own Lean session.
 
 ## Editor discovery
 
+`lean4game ls --json` prints a JSON array of game IDs.
 `lean4game open GAME --json` creates or resumes the workspace without launching
 an editor. `lean4game inspect FILE` verifies an existing, registered proof
 against the pinned manifest offline, without opening a player session. On
@@ -233,7 +265,7 @@ This speaks LSP, not an interactive shell. Configure the client for
 `.leangame` only, with full document sync. Only registered paths are submitted.
 **Unsaved text is sent to the selected server** for live checks. Save the
 matching proof to record progress and unlock items. The terminal follows the
-latest proof edit. The Neovim launcher also sends `lean4game/didFocus` with
+latest proof edit. The Neovim plugin also sends `lean4game/didFocus` with
 `{textDocument: {uri}}` on entry to an open proof. Other clients can use
 `lean4game focus` when switching tabs without editing.
 

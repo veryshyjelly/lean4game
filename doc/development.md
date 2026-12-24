@@ -18,7 +18,10 @@ games, proofs or trust records. The full check runs the terminal, editor and
 Axum server with one session slot. It exercises live Lean checks, progress,
 previews, navigation and terminal restoration. It also launches headless Neovim
 at two widths and checks the real dock PTY, cursor replay, unsaved buffer
-switches and keyboard controls. Neovim is only in the checks image.
+switches and keyboard controls. It tests both the embedded launcher and the
+[Neovim plugin](../cli/README.md#neovim) from the runtime path, including game
+selection, direct proof opens and optional mappings. Neovim itself is only in
+the checks image.
 The runtime images contain no Node or npm dependencies.
 
 To try the trusted fixture without a catalog:

@@ -6,7 +6,10 @@ export HOME=$(mktemp -d)
 export NVIM_BIN=$(command -v nvim)
 cat >"$HOME/nvim" <<'SH'
 #!/bin/bash
-exec "$NVIM_BIN" --headless --clean --cmd "set columns=${L4G_COLUMNS:-142} lines=42 nohidden" \
+# Also exercise the launcher with a plugin already installed in Neovim.
+flags=()
+if [[ $L4G_COLUMNS == 80 ]]; then flags=(--cmd 'set runtimepath^=/app/lean4game.nvim'); fi
+exec "$NVIM_BIN" --headless --clean "${flags[@]}" --cmd "set columns=$L4G_COLUMNS lines=42 nohidden" \
   --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim.lua' "$@"
 SH
 chmod +x "$HOME/nvim"
@@ -15,3 +18,16 @@ for L4G_COLUMNS in 142 80; do
   export L4G_COLUMNS
   timeout 70 lean4game open testgame --workspace "$HOME/Math proofs #$L4G_COLUMNS" --editor nvim
 done
+
+# Normal plugin loading: no --editor launcher, no LEAN4GAME_* path variables.
+# Exercise both the game picker from an existing session and direct file opens.
+export L4G_LIBRARY="$HOME/Plugin proofs #1"
+lean4game config --workspace "$L4G_LIBRARY"
+run_plugin() {
+  timeout 60 "$NVIM_BIN" --headless --clean --cmd 'set columns=142 lines=42 nohidden' \
+    --cmd 'set runtimepath^=/app/lean4game.nvim' \
+    --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-plugin.lua' "$@"
+}
+run_plugin
+run_plugin --cmd 'lua require("lean4game").setup({auto_dock=false,layout="bottom",keymaps=false})' \
+  -- "$L4G_LIBRARY/testgame/HelloWorld/01_proof_api_fixture.leangame"

@@ -40,7 +40,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo build --release --locked -p lean4game-server && cp target/release/lean4game-server /out/
 
 FROM workspace AS sources
-COPY cli/src/*.rs cli/src/nvim.lua cli/src/
+COPY cli/src/*.rs cli/src/
+COPY cli/nvim/ cli/nvim/
 COPY cli/unicode/ cli/unicode/
 
 FROM sources AS quick-checks
@@ -69,10 +70,12 @@ FROM cli AS package-linux
 WORKDIR /tmp/package
 COPY --from=release /out/lean4game ./
 COPY LICENSE cli/package/install.sh ./
+COPY cli/nvim/ nvim/
 COPY cli/unicode/LICENSE UNICODE-LICENSE
 RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
     ~/.local/bin/lean4game-lsp --help | grep -q "lsp \[ROOT\]" && \
-    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+    test -f ~/.local/share/lean4game/nvim/plugin/lean4game.lua && \
+    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game nvim
 
 FROM scratch AS archive
 COPY --from=package-linux /tmp/lean4game.tar.gz /
@@ -87,13 +90,14 @@ ENV CC_aarch64_apple_darwin=/usr/local/bin/darwin-cc \
     CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/local/bin/darwin-cc \
     MACOSX_DEPLOYMENT_TARGET=13.0
 COPY LICENSE cli/package/install.sh /package/
+COPY cli/nvim/ /package/nvim/
 COPY cli/unicode/LICENSE /package/UNICODE-LICENSE
 RUN --mount=type=secret,id=iconv,required=true,target=/tmp/sdk/libiconv.tbd \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=darwin-target,target=/src/target \
     cargo build --release --locked -p lean4game --target aarch64-apple-darwin && \
     install -m755 target/aarch64-apple-darwin/release/lean4game /package/ && \
-    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game nvim
 
 FROM scratch AS archive-darwin
 COPY --from=package-darwin /tmp/lean4game-darwin-arm64.tar.gz /
@@ -123,6 +127,7 @@ COPY --from=test-neovim /app/nvim /opt/nvim
 ENV PATH="/opt/nvim/bin:${PATH}"
 COPY --from=quick-checks /out/ /usr/local/bin/
 COPY tests/native* tests/
+COPY cli/nvim/ /app/lean4game.nvim/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
 
 # Only ARM64 ships the community games. Reuse the base's package layers in place.
