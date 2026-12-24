@@ -1,49 +1,69 @@
-# Which zero goes first? · 44 seconds
+# Resonance · 60 seconds
 
-[![Two rewrites in Zed, with the goal at the cursor shown in the Lean4Game terminal](intro.webp)](intro.mp4)
+[![Blue and amber clocks split into two goals as the player proves the Chinese Remainder Theorem in Lean](intro.webp)](intro.mp4)
 
-[Play locally](../../README.md#play-locally) · [Download the video](intro.mp4?raw=true)
+[Play locally](../../README.md#play-locally) · [Download the film](intro.mp4?raw=true) · [Still image](intro.png)
 
-In the [Natural Number Game, Tutorial 5](../../games/nng4/Game/Levels/Tutorial/L05add_zero.lean),
-Lean asks you to prove this for any three natural numbers:
+A blue light flashes every five seconds, starting at second 2. An amber light
+flashes every seven seconds, starting at second 3. They first flash together
+at second 17. **If you change when each light starts, will they still meet?**
 
-```lean
-a + (b + 0) + (c + 0) = a + b + c
-```
+## Transcript
 
-Both zeros can go. If you write `rw [add_zero]` just once, which one goes first?
-
-## Walkthrough
-
-| Time | On screen |
+| Time | On screen and in the soundtrack |
 | --- | --- |
-| 0:00 | Two zeros turn into two possible matches: `b + 0` on the left and `c + 0` on the right. |
-| 0:04 | Zed shows the proof file. The **Goals** tab in the terminal shows what Lean wants you to prove. |
-| 0:07 | Press `2` for **Inventory**, then `/`. Search for `+ 0` to find the theorem `add_zero` without knowing its name. |
-| 0:11 | Press `Esc`, then `1` for **Goals**. Type `rw [add_zero]` in Zed. `rw` means rewrite using an equality. |
-| 0:14 | Lean matches `b + 0` first. It becomes `b`, leaving `a + b + (c + 0) = a + b + c`. |
-| 0:18 | Repeat the same rewrite. Now `c + 0` becomes `c`. Both sides read `a + b + c`. |
-| 0:21 | Type `rfl` to close the equality and save. The terminal shows **Completed** and **No goals**. |
-| 0:26 | Move the cursor between the two identical lines. **Goals** shows the expression before and after each rewrite. The proof stays complete. |
-| 0:33 | Press `n` for [Tutorial 6](../../games/nng4/Game/Levels/Tutorial/L06add_zero2.lean). Can you make `c + 0` disappear **first**? Which letter goes after `add_zero`? |
-| 0:38 | Start Docker, run the [one-line installer](../../README.md#play-locally), then run `lean4game open nng4` in a new terminal. |
+| 0:00 | A glassy pulse marks the blue ring. A lower metallic note answers from the amber ring. |
+| 0:04 | Blue flashes at 2, 7, 12, **17**. Amber flashes at 3, 10, **17**. The two notes sound together. |
+| 0:09 | Shift the first blue flash from 2 to 1 and the first amber flash from 3 to 4. The rings tilt apart. Will they still flash together? |
+| 0:12 | The Chinese Remainder Theorem. Lean4Game / Number Theory. |
+| 0:16 | In Zed, the player uses Bézout’s identity `m * u + n * v = 1` to construct a candidate time `a * n * v + b * m * u`. The terminal shows the goal. |
+| 0:21 | `constructor` splits the proof. The rings and their sounds separate. The candidate must leave remainder `a` modulo `m` and remainder `b` modulo `n`. |
+| 0:27 | The player proves the first congruence. Only the second goal remains. |
+| 0:32 | The same argument with the roles reversed closes the second goal. The terminal reads **Completed** and **No goals**. |
+| 0:37 | The full proof appears. The cursor moves back to line 13. In **Goals**, `rw [h_eq, huv]` replaces `m * u + n * v` with `1`, leaving a term `a * (1 - 1)`. |
+| 0:47 | On line 14, `ring` closes the equality. The proof stays complete during inspection. |
+| 0:50 | Blue: 1, 6, **11**. Amber: 4, **11**. Both tones sound at the new meeting time. For any whole-second starts and any two coprime whole-second periods, the lights will flash together. |
+| 0:56 | Lean4Game. Prove it in your editor. `lean4game open number-theory` |
 
 ## Try the proof
 
-New players start at Tutorial 1. Run `lean4game` in a terminal in the game
-workspace. At level 5, enter these lines below the comments in the `.leangame`
-file and save:
+After [setup](../../README.md#play-locally), run `lean4game open number-theory`.
+In the game workspace, run `lean4game` in a terminal. New players start in
+Divisibility Club. The film shows [Linear Congruences and CRT, level 9](../../games/number-theory/Game/Levels/LinCong/L09_crt_exists.lean).
+
+The level asks for **a** solution, not necessarily the first. Since 5 and 7
+are coprime, adding 35 seconds to a solution preserves both schedules. You can
+always move a solution past both starting times.
+
+<details>
+<summary>Show the 16-line proof from the film</summary>
 
 ```lean
-rw [add_zero]
-rw [add_zero]
-rfl
+unfold IsGCD at h_coprime
+obtain ⟨_, u, v, huv⟩ := h_coprime
+use a * n * v + b * m * u
+constructor
+· unfold ModEq
+  use b * u - a * u
+  have h_eq : (a * n * v + b * m * u) - a = m * (b * u - a * u) + a * (m * u + n * v - 1)
+  · ring
+  rw [h_eq, huv]
+  ring
+· unfold ModEq
+  use a * v - b * v
+  have h_eq : (a * n * v + b * m * u) - b = n * (a * v - b * v) + b * (m * u + n * v - 1)
+  · ring
+  rw [h_eq, huv]
+  ring
 ```
 
-You can also press `]` and `[` in the terminal to inspect the next and previous
-tactics. Neither moving the cursor nor browsing the proof runs another check.
+</details>
 
-The [Natural Number Game](https://github.com/leanprover-community/nng4) is by
-Kevin Buzzard and collaborators. Terminal views are cropped and typeset from a
-local run. The editor, highlights and timing are animated. The video has
-original music and sound effects, with no narration.
+After solving the level, move the cursor between `rw [h_eq, huv]` and `ring`
+in Zed. The terminal shows the goal before and after each tactic. You can also
+use `[` and `]` to browse tactics in the terminal.
+
+The [Number Theory Game](https://github.com/k88-b/NumberTheoryGame) is by
+Konstantin Belyanin. Terminal views are typeset from a local run. The editor,
+highlights and timing are animated. The film has original stereo music and
+sound effects, with no narration.
