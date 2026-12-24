@@ -105,7 +105,22 @@ COPY --chown=node:node tests/fixtures/ tests/fixtures/
 RUN cd tests/fixtures/testgame && lake update -R -Kleangame.testgame --keep-toolchain && lake build
 RUN mkdir -p lean/.lake && ln -s /app/tests/fixtures/testgame/.lake/packages lean/.lake/packages
 
+# Pin the real editor used by the headless split tests. This stage is not
+# included in either the server or the packaged CLI.
+FROM base AS test-neovim
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      arm64) arch=arm64; sha=2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8 ;; \
+      amd64) arch=x86_64; sha=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0 ;; \
+      *) exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-$arch.tar.gz" -o /tmp/nvim.tar.gz && \
+    echo "$sha  /tmp/nvim.tar.gz" | sha256sum -c - && \
+    mkdir nvim && tar -xzf /tmp/nvim.tar.gz -C nvim --strip-components=1 && rm /tmp/nvim.tar.gz
+
 FROM fixture AS checks
+COPY --from=test-neovim /app/nvim /opt/nvim
+ENV PATH="/opt/nvim/bin:${PATH}"
 COPY --from=quick-checks /out/ /usr/local/bin/
 COPY tests/native* tests/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]

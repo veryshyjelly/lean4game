@@ -16,8 +16,10 @@ docker build --target package-linux .          # test the installed native CLI
 BuildKit caches compilation and unit tests. Neither test service mounts a checkout,
 games, proofs or trust records. The full check runs the terminal, editor and
 Axum server with one session slot. It exercises live Lean checks, progress,
-previews, navigation and terminal restoration. Node is a build/test tool only;
-the runtime images contain no Node or npm dependencies.
+previews, navigation and terminal restoration. It also launches headless Neovim
+at two widths and checks the real dock PTY, cursor replay, unsaved buffer
+switches and keyboard controls. Neovim is only in the checks image.
+The runtime images contain no Node or npm dependencies.
 
 To try the trusted fixture without a catalog:
 

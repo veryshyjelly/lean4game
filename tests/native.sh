@@ -49,3 +49,5 @@ lean4game open testgame --no-editor | grep -F "$f"
 node /app/tests/native-terminal.mjs
 lean4game open testgame --no-editor | grep -F 'HelloWorld/02_'
 node /app/tests/native-dock.mjs
+cd /app
+bash tests/native-nvim.sh
