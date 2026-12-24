@@ -57,3 +57,15 @@ if [[ -d $plugins ]]; then
   completion blink "$plugins/blink"
   completion cmp "$plugins/cmp,$plugins/cmp-lsp,$plugins/cmp-lsp/after"
 fi
+
+picker() {
+  lean4game config --workspace "$HOME/Picker #$1"
+  L4G_PICKER=$1 timeout 60 "$NVIM_BIN" --headless --clean --cmd 'set columns=142 lines=42 nohidden' \
+    --cmd "set runtimepath^=/app/lean4game.nvim${2:+,$2}" \
+    --cmd 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-picker.lua'
+}
+picker native
+if [[ -d $plugins ]]; then
+  picker telescope "$plugins/telescope,$plugins/plenary"
+  picker snacks "$plugins/snacks"
+fi

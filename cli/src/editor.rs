@@ -4,9 +4,10 @@ use crate::{
     coordinator::{COMMANDS, Client},
     goals, highlighting, language,
     player::Checked,
+    terminal::neighbor,
     workspace::{Workspace, question},
 };
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use lean4game_core::lsp;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -61,6 +62,40 @@ fn target(doc: &Doc, point: lean4game_core::Point) -> Value {
     };
     let goal = goals::local_goal(c, point).or_else(|| c.result.current()?.1.goals.first());
     json!({"version":doc.version, "target":goal.map(|g| &g.ty)})
+}
+
+// The picker gets display data and stable game coordinates, not filenames.
+// Re-read progress on selection: opening a picker never grants an unlock.
+fn levels(ws: &Workspace, current: &str) -> Result<Value> {
+    let progress = ws.progress()?;
+    let rows = ws
+        .manifest
+        .files
+        .iter()
+        .map(|f| {
+            json!({"world":f.world, "level":f.level, "title":f.title,
+            "current":f.path == current, "completed":progress.done(f),
+            "locked":!progress.available(&ws.manifest, f)})
+        })
+        .collect();
+    Ok(Value::Array(rows))
+}
+
+fn destination<'a>(ws: &'a Workspace, doc: &Doc, target: &Value) -> Result<&'a str> {
+    let f = match target.as_str() {
+        Some(direction @ ("next" | "previous")) => {
+            let c = doc.checked.as_ref().context("Waiting for Lean")?;
+            neighbor(ws, c, direction == "next")?
+        }
+        _ => ws
+            .manifest
+            .files
+            .iter()
+            .find(|f| target["world"] == f.world && target["level"] == f.level)
+            .context("Unknown level")?,
+    };
+    ensure!(ws.progress()?.available(&ws.manifest, f), "Level is locked");
+    Ok(&f.path)
 }
 
 async fn publish(out: &mut Stdout, doc: &Doc, clear: bool) -> Result<()> {
@@ -330,6 +365,40 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 client.send(json!({"path":path,"close":close})).await?;
                 continue;
+            }
+            "lean4game/levels" | "lean4game/navigate" if proof_updates && show => {
+                let source = file.as_ref().and_then(|path| {
+                    docs.get(path)
+                        .filter(|doc| doc.uri == uri && td["version"] == doc.version)
+                        .map(|doc| (path, doc))
+                });
+                let response = match source {
+                    Some((path, _)) if method == "lean4game/levels" => levels(ws, path),
+                    Some((path, doc)) => match destination(ws, doc, &p["target"]) {
+                        Ok(dest) => {
+                            if dest != path {
+                                client
+                                    .send(json!({"focus":dest,"path":path,"version":doc.version}))
+                                    .await?;
+                            }
+                            Ok(Value::Null)
+                        }
+                        Err(err) => Err(err),
+                    },
+                    None => Err(anyhow::anyhow!("Proof changed")),
+                };
+                match response {
+                    Ok(result) => result,
+                    Err(err) => {
+                        lsp::write(
+                            &mut out,
+                            &json!({"jsonrpc":"2.0","id":id,
+                            "error":{"code":-32602,"message":err.to_string()}}),
+                        )
+                        .await?;
+                        continue;
+                    }
+                }
             }
             "lean4game/revealHint" if proof_updates => {
                 if let Some(path) = file

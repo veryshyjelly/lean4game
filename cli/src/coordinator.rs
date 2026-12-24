@@ -362,23 +362,22 @@ impl Room {
             }
             return Ok(());
         }
+        // Never apply delayed editor actions to a different buffer or revision.
+        let editor = self.clients.get("editor").is_some_and(|c| c.0 == r.peer);
+        if editor && (m["hint"] == true || m["focus"].is_string()) {
+            ensure!(
+                m["path"] == self.active
+                    && self.version.is_some()
+                    && m["version"].as_i64() == self.version,
+                "Proof changed"
+            );
+        }
         if let Some(cmd) = m["command"].as_str() {
             ensure!(COMMANDS.contains(&cmd), "Unknown dock command");
             self.emit("terminal", m.clone())?;
         } else if let Some(path) = m["focus"].as_str() {
             self.focus(ws, path, tx).await?;
         } else if m["hint"] == true {
-            // A delayed editor request must not spend a hint on another
-            // buffer, or on a different revision of the same proof.
-            let editor = self.clients.get("editor").is_some_and(|c| c.0 == r.peer);
-            if editor {
-                ensure!(
-                    m["path"] == self.active
-                        && self.version.is_some()
-                        && m["version"].as_i64() == self.version,
-                    "Proof changed"
-                );
-            }
             let c = self
                 .result
                 .as_mut()
@@ -403,10 +402,7 @@ impl Room {
                 self.select(ws, self.active.clone(), tx)?;
             }
         } else {
-            ensure!(
-                self.clients.get("editor").is_some_and(|c| c.0 == r.peer),
-                "Not the editor"
-            );
+            ensure!(editor, "Not the editor");
             let path = m["path"].as_str().context("Missing path")?.to_owned();
             if m["activate"] == true {
                 if path != self.active

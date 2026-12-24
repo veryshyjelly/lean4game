@@ -16,6 +16,7 @@ pub fn open(proof: &Path) -> Result<()> {
         bundled!("lua/lean4game/dock.lua"),
         bundled!("lua/lean4game/completion.lua"),
         bundled!("lua/lean4game/proof.lua"),
+        bundled!("lua/lean4game/picker.lua"),
         bundled!("syntax/leangame.vim"),
     ] {
         let path = runtime.path().join(name);

@@ -125,6 +125,7 @@ try {
   const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{
     textDocument:{completion:{completionItem:{snippetSupport:true}}},
     workspace:{semanticTokens:{refreshSupport:true}},
+    window: {showDocument:{support:aliases}},
     experimental: aliases ? {lean4gameSpaceAliases:true, lean4gameProof:true} : undefined,
   }})
   if (!aliases) assert.equal(capabilities.experimental, undefined)
@@ -150,6 +151,12 @@ try {
     assert.equal(state.solved,true)
     assert.equal(state.remaining,0)
     assert.equal(state.unsaved,true)
+    const rows = await rpc.sendRequest('lean4game/levels', {textDocument:{uri,version}})
+    assert.deepEqual(rows.map(r => [r.current, r.completed, r.locked]), [[true,false,false],[false,false,true]])
+    const navigate = (target, v = version) => rpc.sendRequest('lean4game/navigate', {textDocument:{uri,version:v},target})
+    await assert.rejects(navigate(rows[1]), /Level is locked/)
+    await assert.rejects(navigate({path:'../other.leangame'}), /Unknown level/)
+    await assert.rejects(navigate(rows[0], 0), /Proof changed/)
   } else assert.deepEqual(states, [])
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)

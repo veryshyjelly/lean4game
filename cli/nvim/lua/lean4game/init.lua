@@ -1,7 +1,7 @@
 local api = vim.api
 local M = {}
 local config = {
-  completion = 'auto',
+  completion = 'auto', picker = 'auto',
   cli = 'lean4game', auto_dock = true, layout = 'auto', keymaps = true, unicode = true, inline_goals = true,
 }
 local sessions, pending = {}, {}
@@ -93,6 +93,9 @@ end
 function M.setup(opts)
   if vim.fn.has('nvim-0.10') ~= 1 then return warn('Neovim 0.10 or newer is required') end
   if opts then
+    if opts.picker and not vim.tbl_contains({ 'auto', 'native', 'snacks', 'telescope' }, opts.picker) then
+      error('Lean4Game picker must be auto, native, snacks or telescope')
+    end
     if opts.completion and not vim.tbl_contains({ 'auto', 'native', 'blink', 'cmp' }, opts.completion) then
       error('Lean4Game completion must be auto, native, blink or cmp')
     end

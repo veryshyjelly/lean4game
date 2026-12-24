@@ -11,6 +11,7 @@ it to 'runtimepath' in init.lua before using the optional setup function: >lua
     layout = 'auto',        -- 'right', 'bottom', or auto at 105 columns
     auto_dock = true,       -- false: wait for :LeanGame
     completion = 'auto',    -- 'blink', 'cmp' or 'native'
+    picker = 'auto',        -- 'snacks', 'telescope' or 'native'
     inline_goals = true,    -- preview the goal at the cursor
     unicode = true,         -- expand exact Lean aliases on Space
     keymaps = true,         -- false: use commands instead of the mappings
@@ -39,6 +40,7 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>g2    inventory    Browse available tactics and theorems
   <LocalLeader>g3    map          Browse levels
   <LocalLeader>g4    guide        Show the guide
+  <LocalLeader>gl    levels       Choose a level in this game
   <LocalLeader>gn    next         Next level
   <LocalLeader>gp    previous     Previous level
   <LocalLeader>gs    statement    Float the level statement
@@ -47,6 +49,11 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>go    outline      Toggle the proof outline
   <LocalLeader>ga    pin          Pin or clear a goal snapshot
   <LocalLeader>gr    retry        Retry a failed check
+
+The level picker marks the current level (›), completed levels (✓) and
+locked levels. In auto mode it uses a loaded Snacks picker, then Telescope,
+then vim.ui.select. Use 'native' for vim.ui.select. Levels, next and previous
+work without the terminal and keep unsaved edits in their original buffers.
 
 Hints follow the current proof step, not the cursor. Only :LeanGame hint
 reveals another hidden hint, and only when the proof has been saved. Use K

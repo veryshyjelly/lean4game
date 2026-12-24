@@ -109,6 +109,7 @@ require('lean4game').setup({
   layout = 'auto',     -- 'right' or 'bottom' to force a split direction
   auto_dock = true,    -- false to wait for :LeanGame
   completion = 'auto', -- 'blink', 'cmp' or 'native' to force a provider
+  picker = 'auto',     -- 'snacks', 'telescope' or 'native' (vim.ui.select)
   inline_goals = true, -- preview the goal on the cursor line
   unicode = true,      -- false to disable symbol expansion on Space
   keymaps = true,      -- false to disable all mappings, including Space
@@ -151,6 +152,14 @@ vim.opt.statusline:append([[ %{v:lua.require'lean4game'.statusline()}]])
 -- Or add require('lean4game').statusline to a lualine section.
 ```
 
+Use `:LeanGame levels` to pick a level in the current game. `›` marks the
+current proof, `✓` a completed level, and `[locked]` an unmet prerequisite.
+`auto` prefers a loaded Snacks picker, then Telescope, then `vim.ui.select`.
+Set `picker` explicitly to use a lazy-loaded plugin. Unavailable backends
+fall back to `vim.ui.select`. The CLI checks unlocks again on selection.
+The picker and `:LeanGame next` / `:LeanGame previous` work with the dock
+closed. They switch buffers in the proof window without saving your edits.
+
 From a proof, `:LeanGame` opens or focuses the dock. Use
 `:LeanGame toggle` to hide or restore it without stopping the terminal.
 `:LeanGame inventory` and `:LeanGame next` send actions without changing
@@ -167,6 +176,7 @@ These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 | `\gi` | Toggle inline goals |
 | `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
 | `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
+| `\gl` | Pick a level in this game |
 | `\gn` / `\gp` | Next / previous level |
 | `\gh` / `\go` / `\ga` | Reveal a hint / toggle outline / pin or clear a snapshot |
 | `\gr` | Retry a failed check |
