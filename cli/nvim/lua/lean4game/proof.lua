@@ -58,14 +58,16 @@ function View:cursor()
   end, 90)
 end
 
-local function float(title, text, syntax)
+local function float(title, text, syntax, refresh)
   vim.lsp.util.open_floating_preview(vim.split(text, '\n', { plain = true }), syntax, {
     title = ' ' .. title .. ' ', border = 'rounded', focus_id = 'lean4game_' .. title,
+    -- A reveal must replace an open preview, not jump into its old contents.
+    focus = not refresh,
     max_width = math.min(90, math.floor(vim.o.columns * 0.8)), max_height = math.floor(vim.o.lines * 0.6),
   })
 end
 
-function View:preview(name)
+function View:preview(name, refresh)
   local state = self.state
   if not state or state.checking or state.version ~= vim.lsp.util.buf_versions[self.buf] then
     return vim.notify('Waiting for Lean4Game to check this proof')
@@ -82,7 +84,7 @@ function View:preview(name)
       text = text .. '\n\nUse `:LeanGame hint` to reveal one more hint.'
     end
   end
-  float('Hints', text == '' and 'No hints for this step.' or vim.trim(text), 'markdown')
+  float('Hints', text == '' and 'No hints for this step.' or vim.trim(text), 'markdown', refresh)
 end
 
 local function update(_, state, ctx)
@@ -92,7 +94,7 @@ local function update(_, state, ctx)
       if state.world then view.label = ('%s / %02d · '):format(state.world, state.level) end
       view:cursor()
       vim.cmd.redrawstatus()
-      if state.revealed and api.nvim_get_current_buf() == buf then view:preview('hints') end
+      if state.revealed and api.nvim_get_current_buf() == buf then view:preview('hints', true) end
       return
     end
   end

@@ -17,7 +17,7 @@ local function expect(line, text)
     return target == text and row == line
   end)
 end
-local function preview(action, text, hidden)
+local function preview(action, text, hidden, keep_open)
   local proof = api.nvim_get_current_buf()
   vim.cmd('LeanGame ' .. action)
   wait(text, function()
@@ -27,7 +27,7 @@ local function preview(action, text, hidden)
         local body = table.concat(lines, '\n')
         if hidden then assert(not body:find(hidden, 1, true), body) end
         if body:find(text, 1, true) then
-          api.nvim_win_close(win, true)
+          if not keep_open then api.nvim_win_close(win, true) end
           return true
         end
       end
@@ -53,9 +53,10 @@ local function test()
   preview('hint', 'Save before revealing', 'Hidden Hint')
   vim.cmd.write()
   wait('saved step', function() return status() == 'HelloWorld / 01 · 1 goal' end)
-  preview('hints', 'You should use', 'Hidden Hint')
+  -- Keep the old preview open. A reveal must replace it, not focus stale text.
+  preview('hints', 'You should use', 'Hidden Hint', true)
   preview('hint', 'Hidden Hint 1', 'Hidden Hint 2')
-  preview('hints', 'Hidden Hint 1', 'Hidden Hint 2')
+  preview('hints', 'Hidden Hint 1', 'Hidden Hint 2', true)
   local progress = vim.json.decode(table.concat(vim.fn.readfile(vim.env.L4G_LIBRARY .. '/testgame/.lean4game/progress.json')))
   assert(vim.deep_equal(progress.data.HelloWorld['1'].help, { 1 }))
   preview('hint', 'Hidden Hint 2')
