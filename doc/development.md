@@ -73,11 +73,15 @@ Run the optional TestGame profile in an isolated checks container:
 
 ```sh
 docker compose run --rm --build checks node tests/native-profile.mjs 500
+docker compose run --rm --build checks node tests/native-profile.mjs 100 192
 ```
 
 After 50 warm-up checks, this alternates successful and failed final rewrites
-with replay enabled. The optional count defaults to 500. Each edit changes the
-document, and the script verifies the verdict, trace and worker PID. CSV rows
+with replay enabled. The first argument is the number of measured edits (default
+500). The second adds 0–510 `rw [Nat.add_comm]` steps to the unchanged prefix
+(default 0). Each swaps `x + x`, keeping the goal fixed while increasing the
+number of snapshots and replay frames. Each edit changes the document, and the
+script verifies the verdict, step and frame counts, and worker PID. CSV rows
 show end-to-end p50/p95 latency for each batch of 50 edits and Linux memory
 samples for the Lean **file worker**, not the watchdog or the HTTP server.
 RSS includes memory-mapped libraries. PSS apportions shared pages; anonymous

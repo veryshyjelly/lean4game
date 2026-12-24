@@ -6,6 +6,11 @@ import {setTimeout as sleep} from 'node:timers/promises'
 
 const edits = Number(process.argv[2] ?? 500)
 assert.ok(Number.isSafeInteger(edits) && edits > 0, 'Expected a positive edit count')
+// Each swap on x + x leaves the same theorem but adds a real tactic snapshot.
+// Reserve the last two of the 512 replay frames for the original fixture.
+const swaps = Number(process.argv[3] ?? 0)
+assert.ok(Number.isInteger(swaps) && swaps >= 0 && swaps <= 510, 'Expected 0 to 510 prefix rewrites')
+const prefix = [...Array(swaps).fill('rw [Nat.add_comm]'), 'rw [g]']
 const endpoint = 'http://127.0.0.1:8000/api/'
 const api = async (path, body) => {
   const res = await fetch(endpoint + 'lean/' + path, {
@@ -55,13 +60,14 @@ try {
       const solved = i%2 === 0
       // Change the real suffix (including a failed rewrite) and give each
       // document unique text, while keeping the earlier proof unchanged.
-      const tactics = ['rw [g]', `rw [${solved?'h':'g'}] -- edit ${i}`]
+      const tactics = [...prefix, `rw [${solved?'h':'g'}] -- edit ${i}`]
       const start = performance.now()
       const p = await api(`${session}/check`, {
         world:'HelloWorld', level:1, difficulty:2, inventory:[], trace:true, tactics,
       })
       assert.equal(p.completed, solved)
-      assert.ok(p.trace?.frames.length)
+      assert.equal(p.steps.length, tactics.length + 1)
+      assert.equal(p.trace?.frames.length, tactics.length)
       return performance.now()-start
     }
     for (let i=-50; i<0; i++) await check(i)
