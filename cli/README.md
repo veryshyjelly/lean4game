@@ -211,6 +211,15 @@ For a single check instead of a persistent terminal, use
 incomplete or warning-only proof and 2 for command, workspace or transport
 errors. Each one-shot invocation opens and closes its own Lean session.
 
+## Editor discovery
+
+`lean4game open GAME --json` creates or resumes the workspace without launching
+an editor. `lean4game inspect FILE` verifies an existing, registered proof
+against the pinned manifest offline, without opening a player session. On
+success both print one JSON object: `root` and `proof` are absolute paths,
+and `files` lists the registered workspace-relative proof paths (including
+levels not yet materialized). Errors go to stderr and exit with status 2.
+
 ## Language server
 
 After running `lean4game open`, configure the LSP client to pass the absolute

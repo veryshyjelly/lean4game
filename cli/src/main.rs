@@ -47,6 +47,8 @@ enum Action {
     Send { command: String },
     /// Check a registered proof and save its progress.
     Check { file: PathBuf },
+    /// Print trusted proof and workspace paths as JSON without starting a session.
+    Inspect { file: PathBuf },
     /// List installed short names.
     Ls {
         #[arg(long)]
@@ -64,6 +66,9 @@ enum Action {
         editor: Option<Editor>,
         #[arg(long)]
         no_editor: bool,
+        /// Return trusted paths as JSON instead of launching an editor.
+        #[arg(long, conflicts_with = "editor")]
+        json: bool,
     },
     /// View or change the default library and API server.
     #[command(alias = "configure")]
@@ -131,6 +136,17 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             result?;
             return Ok(ExitCode::SUCCESS);
         }
+        Action::Inspect { file } => {
+            // Match World/proof.leangame lexically, just like the editor.
+            // Resolving the file instead would silently follow links.
+            let path = env::current_dir()?.join(file);
+            let root = path.ancestors().nth(2).context("Invalid proof path")?;
+            let ws = Workspace::load(root, &trust)?;
+            let level = ws.registered(&path)?;
+            ws.read(level)?;
+            print_proof(&ws, &level.path);
+            return Ok(ExitCode::SUCCESS);
+        }
         Action::Send { .. } | Action::Focus { file: _ } => {
             let ws = Workspace::find(&trust)?;
             let msg = match &cmd {
@@ -182,6 +198,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         | Action::Tui { .. }
         | Action::Focus { .. }
         | Action::Send { .. }
+        | Action::Inspect { .. }
         | Action::Check { .. } => {
             unreachable!()
         }
@@ -204,6 +221,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         | Action::Tui { .. }
         | Action::Focus { .. }
         | Action::Send { .. }
+        | Action::Inspect { .. }
         | Action::Check { .. } => {
             unreachable!()
         }
@@ -234,6 +252,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             ref game,
             editor,
             no_editor,
+            json,
             ..
         } => {
             let (ws, path) = Workspace::open(library, &trust, &server, game).await?;
@@ -241,6 +260,10 @@ async fn run(cmd: Action) -> Result<ExitCode> {
                 eprintln!(
                     "Restart the running editor language server and terminal to use the updated workspace."
                 );
+            }
+            if json {
+                print_proof(&ws, &path);
+                return Ok(ExitCode::SUCCESS);
             }
             println!("Workspace: {}\nProof:     {path}", ws.root.display());
             if matches!(editor, Some(Editor::Nvim)) {
@@ -259,6 +282,14 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+// Only return paths registered in the pinned workspace. Editors use this
+// allowlist for subsequent buffers and window/showDocument requests.
+fn print_proof(ws: &Workspace, path: &str) {
+    let files: Vec<_> = ws.manifest.files.iter().map(|f| &f.path).collect();
+    let info = serde_json::json!({"root":ws.root,"proof":ws.root.join(path),"files":files});
+    println!("{info}");
 }
 
 // Use the exact binary which opened this game, even outside PATH. Keep the
