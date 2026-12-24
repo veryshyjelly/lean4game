@@ -16,6 +16,7 @@ for i in {1..100}; do
 done
 [[ $(lean4game ls) == testgame ]]
 node tests/native-api.mjs
+node tests/native-inspect.mjs
 lean4game open testgame --no-editor
 lib=$HOME/Lean4GameProofs
 proof=testgame/HelloWorld/01_proof_api_fixture.leangame
@@ -49,3 +50,5 @@ lean4game open testgame --no-editor | grep -F "$f"
 node /app/tests/native-terminal.mjs
 lean4game open testgame --no-editor | grep -F 'HelloWorld/02_'
 node /app/tests/native-dock.mjs
+cd /app
+bash tests/native-nvim.sh

@@ -61,6 +61,14 @@ services:
     network_mode: none
     init: true
 
+  nvim-checks:
+    profiles: [checks]
+    build:
+      context: .
+      target: nvim-checks
+    network_mode: none
+    init: true
+
 volumes:
   companion-trust:
   proofs:

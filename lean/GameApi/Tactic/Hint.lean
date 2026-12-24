@@ -54,12 +54,7 @@ elab (name := Hint) "Hint" args:hintArg* msg:interpolatedStr(term) : tactic => d
     let goalDecl ← goal.getDecl
     let fvars := goalDecl.lctx.decls.toArray.filterMap id |> Array.map (·.fvarId)
 
-    -- NOTE: This code about `hintFVarsNames` is duplicated from `RpcHandlers`
-    -- where the variable bijection is constructed, and they
-    -- need to be matching.
-    -- NOTE: This is a bit a hack of somebody who does not know how meta-programming works.
-    -- All we want here is a list of `userNames` for the `FVarId`s in `hintFVars`...
-    -- and we wrap them in `«{}»` here since I don't know how to do it later.
+    -- Format the raw, translatable text with placeholders instead of player names.
     let mut hintFVarsNames : Array Expr := #[]
     for fvar in fvars do
       let name₁ ← fvar.getUserName

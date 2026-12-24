@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url'
 const path='HelloWorld/01_proof_api_fixture.leangame'
 const uri=pathToFileURL(path).href
 const textDocument={uri,version:1,languageId:'leangame',text:'rw [g]\nrw [h]'}
+let version = textDocument.version
 const editor=spawn('lean4game',['lsp',process.cwd()],{stdio:['pipe','pipe','inherit']})
 // Keep the client independent of the implementation and of npm. LSP lengths are bytes.
 let buffer = Buffer.alloc(0), serial = 0, refreshes = 0
@@ -36,6 +37,7 @@ editor.stdout.on('data', bytes => {
     const msg = JSON.parse(buffer.toString('utf8', i + 4, end))
     buffer = buffer.subarray(end)
     if (msg.method === 'textDocument/publishDiagnostics') results.push(msg.params)
+    else if (msg.method === 'lean4game/proofState') states.push(msg.params)
     else if (msg.method === 'window/showMessage') assert.fail(msg.params.message)
     else if (msg.method === 'workspace/semanticTokens/refresh') {
       refreshes++
@@ -48,7 +50,7 @@ editor.stdout.on('data', bytes => {
 })
 const timeout=setTimeout(()=>{editor.kill();terminal?.kill();process.exit(1)},40000)
 let terminal
-const results=[]
+const results=[], states=[]
 const progress=()=>JSON.parse(readFileSync('.lean4game/progress.json')).data.HelloWorld[1]
 const until=async fn=>{while(!fn())await new Promise(resolve=>setTimeout(resolve,15))}
 const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
@@ -56,9 +58,20 @@ const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
 // so serving stale results from the original session cannot pass this test.
 async function switchServer() {
   const calls=[]
+  let stall = false, stalled = false, cancelled = false
   const relay=createServer((req,res)=>{
     calls.push(req.url)
     if(req.url.startsWith('/offline/')) { res.writeHead(503).end(); return }
+    if (stall && req.url.endsWith('/check')) {
+      // Leave the response body open. The next edit must cancel this preview
+      // rather than queue behind it or discard the warm session.
+      stall = false
+      req.resume()
+      res.on('close', () => { cancelled = true })
+      res.writeHead(200, {'Content-Type':'application/json'}).write('{')
+      stalled = true
+      return
+    }
     const forward=request({host:'127.0.0.1',port:8000,path:req.url,method:req.method,headers:req.headers},up=>{
       res.writeHead(up.statusCode,up.headers);up.pipe(res)
     })
@@ -77,10 +90,26 @@ async function switchServer() {
     assert.equal(JSON.parse(manifest()).server,url)
     assert.ok(calls.includes('/api/lean/start/testgame'))
     assert.ok(calls.includes('/api/data/testgame/level/HelloWorld/1'))
+    await until(()=>refreshes >= 3)
+    const change = text => rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri,version:++version},contentChanges:[{text}],
+    })
+    stall = true
+    change('staleTactic')
+    await until(()=>stalled)
+    change('latestTactic')
+    await until(()=>cancelled && results.some(r=>r.version===version && r.diagnostics.length))
+    assert.equal(calls.filter(p=>p.endsWith('/check')).length, 3)
+    assert.equal(calls.filter(p=>p.endsWith('/start/testgame')).length, 1)
+    change(textDocument.text)
+    await until(()=>results.filter(r=>r.version===version).length >= 2)
     const working=manifest()
     await assert.rejects(cli('open','testgame','--server',url+'/offline','--no-editor'),/503/)
     assert.equal(manifest(),working)
+    const previous = refreshes
     await cli('open','testgame','--server','http://127.0.0.1:8000','--no-editor')
+    // Refresh clears the old document; the following refresh has live tactics.
+    await until(()=>refreshes >= previous + 2)
     assert.ok(calls.some(p=>p.endsWith('/stop')))
     assert.equal(JSON.parse(manifest()).server,'http://127.0.0.1:8000')
     assert.deepEqual(readFileSync(path),proof)
@@ -92,7 +121,14 @@ async function switchServer() {
   }
 }
 try {
-  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{textDocument:{completion:{completionItem:{snippetSupport:true}}},workspace:{semanticTokens:{refreshSupport:true}}}})
+  const aliases = process.argv.includes('--editor-first')
+  const {capabilities}=await rpc.sendRequest('initialize',{capabilities:{
+    textDocument:{completion:{completionItem:{snippetSupport:true}}},
+    workspace:{semanticTokens:{refreshSupport:true}},
+    window: {showDocument:{support:aliases}},
+    experimental: aliases ? {lean4gameSpaceAliases:true, lean4gameProof:true} : undefined,
+  }})
+  if (!aliases) assert.equal(capabilities.experimental, undefined)
   assert.equal(capabilities.documentHighlightProvider, true)
   assert.deepEqual(capabilities.semanticTokensProvider,{legend:{tokenTypes:['function'],tokenModifiers:[]},full:true})
   const tokens=()=>rpc.sendRequest('textDocument/semanticTokens/full',{textDocument:{uri}})
@@ -102,13 +138,32 @@ try {
   await until(()=>results.some(r=>r.version===1) && refreshes===1)
   assert.deepEqual((await tokens()).data,[0,0,2,0,0,1,0,2,0,0])
   assert.equal(progress().completed,false)
+  if (aliases) {
+    assert.equal(capabilities.experimental.lean4gameProof,true)
+    const goal = version => rpc.sendRequest('lean4game/goal', {
+      textDocument:{uri,version},position:{line:1,character:0},
+    })
+    assert.deepEqual(await goal(1), {version:1,target:'x + x = 4'})
+    assert.equal(await goal(0), null, 'stale document version')
+    const state = states.at(-1)
+    assert.equal(state.uri,uri)
+    assert.equal(state.version,1)
+    assert.equal(state.solved,true)
+    assert.equal(state.remaining,0)
+    assert.equal(state.unsaved,true)
+    const rows = await rpc.sendRequest('lean4game/levels', {textDocument:{uri,version}})
+    assert.deepEqual(rows.map(r => [r.current, r.completed, r.locked]), [[true,false,false],[false,false,true]])
+    const navigate = (target, v = version) => rpc.sendRequest('lean4game/navigate', {textDocument:{uri,version:v},target})
+    await assert.rejects(navigate(rows[1]), /Level is locked/)
+    await assert.rejects(navigate({path:'../other.leangame'}), /Unknown level/)
+    await assert.rejects(navigate(rows[0], 0), /Proof changed/)
+  } else assert.deepEqual(states, [])
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)
   await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
   if(process.argv.includes('--editor-first')) {
     log=''
     await switchServer()
-    await until(()=>refreshes>=3)
     await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
     assert.equal(progress().completed,false)
   }
@@ -117,16 +172,15 @@ try {
   const action=await rpc.sendRequest('textDocument/codeAction',{textDocument:{uri},context:{}})
   assert.match(action[0].edit.documentChanges[0].edits[0].newText,/^-- Level 1/)
   writeFileSync(path,textDocument.text+'\n')
-  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:2},contentChanges:[{text:textDocument.text+'\n'}]})
+  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:++version},contentChanges:[{text:textDocument.text+'\n'}]})
   await rpc.sendNotification('textDocument/didSave',{textDocument:{uri}})
   await until(()=>progress().completed)
-  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
+  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:++version},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
   assert.deepEqual((await tokens()).data,[]) // Current buffer, not the last saved proof.
-  await until(()=>results.some(r=>r.version===3 && r.diagnostics.length))
-  assert.equal(results.find(r=>r.version===3 && r.diagnostics.length).diagnostics[0].range.start.line,2)
+  await until(()=>results.some(r=>r.version===version && r.diagnostics.length))
+  assert.equal(results.find(r=>r.version===version && r.diagnostics.length).diagnostics[0].range.start.line,2)
   // Simulate Zed: punctuation only requests completions for advertised triggers.
   const triggers = capabilities.completionProvider.triggerCharacters
-  let version = 3
   async function typeSymbol(text) {
     const triggerCharacter = text.at(-1)
     assert.ok(triggers.includes(triggerCharacter), `Missing trigger ${triggerCharacter}`)
@@ -164,6 +218,7 @@ try {
     })
   }
   for (const [input, symbol] of [['\\N', 'ℕ'], ['\\<', '⟨'], ['\\<=', '≤'], ['\\<>', '⟨⟩']]) {
+    if (aliases) assert.equal(capabilities.experimental.lean4gameSpaceAliases[input.slice(1)], symbol)
     assert.deepEqual(await formatSpace(input), [{newText:symbol, range:{
       start:{line:1,character:prefix.length}, end:{line:1,character:prefix.length + input.length},
     }}])
@@ -207,20 +262,41 @@ try {
     assert.deepEqual(diagnostic.range.start, {line:3,character:2})
     assert.match(diagnostic.message, /Type mismatch/)
     assert.match(log, /02_second_proof_fixture\.leangame:4:3: Type mismatch/)
+    // A valid rewrite in the last, unfinished `by` is work in progress. The
+    // editor should clear the squiggle and the terminal should show its result.
+    const draft = 'have g : x + z = z + y := by\n  rw [h]\n-- next step\n-- exact g'
     log = ''
     await rpc.sendNotification('textDocument/didChange', {
-      textDocument:{uri:nested,version:2},contentChanges:[{text:proof('rw [h]')}],
+      textDocument:{uri:nested,version:2},contentChanges:[{text:draft}],
+    })
+    const updates = () => results.filter(r => r.uri === nested && r.version === 2)
+    await until(() => log.includes('Incomplete') && updates().length >= 2)
+    assert.deepEqual(updates().at(-1).diagnostics, [])
+    assert.match(log, /⊢ y \+ z = z \+ y/)
+    assert.doesNotMatch(log, /unsolved goals/)
+    // Switching open buffers must restore the unsaved revision, not the file on disk.
+    const focus = uri => rpc.sendNotification('lean4game/didFocus', {textDocument:{uri}})
+    log = ''
+    focus(uri)
+    await until(() => log.includes('HelloWorld · Level 1'))
+    log = ''
+    focus(nested)
+    await until(() => log.includes('⊢ y + z = z + y'))
+    assert.match(log, /Unsaved preview/)
+    log = ''
+    await rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri:nested,version:3},contentChanges:[{text:proof('rw [h]')}],
     })
     await until(() => log.includes('Completed') && results.some(r =>
-      r.uri === nested && r.version === 2 && !r.diagnostics.length))
+      r.uri === nested && r.version === 3 && !r.diagnostics.length))
     // A completed proof still has distinct nested contexts. Attach a real dock
     // *after* the first highlight, as when Zed starts up before the terminal.
     const text = '-- Q\n\n  have g : x + z = y + z := by\n    have p : x = y := by\n      exact h\n\n    rw [p]\n  exact g\n'
     log = ''
     await rpc.sendNotification('textDocument/didChange', {
-      textDocument:{uri:nested,version:3},contentChanges:[{text}],
+      textDocument:{uri:nested,version:4},contentChanges:[{text}],
     })
-    await until(() => log.includes('Completed') && results.filter(r => r.uri === nested && r.version === 3 && !r.diagnostics.length).length === 2)
+    await until(() => log.includes('Completed') && results.filter(r => r.uri === nested && r.version === 4 && !r.diagnostics.length).length === 2)
     const move = async (line,character) => {
       assert.deepEqual(await rpc.sendRequest('textDocument/documentHighlight', {
         textDocument:{uri:nested},position:{line,character},
@@ -248,6 +324,7 @@ try {
       log = ''
     }
     await expectPanel('exact h','⊢ x = y')
+    focus(nested) // Returning from the same proof's dock must not recheck.
     log = ''
     terminal.stdin.write('P')
     await expectPanel('PINNED')

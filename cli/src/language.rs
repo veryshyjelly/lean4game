@@ -46,6 +46,21 @@ fn abbreviation(before: &str) -> Option<(&str, &str)> {
     })
 }
 
+fn plain_symbol(template: &str) -> String {
+    template.replace("$CURSOR", "")
+}
+
+// Editors with synchronous input mappings can negotiate the same symbols
+// once instead of waiting for a formatting round trip on every space.
+pub fn space_aliases() -> Value {
+    Value::Object(
+        ALIASES
+            .iter()
+            .map(|(key, value)| (key.clone(), Value::String(plain_symbol(value))))
+            .collect(),
+    )
+}
+
 pub fn expand_on_space(text: &str, line: usize, column: usize) -> Option<Value> {
     // The client has already inserted the space. Leave it (and the cursor) alone.
     let (before, _) = cursor(text, line, column)?;
@@ -57,7 +72,7 @@ pub fn expand_on_space(text: &str, line: usize, column: usize) -> Option<Value> 
             "start": {"line": line, "character": left.encode_utf16().count()},
             "end": {"line": line, "character": column - 1}
         },
-        "newText": value.replace("$CURSOR", "")
+        "newText": plain_symbol(value)
     }))
 }
 
@@ -70,7 +85,7 @@ fn symbols(before: &str, line: usize, column: usize, snippets: bool) -> Option<V
         .filter(|(key, _)| key.starts_with(alias))
         .take(40)
     {
-        let plain = value.replace("$CURSOR", "");
+        let plain = plain_symbol(value);
         let paired = snippets && value.contains("$CURSOR");
         let replacement = if paired {
             value

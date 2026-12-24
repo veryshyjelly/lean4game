@@ -4,7 +4,8 @@ The CLI opens a prebuilt game as ordinary proof files. `check` submits one
 saved proof to the selected server. It does not need a local Lean installation
 or a particular editor. `tui` follows saves in a persistent
 terminal. `lsp` provides game-aware language support over stdio. For highlighting
-and automatic startup, see the [Zed extension](../zed/README.md).
+and automatic startup, use the [Zed extension](../zed/README.md) or the bundled
+[Neovim plugin](#neovim).
 
 ## Install
 
@@ -41,6 +42,7 @@ and progress are outside the installation.
 ```sh
 lean4game ls                       # one short name per line
 lean4game open nng4                # create or resume; open the proof in Zed
+lean4game open nng4 --editor nvim  # proof and interactive dock in one Neovim session
 lean4game open nng4 --no-editor
 lean4game config                   # show current settings
 lean4game config --workspace "$HOME/Math Proofs"
@@ -69,6 +71,116 @@ Run `lean4game` in the opened project's terminal to play. If the `zed` command
 is unavailable, open the printed folder and proof in your preferred editor.
 Only open games on servers you trust: live proof checks send unsaved edits.
 
+## Neovim
+
+The CLI installer includes a Neovim 0.10+ plugin. It does not change your
+Neovim configuration. To use it from any session, add this to `init.lua`:
+
+```lua
+vim.opt.runtimepath:prepend(vim.fn.expand('~/.local/share/lean4game/nvim'))
+```
+
+Use `$PREFIX/share/lean4game/nvim` for a custom installation or point to
+`cli/nvim` in a checkout with a matching CLI. For lazy.nvim, use this **instead**:
+
+```lua
+{
+  dir = vim.fn.expand('~/.local/share/lean4game/nvim'),
+  name = 'lean4game.nvim',
+  main = 'lean4game',
+  opts = {},
+}
+```
+
+Run `:LeanGameOpen` for a picker or `:LeanGameOpen nng4` to play directly.
+Opening a registered `.leangame` file also attaches automatically. The plugin
+uses the CLI's workspace and server settings, verifies proof registration,
+and leaves `.lean` files alone. It starts the game LSP and runs `lean4game tui`
+in a terminal split on the right (below on narrow screens). They share one
+player. **Unsaved proof edits go to your selected server**; save to record
+progress. Only open games on servers you trust.
+
+For optional settings, add this after the runtime path line (or put the same
+table in `opts` above). Shown values are the defaults:
+
+```lua
+require('lean4game').setup({
+  cli = 'lean4game',   -- or an absolute path to the executable
+  layout = 'auto',     -- 'right' or 'bottom' to force a split direction
+  auto_dock = true,    -- false to wait for :LeanGame
+  completion = 'auto', -- 'blink', 'cmp' or 'native' to force a provider
+  picker = 'auto',     -- 'snacks', 'telescope' or 'native' (vim.ui.select)
+  inline_goals = true, -- preview the goal on the cursor line
+  unicode = true,      -- false to disable symbol expansion on Space
+  keymaps = true,      -- false to disable all mappings, including Space
+})
+```
+
+`lean4game open nng4 --editor nvim` still starts a new Neovim session using
+the same plugin, even if you haven't put it on your runtime path.
+
+Edit in the proof pane. Inline text shows the goal **before** the tactic at
+your cursor, or the current target off a tactic. It uses the same replay as
+the dock, even with `auto_dock = false`. `:LeanGame inline` toggles previews
+in this buffer. Moving the cursor does not send another proof check.
+In insert mode, type `\forall`, `\N` or `\<=` followed by Space for `∀`, `ℕ`
+or `≤`. Expansion is local, leaves the space in place, and respects existing
+Space mappings. Use `Ctrl-X Ctrl-O` for completion and `K` for hover.
+
+In Insert mode, `Ctrl-X Ctrl-G` requests game completions: local hypotheses,
+unlocked tactics and theorems, and Lean symbols. With an already loaded
+**blink.cmp** (LSP provider) or **nvim-cmp** with **cmp-nvim-lsp**, this uses
+your menu and snippets, e.g. `rw []` with the cursor inside. Otherwise it
+uses the built-in omnifunc. `auto` prefers blink if both are loaded. No
+second source, client, or global completion setup is needed. Your other
+completion providers still work during normal typing. For a custom Insert
+mapping use `require('lean4game').complete` in a proof buffer.
+
+`:LeanGame statement` opens the level theorem in a floating window. Use `K`
+on an unlocked theorem for its documentation. `:LeanGame hints` previews the
+current step's public and previously revealed hints without spending one.
+`:LeanGame hint` reveals **one** more if available, only on a saved proof.
+Hints follow the current proof step, not the tactic under inspection.
+
+For level and goal counts in your statusline, use the cached component. It
+returns an empty string outside attached proofs. An unsaved solution says
+“Solved · save to finish”; only a successful save shows “✓ Completed”.
+
+```lua
+-- Built-in statusline: include this expression in your existing layout.
+vim.opt.statusline:append([[ %{v:lua.require'lean4game'.statusline()}]])
+-- Or add require('lean4game').statusline to a lualine section.
+```
+
+Use `:LeanGame levels` to pick a level in the current game. `›` marks the
+current proof, `✓` a completed level, and `[locked]` an unmet prerequisite.
+`auto` prefers a loaded Snacks picker, then Telescope, then `vim.ui.select`.
+Set `picker` explicitly to use a lazy-loaded plugin. Unavailable backends
+fall back to `vim.ui.select`. The CLI checks unlocks again on selection.
+The picker and `:LeanGame next` / `:LeanGame previous` work with the dock
+closed. They switch buffers in the proof window without saving your edits.
+
+From a proof, `:LeanGame` opens or focuses the dock. Use
+`:LeanGame toggle` to hide or restore it without stopping the terminal.
+`:LeanGame inventory` and `:LeanGame next` send actions without changing
+focus. Tab completes the available actions. In terminal mode, press `Ctrl-G`
+to return, `n` to open the next unlocked proof, or `q` to close the dock.
+Use `:qa` to quit Neovim after saving.
+
+These normal-mode shortcuts are local to proof buffers. Replace `\` with your
+`<LocalLeader>` if you've set one:
+
+| Keys | Action |
+| --- | --- |
+| `\gs` / `\gH` | Show level statement / preview visible hints |
+| `\gi` | Toggle inline goals |
+| `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
+| `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
+| `\gl` | Pick a level in this game |
+| `\gn` / `\gp` | Next / previous level |
+| `\gh` / `\go` / `\ga` | Reveal a hint / toggle outline / pin or clear a snapshot |
+| `\gr` | Retry a failed check |
+
 ## Try the development fixture
 
 If you have a TestGame preview running locally on port 8000, try:
@@ -93,7 +205,7 @@ edit. Existing proofs are never rewritten by `open`. Leading `--` comments
 and blank lines are ignored by proof checking; leave the tactics uncommented.
 
 The terminal should show `Completed` and the level conclusion.
-The player follows the last saved proof, **not** every tab switch. Keep one
+Without an editor integration the player follows the last saved proof, not tab switches. Keep one
 terminal active per workspace. Run `lean4game` anywhere inside the generated
 workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` and
 `lean4game check HelloWorld/01.leangame` for older numeric workspaces. Use the actual workspace-relative filenames for new games.
@@ -109,7 +221,7 @@ open it. Esc goes back one step.
   `have … := by` block shows the inner target, the rewrite result and the
   enclosing goal. The completion badge always refers to the entire proof.
   `[` / `]` inspect the previous / next tactic locally; moving the cursor
-  in Zed resumes following it. Press `o` to toggle the nested outline and
+  in Zed or Neovim resumes following it. Press `o` to toggle the nested outline and
   `P` to pin or clear a snapshot. Pins survive edits, not level changes.
   Cursor movement, browsing and pinning do not submit new proof checks.
   Outside the proof or without cursor updates, the dock shows the current
@@ -177,6 +289,16 @@ For a single check instead of a persistent terminal, use
 incomplete or warning-only proof and 2 for command, workspace or transport
 errors. Each one-shot invocation opens and closes its own Lean session.
 
+## Editor discovery
+
+`lean4game ls --json` prints a JSON array of game IDs.
+`lean4game open GAME --json` creates or resumes the workspace without launching
+an editor. `lean4game inspect FILE` verifies an existing, registered proof
+against the pinned manifest offline, without opening a player session. On
+success both print one JSON object: `root` and `proof` are absolute paths,
+and `files` lists the registered workspace-relative proof paths (including
+levels not yet materialized). Errors go to stderr and exit with status 2.
+
 ## Language server
 
 After running `lean4game open`, configure the LSP client to pass the absolute
@@ -190,12 +312,17 @@ This speaks LSP, not an interactive shell. Configure the client for
 `.leangame` only, with full document sync. Only registered paths are submitted.
 **Unsaved text is sent to the selected server** for live checks. Save the
 matching proof to record progress and unlock items. The terminal follows the
-latest proof edit; use `focus` when switching tabs without editing.
+latest proof edit. The Neovim plugin also sends `lean4game/didFocus` with
+`{textDocument: {uri}}` on entry to an open proof. Other clients can use
+`lean4game focus` when switching tabs without editing.
 
 Completion uses the available inventory and hypotheses from matching preceding
 steps, not type-directed Lean elaboration. Clients supporting snippets get
 placeholders from tactic templates. Hover shows local types or game docs.
-Lean supplies the severity and message of each diagnostic.
+Lean supplies the severity and message of each diagnostic. Editors can set
+`capabilities.experimental.lean4gameSpaceAliases` to `true` in `initialize`
+to receive the plain-text abbreviation map under the same capability key.
+Other clients can use standard `textDocument/onTypeFormatting` for Space.
 
 One editor and one terminal can share a workspace. The first process hosts
 the coordinator, so it can remain running after its client quits until the

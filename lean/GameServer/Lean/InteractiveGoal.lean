@@ -82,11 +82,20 @@ def InteractiveGoals.append (l r : InteractiveGoals) : InteractiveGoals where
 instance : Append InteractiveGoals := ⟨InteractiveGoals.append⟩
 instance : EmptyCollection InteractiveGoals := ⟨{goals := #[]}⟩
 
+/-- Plain checks and replay only use text. Avoid building tagged subexpressions
+    and RPC references just to strip them off again. Keep Lean's raw-mode path. -/
+private def ppGoalExpr (tagged : Bool) (e : Expr) : MetaM CodeWithInfos := do
+  if tagged || pp.raw.get (← getOptions) then
+    ppExprTagged e
+  else
+    return .text (← PrettyPrinter.ppExpr e).pretty
+
 open Meta in
 -- duplicated with custom `InteractiveHypothesisBundle` and therefore added `isAssumption?`
 @[inherit_doc Lean.Widget.addInteractiveHypothesisBundle]
 def addInteractiveHypothesisBundle (hyps : Array InteractiveHypothesisBundle)
-    (ids : Array (String × FVarId)) (type : Expr) (value? : Option Expr := none) :
+    (ids : Array (String × FVarId)) (type : Expr) (value? : Option Expr := none)
+    (tagged := true) :
     MetaM (Array InteractiveHypothesisBundle) := do
   if ids.size == 0 then
     throwError "Can only add a nonzero number of ids as an InteractiveHypothesisBundle."
@@ -95,8 +104,8 @@ def addInteractiveHypothesisBundle (hyps : Array InteractiveHypothesisBundle)
   return hyps.push {
     names
     fvarIds
-    type        := (← ppExprTagged type)
-    val?        := (← value?.mapM ppExprTagged)
+    type        := (← ppGoalExpr tagged type)
+    val?        := (← value?.mapM (ppGoalExpr tagged))
     isInstance? := if (← isClass? type).isSome then true else none
     isType?     := if (← instantiateMVars type).isSort then true else none
     -- Added:
@@ -113,52 +122,56 @@ def withGoalCtx (goal : MVarId) (action : LocalContext → MetavarDecl → n α)
   withLCtx lctx mvarDecl.localInstances (action lctx mvarDecl)
 
 open Meta in
-
--- Duplicated from `Lean.Widget.goalToInteractive` with custom structures
-@[inherit_doc Lean.Widget.goalToInteractive]
-def goalToInteractive (mvarId : MVarId) : MetaM InteractiveGoal := do
+private def renderHypotheses (lctx : LocalContext) (tagged : Bool) :
+    MetaM (Array InteractiveHypothesisBundle) := do
   let ppAuxDecls := pp.auxDecls.get (← getOptions)
   let ppImplDetailHyps := pp.implementationDetailHyps.get (← getOptions)
   let showLetValues := pp.showLetValues.get (← getOptions)
-  withGoalCtx mvarId fun lctx mvarDecl => do
-    let pushPending (ids : Array (String × FVarId)) (type? : Option Expr) (hyps : Array InteractiveHypothesisBundle)
-        : MetaM (Array InteractiveHypothesisBundle) :=
-      if ids.isEmpty then
-        pure hyps
-      else
-        match type? with
-        | none      => pure hyps
-        | some type => addInteractiveHypothesisBundle hyps ids type
-    let mut varNames : Array (String × FVarId) := #[]
-    let mut prevType? : Option Expr := none
-    let mut hyps : Array InteractiveHypothesisBundle := #[]
-    for localDecl in lctx do
-      if !ppAuxDecls && localDecl.isAuxDecl || !ppImplDetailHyps && localDecl.isImplementationDetail then
-        continue
-      else
-        match localDecl with
-        -- the value of a non-dependent `let` (e.g. from `have`) may refer to cleared hypotheses
-        | LocalDecl.cdecl _index fvarId varName type ..
-        | LocalDecl.ldecl _index fvarId varName type (nondep := true) .. =>
-          let varName := toString varName
-          let type ← instantiateMVars type
-          if prevType? == none || prevType? == some type then
-            varNames := varNames.push (varName, fvarId)
-          else
-            hyps ← pushPending varNames prevType? hyps
-            varNames := #[(varName, fvarId)]
-          prevType? := some type
-        | LocalDecl.ldecl _index fvarId varName type val (nondep := false) .. => do
-          let varName := toString varName
+  let pushPending (ids : Array (String × FVarId)) (type? : Option Expr) (hyps : Array InteractiveHypothesisBundle)
+      : MetaM (Array InteractiveHypothesisBundle) :=
+    if ids.isEmpty then
+      pure hyps
+    else
+      match type? with
+      | none      => pure hyps
+      | some type => addInteractiveHypothesisBundle hyps ids type (tagged := tagged)
+  let mut varNames : Array (String × FVarId) := #[]
+  let mut prevType? : Option Expr := none
+  let mut hyps : Array InteractiveHypothesisBundle := #[]
+  for localDecl in lctx do
+    if !ppAuxDecls && localDecl.isAuxDecl || !ppImplDetailHyps && localDecl.isImplementationDetail then
+      continue
+    else
+      match localDecl with
+      -- the value of a non-dependent `let` (e.g. from `have`) may refer to cleared hypotheses
+      | LocalDecl.cdecl _index fvarId varName type ..
+      | LocalDecl.ldecl _index fvarId varName type (nondep := true) .. =>
+        let varName := toString varName
+        let type ← instantiateMVars type
+        if prevType? == none || prevType? == some type then
+          varNames := varNames.push (varName, fvarId)
+        else
           hyps ← pushPending varNames prevType? hyps
-          let type ← instantiateMVars type
-          let val? ← if showLetValues then pure (some (← instantiateMVars val)) else pure none
-          hyps ← addInteractiveHypothesisBundle hyps #[(varName, fvarId)] type val?
-          varNames := #[]
-          prevType? := none
-    hyps ← pushPending varNames prevType? hyps
+          varNames := #[(varName, fvarId)]
+        prevType? := some type
+      | LocalDecl.ldecl _index fvarId varName type val (nondep := false) .. => do
+        let varName := toString varName
+        hyps ← pushPending varNames prevType? hyps
+        let type ← instantiateMVars type
+        let val? ← if showLetValues then pure (some (← instantiateMVars val)) else pure none
+        hyps ← addInteractiveHypothesisBundle hyps #[(varName, fvarId)] type val? tagged
+        varNames := #[]
+        prevType? := none
+  pushPending varNames prevType? hyps
+
+private def renderGoal (mvarId : MVarId) (tagged : Bool)
+    (cached? : Option (Array InteractiveHypothesisBundle)) : MetaM InteractiveGoal := do
+  withGoalCtx mvarId fun lctx mvarDecl => do
+    let hyps ← match cached? with
+      | some hyps => pure hyps
+      | none => renderHypotheses lctx tagged
     let goalTp ← instantiateMVars mvarDecl.type
-    let goalFmt ← ppExprTagged goalTp
+    let goalFmt ← ppGoalExpr tagged goalTp
     let userName? := match mvarDecl.userName with
       | Name.anonymous => none
       | name           => some <| toString name.eraseMacroScopes
@@ -167,8 +180,44 @@ def goalToInteractive (mvarId : MVarId) : MetaM InteractiveGoal := do
       type := goalFmt
       ctx := ← Lean.Server.WithRpcRef.mk {← Elab.CommandContextInfo.save with }
       userName?
-      goalPrefix := getGoalPrefix mvarDecl
+      goalPrefix := Meta.getGoalPrefix mvarDecl
       mvarId
     }
+
+-- Duplicated from `Lean.Widget.goalToInteractive` with custom structures
+@[inherit_doc Lean.Widget.goalToInteractive]
+def goalToInteractive (mvarId : MVarId) (tagged := true) : MetaM InteractiveGoal :=
+  renderGoal mvarId tagged none
+
+/-- Compare the printer inputs of two live snapshots, excluding assignments.
+    Losing pointer sharing only costs a cache miss. -/
+def samePrinterContext (a b : Elab.CommandContextInfo) : Bool :=
+  unsafe ptrEq a.env b.env && ptrEq a.options b.options && ptrEq a.ngen b.ngen &&
+    ptrEq a.openDecls b.openDecls && a.currNamespace == b.currNamespace
+
+private structure RenderedHypotheses where
+  ctx : Elab.CommandContextInfo
+  decl : MetavarDecl
+  hyps : Array InteractiveHypothesisBundle
+
+/-- Keep the last few local contexts for rewrites and nested subproofs in one
+    request. Never reuse hover references or a context that might depend on an
+    assignment. Comparing the entire local context also covers name shadowing. -/
+def mkPlainGoalRenderer : BaseIO (MVarId → MetaM InteractiveGoal) := do
+  let recent ← IO.mkRef ([] : List RenderedHypotheses)
+  return fun id => do
+    let decl ← id.getDecl
+    let ctx ← Elab.CommandContextInfo.saveNoFileMap
+    let entries ← recent.get
+    if let some hit := entries.find? fun (e : RenderedHypotheses) =>
+        (unsafe ptrEq e.decl.lctx decl.lctx && ptrEq e.decl.localInstances decl.localInstances) &&
+        samePrinterContext e.ctx ctx then
+      return ← renderGoal id false (some hit.hyps)
+    let goal ← goalToInteractive id false
+    -- As in renderHypotheses, a non-dependent `have` is a declaration: its
+    -- proof term is never displayed. Check types and dependent let values.
+    unless decl.lctx.any (fun d => d.type.hasMVar || d.value?.any (·.hasMVar)) do
+      recent.set (⟨ctx, decl, goal.hyps⟩ :: entries.take 3)
+    return goal
 
 end GameServer

@@ -1,0 +1,86 @@
+*lean4game.txt*      Lean4Game proof editor and terminal dock
+
+                                                               *lean4game*
+Use Neovim 0.10+ with a matching lean4game CLI and a trusted game server.
+The CLI installer puts this runtime in ~/.local/share/lean4game/nvim. Add
+it to 'runtimepath' in init.lua before using the optional setup function: >lua
+
+  vim.opt.runtimepath:prepend(vim.fn.expand('~/.local/share/lean4game/nvim'))
+  require('lean4game').setup({
+    cli = 'lean4game',      -- or an absolute executable path
+    layout = 'auto',        -- 'right', 'bottom', or auto at 105 columns
+    auto_dock = true,       -- false: wait for :LeanGame
+    completion = 'auto',    -- 'blink', 'cmp' or 'native'
+    picker = 'auto',        -- 'snacks', 'telescope' or 'native'
+    inline_goals = true,    -- preview the goal at the cursor
+    unicode = true,         -- expand exact Lean aliases on Space
+    keymaps = true,         -- false: use commands instead of the mappings
+  })
+<
+                                                           *:LeanGameOpen*
+:LeanGameOpen [game]    Pick an installed game with vim.ui.select or open a
+                        game by short name, e.g. :LeanGameOpen nng4. Existing
+                        work is kept in its own tab. Opening a registered
+                        .leangame proof directly also starts the plugin.
+
+Live checks send unsaved proof edits to the selected server. Use :write to
+record progress. Only open games on servers you trust. See `lean4game config`
+for the default workspace and server. Ordinary .lean files are not attached.
+
+                                                               *:LeanGame*
+:LeanGame [action]      Focus or reopen the dock from a proof. With an action,
+                        control it from the editor. Tab completes action names.
+
+Default normal-mode mappings in proof buffers (see <LocalLeader>):
+
+  <LocalLeader>gi    inline       Toggle inline goal previews
+  <LocalLeader>gd    dock         Focus the terminal
+  <LocalLeader>gt    toggle       Hide/show the dock without stopping it
+  <LocalLeader>g1    goals        Show goals at the cursor
+  <LocalLeader>g2    inventory    Browse available tactics and theorems
+  <LocalLeader>g3    map          Browse levels
+  <LocalLeader>g4    guide        Show the guide
+  <LocalLeader>gl    levels       Choose a level in this game
+  <LocalLeader>gn    next         Next level
+  <LocalLeader>gp    previous     Previous level
+  <LocalLeader>gs    statement    Float the level statement
+  <LocalLeader>gH    hints        Preview visible hints (read-only)
+  <LocalLeader>gh    hint         Reveal a hint for the saved proof
+  <LocalLeader>go    outline      Toggle the proof outline
+  <LocalLeader>ga    pin          Pin or clear a goal snapshot
+  <LocalLeader>gr    retry        Retry a failed check
+
+The level picker marks the current level (›), completed levels (✓) and
+locked levels. In auto mode it uses a loaded Snacks picker, then Telescope,
+then vim.ui.select. Use 'native' for vim.ui.select. Levels, next and previous
+work without the terminal and keep unsaved edits in their original buffers.
+
+Hints follow the current proof step, not the cursor. Only :LeanGame hint
+reveals another hidden hint, and only when the proof has been saved. Use K
+on a theorem in the proof to read its statement and documentation.
+
+The inline preview shows the target before the tactic at the cursor, or
+the current target outside tactics. It uses the last check of this buffer,
+even without the terminal. No proof checks are made on cursor movement.
+
+                                                    *lean4game.statusline()*
+require('lean4game').statusline([buf]) returns a cached level, goal count
+and save/completion status. It defaults to the window being drawn and is
+empty outside game proofs. Use as a lualine function or in 'statusline': >lua
+
+  vim.opt.statusline:append([[ %{v:lua.require'lean4game'.statusline()}]])
+<
+In Insert mode, type a Lean abbreviation such as \forall, \N or \<= and
+press Space to expand it. Unknown abbreviations stay literal. No mapping is
+installed if Space is already mapped, or unicode or keymaps is false.
+
+CTRL-X CTRL-G requests completion from the game LSP, including local names,
+unlocked inventory and Lean symbols. With completion = 'auto' it uses loaded
+blink.cmp, then nvim-cmp with cmp-nvim-lsp, then CTRL-X CTRL-O. It leaves
+existing mappings and normal completion sources alone. For a custom binding,
+map require('lean4game').complete in Insert mode in game buffers.
+
+Use K for hover and CTRL-X CTRL-O for completion. From terminal mode,
+CTRL-G returns to the proof, ? shows help and q exits the dock.
+
+vim:tw=78:ts=8:noet:ft=help:norl:

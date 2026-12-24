@@ -41,3 +41,4 @@ config-hhu.json
 .claude
 
 /target/
+.serena/

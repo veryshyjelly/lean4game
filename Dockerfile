@@ -41,6 +41,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
 
 FROM workspace AS sources
 COPY cli/src/*.rs cli/src/
+COPY cli/nvim/ cli/nvim/
 COPY cli/unicode/ cli/unicode/
 
 FROM sources AS quick-checks
@@ -69,10 +70,12 @@ FROM cli AS package-linux
 WORKDIR /tmp/package
 COPY --from=release /out/lean4game ./
 COPY LICENSE cli/package/install.sh ./
+COPY cli/nvim/ nvim/
 COPY cli/unicode/LICENSE UNICODE-LICENSE
 RUN --network=none sh install.sh && ~/.local/bin/lean4game config && \
     ~/.local/bin/lean4game-lsp --help | grep -q "lsp \[ROOT\]" && \
-    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+    test -f ~/.local/share/lean4game/nvim/plugin/lean4game.lua && \
+    tar czf /tmp/lean4game.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game nvim
 
 FROM scratch AS archive
 COPY --from=package-linux /tmp/lean4game.tar.gz /
@@ -87,13 +90,14 @@ ENV CC_aarch64_apple_darwin=/usr/local/bin/darwin-cc \
     CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER=/usr/local/bin/darwin-cc \
     MACOSX_DEPLOYMENT_TARGET=13.0
 COPY LICENSE cli/package/install.sh /package/
+COPY cli/nvim/ /package/nvim/
 COPY cli/unicode/LICENSE /package/UNICODE-LICENSE
 RUN --mount=type=secret,id=iconv,required=true,target=/tmp/sdk/libiconv.tbd \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=darwin-target,target=/src/target \
     cargo build --release --locked -p lean4game --target aarch64-apple-darwin && \
     install -m755 target/aarch64-apple-darwin/release/lean4game /package/ && \
-    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game
+    tar -C /package -czf /tmp/lean4game-darwin-arm64.tar.gz LICENSE UNICODE-LICENSE install.sh lean4game nvim
 
 FROM scratch AS archive-darwin
 COPY --from=package-darwin /tmp/lean4game-darwin-arm64.tar.gz /
@@ -105,10 +109,34 @@ COPY --chown=node:node tests/fixtures/ tests/fixtures/
 RUN cd tests/fixtures/testgame && lake update -R -Kleangame.testgame --keep-toolchain && lake build
 RUN mkdir -p lean/.lake && ln -s /app/tests/fixtures/testgame/.lake/packages lean/.lake/packages
 
+# Pin the real editor used by the headless split tests. This stage is not
+# included in either the server or the packaged CLI.
+FROM base AS test-neovim
+ARG TARGETARCH
+RUN case "$TARGETARCH" in \
+      arm64) arch=arm64; sha=2b7008f7f7dbf794b5d9e9a21422d629b4e46df98954b67eca1e0700c21f98b8 ;; \
+      amd64) arch=x86_64; sha=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0 ;; \
+      *) exit 1 ;; \
+    esac && \
+    curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-$arch.tar.gz" -o /tmp/nvim.tar.gz && \
+    echo "$sha  /tmp/nvim.tar.gz" | sha256sum -c - && \
+    mkdir nvim && tar -xzf /tmp/nvim.tar.gz -C nvim --strip-components=1 && rm /tmp/nvim.tar.gz
+
 FROM fixture AS checks
+COPY --from=test-neovim /app/nvim /opt/nvim
+ENV PATH="/opt/nvim/bin:${PATH}"
 COPY --from=quick-checks /out/ /usr/local/bin/
 COPY tests/native* tests/
+COPY cli/nvim/ /app/lean4game.nvim/
 CMD ["bash", "-ec", "(cd lean && lake test); exec bash tests/native.sh"]
+
+# Opt-in third-party integration tests; ordinary checks exercise clean Neovim.
+FROM base AS nvim-plugins
+COPY tests/native-nvim-deps.sh /tmp/
+RUN sh /tmp/native-nvim-deps.sh
+
+FROM checks AS nvim-checks
+COPY --from=nvim-plugins /app/nvim-plugins /app/nvim-plugins
 
 # Only ARM64 ships the community games. Reuse the base's package layers in place.
 FROM ${LEAN_BASE} AS engine

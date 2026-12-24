@@ -86,8 +86,8 @@ impl Player {
             trace,
         })
     }
-    async fn verify(&mut self, check: &Check, shutdown: impl Future<Output = ()>) -> Result<Proof> {
-        tokio::pin!(shutdown);
+    async fn verify(&mut self, check: &Check, cancel: impl Future<Output = ()>) -> Result<Proof> {
+        tokio::pin!(cancel);
         if let Some((key, result)) = &self.preview
             && check == key
         {
@@ -115,18 +115,22 @@ impl Player {
                         .url(&["lean", "instances", self.id.as_ref().unwrap(), "check"])?,
                 )
                 .json(check);
-            let result: Proof = tokio::select! {
-                biased;
-                _ = &mut shutdown => anyhow::bail!("Session closed"),
-                response = request.send() => {
-                    let r = response?;
-                    if r.status() == StatusCode::NOT_FOUND && attempt == 0 {
-                        self.id = None;
-                        continue;
-                    }
-                    ensure!(r.status().is_success(), "Lean returned {}", r.status());
-                    r.json().await?
+            // Keep the response body inside the race, not just the headers.
+            let response = async {
+                let r = request.send().await?;
+                if r.status() == StatusCode::NOT_FOUND && attempt == 0 {
+                    return Ok(None);
                 }
+                ensure!(r.status().is_success(), "Lean returned {}", r.status());
+                Ok::<_, anyhow::Error>(Some(r.json::<Proof>().await?))
+            };
+            let Some(result) = (tokio::select! {
+                biased;
+                _ = &mut cancel => anyhow::bail!("Superseded"),
+                result = response => result?,
+            }) else {
+                self.id = None;
+                continue;
             };
             ensure!(!result.steps.is_empty(), "No proof state returned");
             self.preview = Some((check.clone(), result.clone()));
@@ -172,7 +176,7 @@ impl Player {
         f: &Level,
         buffer: Option<&str>,
         current: impl Fn() -> bool,
-        shutdown: impl Future<Output = ()>,
+        cancel: impl Future<Output = ()>,
     ) -> Result<Checked> {
         let disk = ws.read(f)?;
         let text = buffer.unwrap_or(&disk);
@@ -200,7 +204,7 @@ impl Player {
             hovers: false,
             trace: self.trace,
         };
-        let result = self.verify(&input, shutdown).await?;
+        let result = self.verify(&input, cancel).await?;
         ensure!(current(), "Superseded");
         let unsaved = buffer.is_some() && disk != text;
         let progress = if unsaved {
@@ -230,6 +234,36 @@ impl Player {
     }
 }
 impl Checked {
+    // Reveal records belong to the first goal of the current step. Keep
+    // unrevealed text out of editor notifications as well as the dock.
+    pub fn hints(&self) -> (Vec<&str>, bool) {
+        let mut visible = Vec::new();
+        let mut more = false;
+        if let Some((index, step)) = self.result.current() {
+            let mut left = self.revealed(index);
+            for (i, goal) in step.goals.iter().enumerate() {
+                for hint in &goal.hints {
+                    if hint.hidden {
+                        if i != 0 {
+                            continue;
+                        }
+                        if left == 0 {
+                            more = true;
+                            continue;
+                        }
+                        left -= 1;
+                    }
+                    visible.push(hint.text.as_str());
+                }
+            }
+        }
+        (visible, more)
+    }
+    fn revealed(&self, index: usize) -> usize {
+        self.progress
+            .record(&self.file)
+            .map_or(0, |r| r.help.iter().filter(|&&i| i == index).count())
+    }
     pub fn transcript(&self) -> String {
         let f = &self.file;
         let mut lines = vec![format!("{} · Level {}", f.world, f.level)];
@@ -242,11 +276,7 @@ impl Checked {
             lines.push(format!("{}{loc}: {}", f.path, d.message));
         }
         if let Some((index, step)) = self.result.current() {
-            let mut left = self
-                .progress
-                .record(f)
-                .map(|r| r.help.iter().filter(|i| **i == index).count())
-                .unwrap_or_default();
+            let mut left = self.revealed(index);
             for (i, goal) in step.goals.iter().enumerate() {
                 for h in &goal.hyps {
                     lines.push(format!("{} : {}", h.names.join(" "), h.ty));

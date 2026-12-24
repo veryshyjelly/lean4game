@@ -258,8 +258,17 @@ async fn worker(
                 if r.is_err(){break}
                 let rev=input.borrow_and_update().clone();
                 let f=ws.registered(Path::new(&rev.path))?;
+                // Watch independently: consuming a revision here would lose the
+                // next check and could let the stale result update progress.
+                let mut changes = input.clone();
+                let cancel = async {
+                    // A save of the same editor buffer can reuse the preview.
+                    let _ = changes.wait_for(|next| {
+                        next.path != rev.path || next.version != rev.version || next.text != rev.text
+                    }).await;
+                };
                 let result = player.check(&ws, f, rev.text.as_deref(),
-                    || matches!(input.has_changed(), Ok(false)), output.closed()).await;
+                    || matches!(input.has_changed(), Ok(false)), cancel).await;
                 if matches!(input.has_changed(),Ok(false)) && output.send((rev,result)).await.is_err(){break}
             },
             _=tokio::time::sleep(Duration::from_secs(45))=>{let _=player.keep_alive().await;}
@@ -353,6 +362,16 @@ impl Room {
             }
             return Ok(());
         }
+        // Never apply delayed editor actions to a different buffer or revision.
+        let editor = self.clients.get("editor").is_some_and(|c| c.0 == r.peer);
+        if editor && (m["hint"] == true || m["focus"].is_string()) {
+            ensure!(
+                m["path"] == self.active
+                    && self.version.is_some()
+                    && m["version"].as_i64() == self.version,
+                "Proof changed"
+            );
+        }
         if let Some(cmd) = m["command"].as_str() {
             ensure!(COMMANDS.contains(&cmd), "Unknown dock command");
             self.emit("terminal", m.clone())?;
@@ -371,7 +390,11 @@ impl Room {
                 );
                 p.reveal(c)
             })?;
-            self.publish(self.view());
+            let mut view = self.view();
+            if editor {
+                view["revealed"] = true.into();
+            }
+            self.publish(view);
         } else if m["retry"] == true {
             if self.active.is_empty() {
                 self.resume(ws, tx).await?;
@@ -379,11 +402,17 @@ impl Room {
                 self.select(ws, self.active.clone(), tx)?;
             }
         } else {
-            ensure!(
-                self.clients.get("editor").is_some_and(|c| c.0 == r.peer),
-                "Not the editor"
-            );
+            ensure!(editor, "Not the editor");
             let path = m["path"].as_str().context("Missing path")?.to_owned();
+            if m["activate"] == true {
+                if path != self.active
+                    && let Some((version, _)) = self.buffers.get(&path)
+                    && m["version"] == *version
+                {
+                    self.select(ws, path, tx)?;
+                }
+                return Ok(());
+            }
             // Cursor messages are local view updates, never selections or edits. Keep the
             // latest point for pending checks and late terminals. Reserve queue room for results.
             if let Some(cursor) = m.get("cursor") {

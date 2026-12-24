@@ -10,14 +10,23 @@ docker compose run --rm --build quick-checks  # locked Cargo tests + both binari
 # The full check uses the same Rust build, then runs Lake and real proof checks offline.
 docker compose run --rm --build checks
 docker compose run --rm --build checks sh -c 'cd lean && lake test'
+docker compose run --rm --build nvim-checks  # also test optional Neovim plugins
 docker build --target package-linux .          # test the installed native CLI
 ```
 
-BuildKit caches compilation and unit tests. Neither test service mounts a checkout,
+BuildKit caches compilation and unit tests. No test service mounts a checkout,
 games, proofs or trust records. The full check runs the terminal, editor and
 Axum server with one session slot. It exercises live Lean checks, progress,
-previews, navigation and terminal restoration. Node is a build/test tool only;
-the runtime images contain no Node or npm dependencies.
+previews, navigation and terminal restoration. It also launches headless Neovim
+at two widths and checks the real dock PTY, cursor replay, unsaved buffer
+switches and keyboard controls. It tests both the embedded launcher and the
+[Neovim plugin](../cli/README.md#neovim) from the runtime path, including game
+selection, direct proof opens, inline replay, hints, statusline, native
+completion and the level picker. `nvim-checks` adds pinned integration fixtures
+for blink.cmp, nvim-cmp with cmp-nvim-lsp, Telescope with plenary.nvim, and
+Snacks at build time. Neovim and the test plugins exist only in test images;
+the suite runs with the network disabled.
+The runtime images contain no Node or npm dependencies.
 
 To try the trusted fixture without a catalog:
 
@@ -66,6 +75,30 @@ signal, not a CI threshold. Import only the Mathlib modules required by the game
 entry levels. When narrowing imports, compare generated `.lake/gamedata`
 against the previous build as well as checking proofs: pretty-printers can
 change how goals and inventory statements appear (for example, `∉` in Geometry).
+
+### Profiling edits in a single Lean worker
+
+Run the optional TestGame profile in an isolated checks container:
+
+```sh
+docker compose run --rm --build checks node tests/native-profile.mjs 500
+docker compose run --rm --build checks node tests/native-profile.mjs 100 192
+```
+
+After 50 warm-up checks, this alternates successful and failed final rewrites
+with replay enabled. The first argument is the number of measured edits (default
+500). The second adds 0–510 `rw [Nat.add_comm]` steps to the unchanged prefix
+(default 0). Each swaps `x + x`, keeping the goal fixed while increasing the
+number of snapshots and replay frames. Each swap also matches the starting
+hint, so this workload measures repeated hint formatting as well as goal
+rendering. After timing the response, the script checks the hint text at each
+prefix step, the verdict and the step and frame counts. It also verifies that
+the worker PID stays the same. CSV rows
+show end-to-end p50/p95 latency for each batch of 50 edits and Linux memory
+samples for the Lean **file worker**, not the watchdog or the HTTP server.
+RSS includes memory-mapped libraries. PSS apportions shared pages; anonymous
+memory is useful for tracking heap growth but is not a live-object count.
+Compare runs with the same toolchain and background load, not a fixed CI limit.
 
 ### ARM64 community catalog
 

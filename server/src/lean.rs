@@ -5,8 +5,9 @@ use serde_json::{Value, json};
 use std::{env, path::PathBuf, process::Stdio};
 use tokio::{
     fs,
-    io::BufReader,
+    io::{AsyncBufRead, AsyncWrite, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
+    sync::oneshot,
 };
 use url::Url;
 
@@ -17,6 +18,7 @@ struct Level {
     uri: Url,
     text: String,
     version: u64,
+    rpc_session: Option<Value>,
 }
 pub struct Lean {
     root: PathBuf,
@@ -134,6 +136,18 @@ impl Lean {
         .await
     }
     async fn rpc(&mut self, method: &str, params: Value) -> Result<Value> {
+        let msg = self
+            .request(method, params, std::future::pending())
+            .await?
+            .context("Unexpected RPC cancellation")?;
+        rpc_result(msg, method)
+    }
+    async fn request(
+        &mut self,
+        method: &str,
+        params: Value,
+        cancel: impl Future<Output = ()>,
+    ) -> Result<Option<Value>> {
         self.serial += 1;
         let id = self.serial;
         lsp::write(
@@ -141,18 +155,7 @@ impl Lean {
             &json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}),
         )
         .await?;
-        loop {
-            let mut msg = lsp::read(&mut self.output).await?;
-            if msg.get("method").is_some() {
-                if let Some(id) = msg.get("id") {
-                    lsp::write(&mut self.input,&json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found"}})).await?
-                }
-                continue;
-            }
-            ensure!(msg["id"] == id, "Unexpected response ID");
-            ensure!(msg.get("result").is_some(), "Lean RPC {method} failed");
-            return Ok(msg["result"].take());
-        }
+        response(&mut self.input, &mut self.output, id, cancel).await
     }
     pub async fn initialize(&mut self) -> Result<()> {
         self.rpc(
@@ -187,9 +190,14 @@ impl Lean {
             source,
             text: String::new(),
             version: 0,
+            rpc_session: None,
         })
     }
-    pub async fn check(&mut self, c: &Check) -> Result<Value> {
+    pub async fn check<T>(
+        &mut self,
+        c: &Check,
+        reply: &mut oneshot::Sender<T>,
+    ) -> Result<Option<Value>> {
         let mut doc = match self.document.take() {
             Some(d) if d.number == c.level && d.world == c.world => d,
             old => {
@@ -214,21 +222,150 @@ impl Lean {
                 self.notify("textDocument/didChange",json!({"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":text}]})).await?
             }
             doc.text = text;
+            // Finish this barrier even on disconnect: the next check may
+            // reuse the same document version.
             self.rpc(
                 "textDocument/waitForDiagnostics",
                 json!({"uri":uri,"version":version}),
             )
             .await?;
         }
-        let session = self.rpc("$/lean/rpc/connect", json!({"uri":uri})).await?;
-        let result=self.rpc("$/lean/rpc/call",json!({"textDocument":{"uri":uri},"position":{"line":start,"character":0},"sessionId":session["sessionId"],"method":"Game.checkProof","params":{"gameId":self.game,"worldId":c.world,"levelId":c.level,"proofStartLine":start,"stepLines":counts,"hovers":c.hovers,"trace":c.trace}})).await?;
+        // The Lean worker scans all unexpired RPC sessions on every message.
+        // Reuse this file's session; Game.checkProof returns plain JSON, not
+        // remote object references. Only reconnect on Lean's explicit signal.
+        let result = loop {
+            if reply.is_closed() {
+                break None;
+            }
+            let cached = doc.rpc_session.is_some();
+            if !cached {
+                let session = self.rpc("$/lean/rpc/connect", json!({"uri":uri})).await?;
+                // Lean may encode a UInt64 as a string. Echo the wire value.
+                doc.rpc_session = Some(
+                    session
+                        .get("sessionId")
+                        .context("Missing Lean RPC session ID")?
+                        .clone(),
+                );
+            }
+            let params = json!({
+                "textDocument":{"uri":uri}, "position":{"line":start,"character":0},
+                "sessionId":doc.rpc_session, "method":"Game.checkProof",
+                "params":{"gameId":self.game, "worldId":c.world, "levelId":c.level,
+                    "proofStartLine":start, "stepLines":counts, "hovers":c.hovers, "trace":c.trace}
+            });
+            let Some(msg) = self
+                .request("$/lean/rpc/call", params, reply.closed())
+                .await?
+            else {
+                break None;
+            };
+            if let Some(proof) = proof_result(msg, cached)? {
+                break Some(proof);
+            }
+            doc.rpc_session = None;
+        };
         self.document = Some(doc);
         Ok(result)
+    }
+}
+
+// None means reconnect once. Lean rejects an expired session before running
+// the handler, so this is the only error that is safe to retry.
+fn proof_result(msg: Value, cached: bool) -> Result<Option<Value>> {
+    const RPC_NEEDS_RECONNECT: i64 = -32900;
+    if cached && msg["error"]["code"] == RPC_NEEDS_RECONNECT {
+        return Ok(None);
+    }
+    rpc_result(msg, "$/lean/rpc/call").map(Some)
+}
+
+fn rpc_result(mut msg: Value, method: &str) -> Result<Value> {
+    ensure!(msg.get("result").is_some(), "Lean RPC {method} failed");
+    Ok(msg["result"].take())
+}
+
+// Never abandon a partial Content-Length frame. Send at most one cancellation,
+// then drain this ID (including a racing success) before allowing another RPC.
+async fn response(
+    input: &mut (impl AsyncWrite + Unpin),
+    output: &mut (impl AsyncBufRead + Unpin),
+    id: u64,
+    cancel: impl Future<Output = ()>,
+) -> Result<Option<Value>> {
+    tokio::pin!(cancel);
+    let mut cancelled = false;
+    loop {
+        let frame = lsp::read(output);
+        tokio::pin!(frame);
+        let msg = tokio::select! {
+            msg = &mut frame => msg?,
+            _ = &mut cancel, if !cancelled => {
+                cancelled = true;
+                lsp::write(input, &json!({
+                    "jsonrpc":"2.0", "method":"$/cancelRequest", "params":{"id":id}
+                })).await?;
+                frame.await?
+            }
+        };
+        if msg.get("method").is_some() {
+            if let Some(id) = msg.get("id") {
+                lsp::write(input, &json!({
+                    "jsonrpc":"2.0", "id":id, "error":{"code":-32601,"message":"Method not found"}
+                })).await?
+            }
+            continue;
+        }
+        ensure!(msg["id"] == id, "Unexpected response ID");
+        return Ok((!cancelled).then_some(msg));
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn reconnect_only_for_expired_cached_session() -> Result<()> {
+        let expired = json!({"error":{"code":-32900}});
+        assert_eq!(proof_result(expired.clone(), true)?, None);
+        assert!(proof_result(expired, false).is_err());
+        assert!(proof_result(json!({"error":{"code":-32603}}), true).is_err());
+        let failed = json!({"completed":false});
+        assert_eq!(proof_result(json!({"result":failed}), true)?, Some(failed));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cancel_during_frame_drains_only_the_abandoned_id() -> Result<()> {
+        use tokio::io::{AsyncWriteExt, duplex};
+        let (mut input, requests) = duplex(256);
+        // A one-byte pipe forces the reader into the partial header before cancel.
+        let (mut replies, output) = duplex(1);
+        let mut output = BufReader::new(output);
+        let mut requests = BufReader::new(requests);
+        let (mut cancel, gone) = oneshot::channel::<()>();
+        let peer = async {
+            let mut bytes = vec![];
+            lsp::write(&mut bytes, &json!({"method":"status"})).await?;
+            replies.write_all(&bytes[..10]).await?;
+            drop(gone);
+            let msg = lsp::read(&mut requests).await?;
+            assert_eq!(msg["method"], "$/cancelRequest");
+            assert_eq!(msg["params"]["id"], 7);
+            replies.write_all(&bytes[10..]).await?;
+            lsp::write(&mut replies, &json!({"id":7,"error":{"code":-32800}})).await?;
+            lsp::write(&mut replies, &json!({"id":8,"result":true})).await
+        };
+        let reader = async {
+            let result = response(&mut input, &mut output, 7, cancel.closed()).await?;
+            assert!(result.is_none());
+            let next = response(&mut input, &mut output, 8, std::future::pending()).await?;
+            assert_eq!(rpc_result(next.unwrap(), "check")?, json!(true));
+            Ok(())
+        };
+        tokio::try_join!(peer, reader)?;
+        Ok(())
+    }
+
     #[test]
     fn multiline_and_offsets() -> Result<()> {
         let check = Check {

@@ -1,4 +1,5 @@
 import GameServer.CheckProof.Trace
+import GameServer.CheckProof.GoalPositions
 import GameApi.EnvExtensions
 import GameServer.CheckProof.CheckResult
 import GameServer.CheckProof.FilterUnsolvedGoal
@@ -57,6 +58,14 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
             return ⟨lineStart.byteIdx + line.utf8ByteSize - tactic.utf8ByteSize⟩
         return text.positions[p.proofStartLine]!
 
+      let runner? := snaps.find? (·.endPos >= startPos)
+      -- Only a final Runner command can have a trailing draft. If parsing
+      -- stopped early, preserve the normal per-position diagnostics and goals.
+      let finalRunner? := runner?.filter (·.endPos == text.source.rawEndPos)
+      let tail? := finalRunner?.bind (·.stx.getTailPos?)
+      let pending? := finalRunner?.bind fun snap => pendingBy? snap text diags
+      let diags := pending?.map Prod.fst |>.getD diags
+
       -- The position after each step together with its tactic, without the indentation
       -- of its first line, which is also removed from the other lines.
       let stepPositions : Array (String.Pos.Raw × String) := Id.run do
@@ -76,10 +85,30 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
           res := res.push (text.positions[last]!, tactic)
         return res
 
+      -- A complete Runner has one tree for every step. Stop after the first
+      -- trailing boundary: later comments share its rendered goals below.
+      checkCancelled
+      let batch := if let some snap := finalRunner? then
+          let ps := stepPositions.map Prod.fst
+          let ps := if let some stop := tail? then ps.take (ps.findIdx (· ≥ stop) + 1) else ps
+          goalsAtPositions snap.infoTree text ps
+        else #[]
+
       let mut steps : Array CheckStep := #[]
+      let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
+      let mut traceCache : TraceCache := {}
+      let scope? : Option RenderScope := do
+        guard (!p.hovers && finalRunner?.isSome)
+        let prior ← (snaps.takeWhile (·.endPos < startPos)).getLast?
+        let header := String.Pos.Raw.extract text.source
+          text.positions[runnerLine]! text.positions[p.proofStartLine]!
+        return ⟨doc.meta.uri, header, prior.env⟩
+      let compileHint ← mkHintCompiler
+      let (renderPlain, publish) ← prepareRenderer scope? (← mkPlainGoalRenderer)
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
+        checkCancelled
         let lspPos := text.utf8PosToLspPos pos
         let isLast := i + 1 == stepPositions.size
         -- the last step also gets everything after the last tactic, e.g. unsolved goals
@@ -91,23 +120,41 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
         prevLspPos := lspPos
 
         let mut goals : Array CheckGoal := #[]
-        if let some snap := snaps.find? (·.endPos >= pos) then
-          for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in snap.infoTree.goalsAt? text pos do
+        -- Comment-only steps after the last token share one state. Keep the
+        -- steps and their diagnostic ranges, not repeated rendering/hint work.
+        let atEnd := i > 0 && tail?.any (· ≤ pos)
+        if let some cached := finalGoals? then
+          goals := cached
+        else
+          let states := Id.run do
+            if atEnd then
+              if let some (_, g) := pending? then return [g]
+            if let some gs := batch[i]? then return gs
+            -- A parse error may split the proof across several snapshots.
+            let some snap := snaps.find? (·.endPos >= pos) | return []
+            return snap.infoTree.goalsAt? text pos
+          for { ctxInfo := ci, tacticInfo := ti, useAfter, .. } in states do
             let ci := { ci with mctx := if useAfter then ti.mctxAfter else ti.mctxBefore }
             let goalMVars := if useAfter then ti.goalsAfter else ti.goalsBefore
-            let interactiveGoals ← ci.runMetaM {} do
+            if goalMVars.isEmpty then continue
+            let rendered ← ci.runMetaM {} do
               let some level ← getLevel? levelId
                 | throwError "Level not found: {levelId.world} {levelId.level}"
-              goalMVars.toArray.mapM fun goal => do
-                return (← goalToInteractive goal, ← findHints goal level)
-            for (goal, hints) in interactiveGoals do
-              if p.hovers then
-                let (checkGoal, table) ←
-                  (CheckGoal.ofInteractiveWithHovers goal hints).run hoverTable
+              goalMVars.toArray.mapM fun id => do
+                if p.hovers then
+                  return Sum.inl (← goalToInteractive id, ← findHints id level compileHint)
+                let goal ← renderPlain ci id
+                return Sum.inr { goal with hints := ← findHints id level compileHint }
+            for id in goalMVars, result in rendered do
+              match result with
+              | .inl (goal, hints) =>
+                let (checkGoal, table) ← (CheckGoal.ofInteractiveWithHovers goal hints).run hoverTable
                 hoverTable := table
                 goals := goals.push checkGoal
-              else
-                goals := goals.push (CheckGoal.ofInteractive goal hints)
+              | .inr checked =>
+                goals := goals.push checked
+                if p.trace then traceCache := traceCache.addStep ci id checked
+          if atEnd then finalGoals? := some goals
 
         steps := steps.push {
           tactic
@@ -118,10 +165,12 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       -- change the proof verdict, diagnostics or hint accounting.
       let mut trace := none
       if p.trace then
-        if let some snap := snaps.find? (·.endPos >= startPos) then
+        if let some snap := runner? then
           try
-            trace := some (← proofTrace snap.infoTree text p.proofStartLine)
-          catch _ => pure ()
+            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache renderPlain)
+          catch _ => checkCancelled
+      checkCancelled
+      publish
       return {
         trace, steps,
         completed,
