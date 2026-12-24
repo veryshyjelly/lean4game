@@ -1,5 +1,4 @@
-import GameServer.CheckProof.CheckResult
-import GameServer.Lean.InteractiveGoal
+import GameServer.CheckProof.RenderCache
 
 open Lean Server Elab
 
@@ -65,7 +64,7 @@ private structure TraceBuilder where
   indices : Std.HashMap GoalKey Nat := {}
   bytes : Nat := 0
   cache : TraceCache
-  renderPlain : MVarId → MetaM InteractiveGoal
+  renderPlain : PlainRenderer
 
 /-- Different snapshots can still render identically. Intern by value
     in first-use order and charge the byte budget only once per distinct goal. -/
@@ -93,8 +92,7 @@ private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List M
       result := result.push idx
       continue
     let goal ← if let some (.checked goal) := cached then pure goal else
-      ci.runMetaM {} do
-        return CheckGoal.ofInteractive (← b.renderPlain id) #[]
+      ci.runMetaM {} (b.renderPlain ci id)
     let (idx, next) ← internGoal goal b
     b := { next with cache := next.cache.insert ci id (.recorded idx) }
     result := result.push idx
@@ -104,7 +102,8 @@ private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List M
     wrappers. Positions use the same relative lines and UTF-16 columns as diagnostics. -/
 def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
     (cache : TraceCache := {})
-    (renderPlain : MVarId → MetaM InteractiveGoal := fun id => goalToInteractive id false) :
+    (renderPlain : PlainRenderer := fun _ id => do
+      return CheckGoal.ofInteractive (← goalToInteractive id false) #[]) :
     RequestM ProofTrace := do
   let relative := fun pos =>
     let p := text.utf8PosToLspPos pos

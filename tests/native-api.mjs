@@ -155,13 +155,14 @@ assert.ok(goals.every(g => !g.hints.length))
 // Introduce hx while the witness is still unknown, then fill the witness.
 // The surviving goal and its local context have the same IDs, but both the
 // goal and hx must reflect the assignment without changing the earlier frame.
-const witness = await run(`have p : ∃ n : Nat, n = x → x = n := by
+const withWitness = value => run(`have p : ∃ n : Nat, n = x → x = n := by
   refine ⟨?_, ?_⟩
   rotate_left
   intro hx
   rotate_left
-  exact x
-  exact hx`, {difficulty:0, trace:true, hovers:false})
+  exact ${value}
+  exact hx.symm`, {difficulty:0, trace:true, hovers:false})
+const witness = await withWitness('x')
 const assign = witness.trace.frames.find(f => f.start[0] === 5)
 const before = witness.trace.goals[assign.before[1]]
 const after = witness.trace.goals[assign.after[0]]
@@ -170,6 +171,13 @@ assert.match(before.hyps.at(-1).type, /^\?.+ = x$/)
 assert.deepEqual(after.hyps.at(-1).names, ['hx'])
 assert.equal(after.hyps.at(-1).type, 'x = x')
 assert.equal(after.type, 'x = x')
+// Reuse the prefix across revisions but not the assignment in the edited suffix.
+const changed = await withWitness('y')
+const reassigned = changed.trace.frames.find(f => f.start[0] === 5)
+const updated = changed.trace.goals[reassigned.after[0]]
+assert.equal(updated.hyps.at(-1).type, 'y = x')
+assert.equal(updated.type, 'x = y')
+assert.deepEqual(await withWitness('x'), witness)
 // Shadowing changes the displayed name and must not overwrite a prior value.
 const shadow = await run('', {difficulty:0, hovers:false, tactics:['let n := x', 'let n := y', 'rw [h]']})
 assert.equal(shadow.completed, true)

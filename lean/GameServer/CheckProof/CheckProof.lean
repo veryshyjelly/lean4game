@@ -98,8 +98,13 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       let mut finalGoals? : Option (Array CheckGoal) := none
       let mut hoverTable : HoverTable := {}
       let mut traceCache : TraceCache := {}
-      let renderPlain ← mkPlainGoalRenderer
-      let render := if p.hovers then fun id => goalToInteractive id else renderPlain
+      let scope? : Option RenderScope := do
+        guard (!p.hovers && finalRunner?.isSome)
+        let prior ← (snaps.takeWhile (·.endPos < startPos)).getLast?
+        let header := String.Pos.Raw.extract text.source
+          text.positions[runnerLine]! text.positions[p.proofStartLine]!
+        return ⟨doc.meta.uri, header, prior.env⟩
+      let (renderPlain, publish) ← prepareRenderer scope? (← mkPlainGoalRenderer)
       let mut prevLspPos : Lsp.Position := ⟨p.proofStartLine, 0⟩
       for ((pos, tactic), i) in stepPositions.zipIdx do
         checkCancelled
@@ -131,21 +136,23 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
             let ci := { ci with mctx := if useAfter then ti.mctxAfter else ti.mctxBefore }
             let goalMVars := if useAfter then ti.goalsAfter else ti.goalsBefore
             if goalMVars.isEmpty then continue
-            let interactiveGoals ← ci.runMetaM {} do
+            let rendered ← ci.runMetaM {} do
               let some level ← getLevel? levelId
                 | throwError "Level not found: {levelId.world} {levelId.level}"
-              goalMVars.toArray.mapM fun goal => do
-                return (← render goal, ← findHints goal level)
-            for (goal, hints) in interactiveGoals do
-              if p.hovers then
-                let (checkGoal, table) ←
-                  (CheckGoal.ofInteractiveWithHovers goal hints).run hoverTable
+              goalMVars.toArray.mapM fun id => do
+                if p.hovers then
+                  return Sum.inl (← goalToInteractive id, ← findHints id level)
+                let goal ← renderPlain ci id
+                return Sum.inr { goal with hints := ← findHints id level }
+            for id in goalMVars, result in rendered do
+              match result with
+              | .inl (goal, hints) =>
+                let (checkGoal, table) ← (CheckGoal.ofInteractiveWithHovers goal hints).run hoverTable
                 hoverTable := table
                 goals := goals.push checkGoal
-              else
-                let checked := CheckGoal.ofInteractive goal hints
+              | .inr checked =>
                 goals := goals.push checked
-                if p.trace then traceCache := traceCache.addStep ci goal.mvarId checked
+                if p.trace then traceCache := traceCache.addStep ci id checked
           if atEnd then finalGoals? := some goals
 
         steps := steps.push {
@@ -161,6 +168,8 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
           try
             trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache renderPlain)
           catch _ => checkCancelled
+      checkCancelled
+      publish
       return {
         trace, steps,
         completed,
