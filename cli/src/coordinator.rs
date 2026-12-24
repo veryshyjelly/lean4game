@@ -258,8 +258,17 @@ async fn worker(
                 if r.is_err(){break}
                 let rev=input.borrow_and_update().clone();
                 let f=ws.registered(Path::new(&rev.path))?;
+                // Watch independently: consuming a revision here would lose the
+                // next check and could let the stale result update progress.
+                let mut changes = input.clone();
+                let cancel = async {
+                    // A save of the same editor buffer can reuse the preview.
+                    let _ = changes.wait_for(|next| {
+                        next.path != rev.path || next.version != rev.version || next.text != rev.text
+                    }).await;
+                };
                 let result = player.check(&ws, f, rev.text.as_deref(),
-                    || matches!(input.has_changed(), Ok(false)), output.closed()).await;
+                    || matches!(input.has_changed(), Ok(false)), cancel).await;
                 if matches!(input.has_changed(),Ok(false)) && output.send((rev,result)).await.is_err(){break}
             },
             _=tokio::time::sleep(Duration::from_secs(45))=>{let _=player.keep_alive().await;}

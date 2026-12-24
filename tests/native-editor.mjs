@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url'
 const path='HelloWorld/01_proof_api_fixture.leangame'
 const uri=pathToFileURL(path).href
 const textDocument={uri,version:1,languageId:'leangame',text:'rw [g]\nrw [h]'}
+let version = textDocument.version
 const editor=spawn('lean4game',['lsp',process.cwd()],{stdio:['pipe','pipe','inherit']})
 // Keep the client independent of the implementation and of npm. LSP lengths are bytes.
 let buffer = Buffer.alloc(0), serial = 0, refreshes = 0
@@ -56,9 +57,20 @@ const cli=(...args)=>promisify(execFile)('lean4game',args,{timeout:10000})
 // so serving stale results from the original session cannot pass this test.
 async function switchServer() {
   const calls=[]
+  let stall = false, stalled = false, cancelled = false
   const relay=createServer((req,res)=>{
     calls.push(req.url)
     if(req.url.startsWith('/offline/')) { res.writeHead(503).end(); return }
+    if (stall && req.url.endsWith('/check')) {
+      // Leave the response body open. The next edit must cancel this preview
+      // rather than queue behind it or discard the warm session.
+      stall = false
+      req.resume()
+      res.on('close', () => { cancelled = true })
+      res.writeHead(200, {'Content-Type':'application/json'}).write('{')
+      stalled = true
+      return
+    }
     const forward=request({host:'127.0.0.1',port:8000,path:req.url,method:req.method,headers:req.headers},up=>{
       res.writeHead(up.statusCode,up.headers);up.pipe(res)
     })
@@ -77,10 +89,26 @@ async function switchServer() {
     assert.equal(JSON.parse(manifest()).server,url)
     assert.ok(calls.includes('/api/lean/start/testgame'))
     assert.ok(calls.includes('/api/data/testgame/level/HelloWorld/1'))
+    await until(()=>refreshes >= 3)
+    const change = text => rpc.sendNotification('textDocument/didChange', {
+      textDocument:{uri,version:++version},contentChanges:[{text}],
+    })
+    stall = true
+    change('staleTactic')
+    await until(()=>stalled)
+    change('latestTactic')
+    await until(()=>cancelled && results.some(r=>r.version===version && r.diagnostics.length))
+    assert.equal(calls.filter(p=>p.endsWith('/check')).length, 3)
+    assert.equal(calls.filter(p=>p.endsWith('/start/testgame')).length, 1)
+    change(textDocument.text)
+    await until(()=>results.filter(r=>r.version===version).length >= 2)
     const working=manifest()
     await assert.rejects(cli('open','testgame','--server',url+'/offline','--no-editor'),/503/)
     assert.equal(manifest(),working)
+    const previous = refreshes
     await cli('open','testgame','--server','http://127.0.0.1:8000','--no-editor')
+    // Refresh clears the old document; the following refresh has live tactics.
+    await until(()=>refreshes >= previous + 2)
     assert.ok(calls.some(p=>p.endsWith('/stop')))
     assert.equal(JSON.parse(manifest()).server,'http://127.0.0.1:8000')
     assert.deepEqual(readFileSync(path),proof)
@@ -108,7 +136,6 @@ try {
   if(process.argv.includes('--editor-first')) {
     log=''
     await switchServer()
-    await until(()=>refreshes>=3)
     await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
     assert.equal(progress().completed,false)
   }
@@ -117,16 +144,15 @@ try {
   const action=await rpc.sendRequest('textDocument/codeAction',{textDocument:{uri},context:{}})
   assert.match(action[0].edit.documentChanges[0].edits[0].newText,/^-- Level 1/)
   writeFileSync(path,textDocument.text+'\n')
-  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:2},contentChanges:[{text:textDocument.text+'\n'}]})
+  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:++version},contentChanges:[{text:textDocument.text+'\n'}]})
   await rpc.sendNotification('textDocument/didSave',{textDocument:{uri}})
   await until(()=>progress().completed)
-  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:3},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
+  await rpc.sendNotification('textDocument/didChange',{textDocument:{uri,version:++version},contentChanges:[{text:'-- Test\n\ninvalidTactic'}]})
   assert.deepEqual((await tokens()).data,[]) // Current buffer, not the last saved proof.
-  await until(()=>results.some(r=>r.version===3 && r.diagnostics.length))
-  assert.equal(results.find(r=>r.version===3 && r.diagnostics.length).diagnostics[0].range.start.line,2)
+  await until(()=>results.some(r=>r.version===version && r.diagnostics.length))
+  assert.equal(results.find(r=>r.version===version && r.diagnostics.length).diagnostics[0].range.start.line,2)
   // Simulate Zed: punctuation only requests completions for advertised triggers.
   const triggers = capabilities.completionProvider.triggerCharacters
-  let version = 3
   async function typeSymbol(text) {
     const triggerCharacter = text.at(-1)
     assert.ok(triggers.includes(triggerCharacter), `Missing trigger ${triggerCharacter}`)
