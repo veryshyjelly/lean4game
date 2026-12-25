@@ -5,14 +5,22 @@ set -eu
 cd /opt/lean4game
 export HOME='/tmp/new player' SHELL=/bin/zsh PATH="/tmp:$PATH"
 mkdir "$HOME"
+: "${EXPECTED_REVISION:?expected the build commit}"
 cat > /tmp/docker <<'SH'
 #!/bin/sh
 set -eu
 echo "$*" >>/tmp/calls
 case $1 in
   context) echo unix:///var/run/docker.sock ;;
-  image) echo sha256:test ;;
-  run) shift 6; exec "$@" ;;
+  image)
+    case "$5" in
+      veryshyjelly/lean4game:latest)
+        if [ -e /tmp/stale ]; then echo 'sha256:other stale'; else echo "sha256:test $EXPECTED_REVISION"; fi ;;
+      veryshyjelly/lean4game:latest-amd64)
+        test -e /tmp/legacy && echo "sha256:test $EXPECTED_REVISION" ;;
+      *) exit 1 ;;
+    esac ;;
+  run) test "$6" = sha256:test; shift 6; exec "$@" ;;
   container) test -f /tmp/container && echo fixture ;;
   inspect) case $3 in
     *Labels*) cat /tmp/container ;;
@@ -28,6 +36,12 @@ esac
 SH
 chmod +x /tmp/docker
 install_player() { cat setup.sh | sh -s -- "$@"; }
+# Never take native code from a previous release.
+touch /tmp/stale
+if install_player; then exit 1; fi
+if grep -q '^run ' /tmp/calls; then exit 1; fi
+rm /tmp/stale
+: > /tmp/calls
 # Any existing unrelated container is left untouched.
 echo other >/tmp/container
 if install_player; then exit 1; fi
@@ -46,11 +60,12 @@ pid=$!
 trap 'kill "$pid"' EXIT
 install_player --no-zed --no-path
 case $(uname -m) in
-  x86_64) tag=latest-amd64; arch=amd64 ;;
-  aarch64|arm64) tag=latest; arch=arm64 ;;
+  x86_64) arch=amd64 ;;
+  aarch64|arm64) arch=arm64 ;;
   *) exit 1 ;;
 esac
-grep -Fq "veryshyjelly/lean4game:$tag" /tmp/calls
+grep -q ' veryshyjelly/lean4game:latest$' /tmp/calls
+if grep -q ' veryshyjelly/lean4game:latest-amd64$' /tmp/calls; then exit 1; fi
 grep -Fq "lean4game-linux-$arch.tar.gz" /tmp/calls
 test ! -e "$HOME/.zshrc"
 test ! -e "$HOME/.local/share/zed"
@@ -70,3 +85,8 @@ lean4game doctor --server http://127.0.0.1:8000
 lean4game config | grep -F https://example.org
 test "$(lean4game ls --server http://127.0.0.1:8000)" = nng4
 test "$(grep -c '^create ' /tmp/calls)" = 2
+if [ "$arch" = amd64 ]; then
+  touch /tmp/stale /tmp/legacy
+  install_player --no-zed --no-path
+  grep -q ' veryshyjelly/lean4game:latest-amd64$' /tmp/calls
+fi

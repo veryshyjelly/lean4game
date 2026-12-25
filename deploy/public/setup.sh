@@ -36,11 +36,10 @@ setup() {
       *) die 'Usage: sh -s -- [--no-zed] [--no-path]' ;;
     esac
   done
-  tag=latest
   case "$(uname -s):$(uname -m)" in
     Darwin:arm64) platform=darwin-arm64 ;;
     Linux:aarch64|Linux:arm64) platform=linux-arm64 ;;
-    Linux:x86_64|Linux:amd64) platform=linux-amd64; tag=latest-amd64 ;;
+    Linux:x86_64|Linux:amd64) platform=linux-amd64 ;;
     *) die 'Use a native Apple Silicon terminal or ARM64 or x86-64 Linux with glibc.' ;;
   esac
   if [ "$(uname -s)" = Linux ]; then
@@ -51,8 +50,18 @@ setup() {
     unix://*) ;;
     *) die 'Select a local Docker context first.' ;;
   esac
-  image=$(docker image inspect --format '{{.Id}}' "veryshyjelly/lean4game:$tag") ||
-    die "Start Docker and pull veryshyjelly/lean4game:$tag first."
+  # Docker selected the server platform on pull. Only use the revision that
+  # printed this script, even if a previous install left another tag locally.
+  revision=@REVISION@
+  tags="latest $revision"
+  if [ "$platform" = linux-amd64 ]; then tags="$tags latest-amd64 $revision-amd64"; fi
+  image=
+  for tag in $tags; do
+    found=$(docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+      "veryshyjelly/lean4game:$tag" 2>/dev/null) || continue
+    if [ "${found#* }" = "$revision" ]; then image=${found%% *}; break; fi
+  done
+  [ -n "$image" ] || die 'Matching image not found. Rerun the Docker install command with --pull=always.'
   work=$(mktemp -d)
   created=
   trap 'if [ -n "$created" ]; then docker rm -f "$created" >/dev/null || :; fi; rm -rf "$work"' EXIT
@@ -68,7 +77,7 @@ setup() {
 
   if id=$(docker container inspect --format '{{.Id}}' lean4game 2>/dev/null); then
     owner=$(docker inspect --format '{{index .Config.Labels "lean4game.setup"}}:{{.Image}}' "$id")
-    [ "$owner" = "1:$image" ] || die 'Container lean4game already exists with another image or configuration. See Stop, resume and upgrade in the README.'
+    [ "$owner" = "1:$image" ] || die 'Container lean4game already exists with another image or configuration. See Manage a local server in doc/server/setup.md.'
   else
     id=$(docker create --name lean4game --label lean4game.setup=1 --init --read-only --tmpfs /tmp \
       -p 127.0.0.1:8000:8000 --cap-drop=ALL --security-opt no-new-privileges=true \

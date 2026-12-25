@@ -5,28 +5,21 @@ changed in the terminal, and unlock the next level when Lean checks your proof.
 
 [![Resonance: two clocks, one proof of the Chinese Remainder Theorem in Lean (60 seconds)](doc/media/intro.webp)](doc/media/intro.mp4)
 
-[Quick start](#play-locally) · [Intro transcript](doc/media/README.md) · [Downloads](https://github.com/veryshyjelly/lean4game/releases/latest) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
+[Quick start](#play-locally) · [Intro transcript](doc/media/README.md) · [Standalone client](#standalone-client-from-source) · [Docker Hub](https://hub.docker.com/r/veryshyjelly/lean4game) · [Build a game](#creating-a-game)
 
 ## Play locally
 
-Start **Docker** and quit Zed if it’s running. On **Apple Silicon** (macOS 13+,
-native terminal) or **ARM64 Linux** with glibc, run:
+Start **Docker** and quit Zed if it’s running. Use the same command on
+**Apple Silicon** (macOS 13+, native terminal) and **Linux** (x86-64 or ARM64, glibc):
 
 ```sh
 docker run --rm --pull=always veryshyjelly/lean4game cat /opt/lean4game/setup.sh | sh
 ```
 
-On **x86-64 Linux** (Intel or AMD, glibc), use the native x86 image instead:
-
-```sh
-docker run --rm --pull=always veryshyjelly/lean4game:latest-amd64 cat /opt/lean4game/setup.sh | sh
-```
-
-This pulls the [public image](https://hub.docker.com/r/veryshyjelly/lean4game)
-(several GB) and runs its [setup script](https://github.com/veryshyjelly/lean4game/blob/main/deploy/public/setup.sh)
-on your computer. It starts a local proof checker on `127.0.0.1:8000`, checks
-Lean’s sandbox and game catalog, and installs the matching CLI, language server
-and Zed extension. No account, source checkout or separate Lean install needed.
+Docker selects the native [server image](https://hub.docker.com/r/veryshyjelly/lean4game)
+(several GB). Your shell runs its [setup script](https://github.com/veryshyjelly/lean4game/blob/main/deploy/public/setup.sh)
+to start the local proof checker at `127.0.0.1:8000` and install the CLI, language
+server, Neovim plugin and Zed extension. No account or separate Lean install needed.
 
 - **Open a new terminal** after installation. If needed, setup adds `~/.local/bin`
   to your Bash or Zsh startup file. For another shell, add that directory to PATH.
@@ -36,22 +29,21 @@ and Zed extension. No account, source checkout or separate Lean install needed.
 - **Other platforms:** No Intel Mac or Windows build yet. The Mac
   binary is ad-hoc signed, not notarized.
 
-Prefer to run the [manual steps](#manual-installation) or use a
-[standalone download](#standalone-downloads)?
+Already have a server? [Install just the client](#standalone-client-from-source).
 
 ### Solve your first level
 
-**Neovim:** add the [bundled plugin](cli/README.md#neovim) to `init.lua`:
+**Neovim:** open the game and its dock without changing your config:
 
-```lua
-vim.opt.runtimepath:prepend(vim.fn.expand('~/.local/share/lean4game/nvim'))
+```sh
+lean4game open nng4 --editor nvim
 ```
 
-Run `:LeanGameOpen nng4` to play with the CLI dock inside Neovim. To try it
-without changing your config, run `lean4game open nng4 --editor nvim`.
+To open games from an existing Neovim session, [enable the bundled plugin](cli/README.md#neovim)
+and run `:LeanGameOpen nng4`.
 
-If you use [Zed](https://zed.dev/download) on macOS, run **zed: install cli**
-in its command palette so the following command can launch it:
+**[Zed](https://zed.dev/download):** on macOS, run **zed: install cli** in the
+command palette first. Then open the game:
 
 ```sh
 lean4game open nng4
@@ -69,51 +61,56 @@ lean4game
 On **Tutorial, level 1**, type `rfl` below the commented question and save.
 Watch the terminal confirm completion, then press **n** for the next level.
 Use **1** Goals, **2** Inventory, **3** Map and **4** Guide. Move the cursor
-in Zed to inspect a tactic, even inside a completed `have … := by` proof.
+in your editor to inspect a tactic, even inside a completed `have … := by` proof.
 Press `[` / `]` to browse tactics manually, `P` to pin the current goals,
 `o` for the outline, `h` for a hint, `?` for help and `q` to quit.
 See the [dock controls](cli/README.md#interactive-dock).
 Live checks send unsaved edits in registered proofs to your selected server;
 saving records progress. By default that server is `http://127.0.0.1:8000`.
 
-### Stop, resume and upgrade
+### Resume and upgrade
 
 ```sh
-docker stop lean4game        # when finished
-docker start lean4game       # next time, no reinstall or pull
-lean4game open nng4          # resume, then run lean4game in the game terminal
+lean4game open nng4          # resume your game
+lean4game doctor             # check your setup and server
+lean4game upgrade --check    # see whether an update is available
+lean4game upgrade            # update the CLI, language server and Neovim plugin
 ```
 
-Proofs and progress live on the host under `~/Lean4GameProofs` by default.
-Keep that folder and `~/.lean4game` (workspace trust records). Replacing the
-container does not remove either. Repeating the one-liner reuses a server it
-created from the same image. It never replaces an older or manually created container.
+Save your work and close the editor and dock before upgrading. Your proofs and
+progress stay on your computer. The [Docker server](doc/server/setup.md#manage-a-local-server)
+and [Zed extension](zed/README.md#install-from-source) update separately.
 
-For a **client-only upgrade**, check the latest GitHub Release, then save your
-proofs, quit the editor and dock, and install it:
+### Standalone client from source
+
+Already have a proof server? With Git and Docker installed, build just the client:
 
 ```sh
-lean4game upgrade --check    # show the available build; change nothing
-lean4game upgrade            # CLI, language server and bundled Neovim plugin
-lean4game doctor             # check the installation and game catalog
+git clone --depth 1 https://github.com/veryshyjelly/lean4game.git
+cd lean4game
+./install.sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-The updater verifies the package against `SHA256SUMS` and prints a backup
-path. It does not replace the server, Zed extension or editor settings. If your
-client predates `upgrade`, use the [standalone installer](#standalone-downloads)
-once to get the command.
+This installs the CLI, language server and Neovim plugin. For Zed, quit the editor
+and run `./install.sh --zed` instead. Docker is only needed for the build.
+Keep the `PATH` line in your shell profile if `~/.local/bin` isn't already there.
 
-For a **matching server and client**, close the editor and terminal player.
-If `lean4game` is your local game container, run `docker stop lean4game && docker rm lean4game`. Move the old
-extension outside `installed/` if you want to upgrade it, then rerun the
-[one-liner](#play-locally). The extension lives at:
+Replace `https://your-server` with the address of a server you trust. The editor
+sends it your proof as you type, including unsaved edits.
 
-- macOS: `~/Library/Application Support/Zed/extensions/installed/lean4game`
-- Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/zed/extensions/installed/lean4game`
+```sh
+lean4game config --server https://your-server
+lean4game doctor
+lean4game open nng4 --editor nvim   # omit --editor nvim for Zed
+```
 
 ### Manual installation
 
-Start the server (replace `:latest` with `:latest-amd64` in **both** commands on x86-64 Linux):
+<details>
+<summary>Run the Docker server and install its matching client by hand</summary>
+
+Start the server:
 
 ```sh
 docker pull veryshyjelly/lean4game:latest
@@ -146,51 +143,7 @@ don't need to build an extension or install one from the marketplace.
 
 [Solve your first level](#solve-your-first-level).
 
-### Standalone downloads
-
-If you already have a trusted server or want to install independently of
-Docker, get the [latest release](https://github.com/veryshyjelly/lean4game/releases/latest).
-The kit selects a client for your platform. This installs the CLI and Zed
-extension together; quit Zed first.
-
-```sh
-(
-  set -eu
-  cd "$(mktemp -d)"
-  release=https://github.com/veryshyjelly/lean4game/releases/latest/download
-  curl -fLO "$release/lean4game-kit.tar.gz"
-  curl -fLO "$release/SHA256SUMS"
-  grep '  lean4game-kit\.tar\.gz$' SHA256SUMS > kit.sha256
-  if command -v sha256sum >/dev/null; then sha256sum -c kit.sha256; else shasum -a 256 -c kit.sha256; fi
-  tar -xzf lean4game-kit.tar.gz
-  sh install.sh --zed
-)
-export PATH="$HOME/.local/bin:$PATH"
-lean4game --version
-```
-
-For a smaller download, get a single archive from the
-[latest release](https://github.com/veryshyjelly/lean4game/releases/latest).
-Check it against `SHA256SUMS`, extract it into a fresh folder and run the
-listed command there. Each release names the matching Docker tag.
-
-| Download | Contents | Command |
-| --- | --- | --- |
-| `lean4game-darwin-arm64.tar.gz` | Apple Silicon CLI, terminal and LSP | `sh install.sh` |
-| `lean4game-linux-arm64.tar.gz` | Linux ARM64 CLI, terminal and LSP | `sh install.sh` |
-| `lean4game-linux-amd64.tar.gz` | Linux x86-64 CLI, terminal and LSP | `sh install.sh` |
-| `lean4game-zed.tar.gz` | Zed extension and grammar; requires the CLI | `sh install-zed.sh` |
-| `lean4game-kit.tar.gz` | All three clients and the Zed extension | `sh install.sh --zed` |
-
-To switch servers, reopen the same game. Your proof files, progress and unlocks
-stay in the same folder. Only use a server you trust: live checks send the active
-proof, including unsaved edits.
-
-```sh
-lean4game open nng4 --server https://your-server  # use this server for NNG
-lean4game config --server http://127.0.0.1:8000  # set the default for ls and open
-lean4game open nng4                              # switch NNG back to the default
-```
+</details>
 
 ### Troubleshooting
 
@@ -210,9 +163,8 @@ only. It never submits proofs or changes settings.
   Use a compatible Docker VM or a dedicated AppArmor profile. Do not run
   privileged or disable the proof sandbox.
 
-The image also includes `source.tar.gz` with the corresponding application
-sources and licenses. The GitHub release links to the same source revision. The image works offline once
-pulled. Only pull images you trust: the installer runs native code on your host.
+The image works offline once pulled. Only pull images you trust: the installer
+runs native code on your host.
 
 ## Hosting with Docker
 
