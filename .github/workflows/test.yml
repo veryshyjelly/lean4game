@@ -240,7 +240,11 @@ jobs:
               --title "Lean4Game ${GITHUB_SHA:0:12}" \
               --notes "[Quick start](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md#play-locally) · [Docker Hub](https://hub.docker.com/r/$GH_REPO)
 
-          For macOS 13+ (Apple Silicon) or Linux ARM64/x86-64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
+          Already installed? Save your proofs, close the editor and dock, then run \`lean4game upgrade\` and \`lean4game doctor\`.
+
+          Already have a server? [Clone the repository and install just the client](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md#standalone-client-from-source).
+
+          Supports macOS 13+ (Apple Silicon) and Linux ARM64/x86-64 (glibc). The macOS binary is ad-hoc signed, not notarized.
 
           Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\` (Docker selects ARM64 or x86-64 automatically)."
           fi
