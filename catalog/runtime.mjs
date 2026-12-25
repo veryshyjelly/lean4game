@@ -91,6 +91,21 @@ function verifySharedLibraries() {
   console.log('Read-only shared libraries and Program Verification Cslib imports passed')
 }
 
+// A fresh bullet in NNG should show the base case, not Lean's recovery
+// state (the successor case) or an error while the player is typing.
+async function verifyInduction(instance) {
+  const draft = await request(`${instance}/check`, {
+    world: 'Addition', level: 1, difficulty: 2, inventory: [], trace: true,
+    tactics: ['induction n with d hd', '·'],
+  })
+  assert.equal(draft.completedWithWarnings, false)
+  assert.deepEqual(draft.steps.flatMap(s => s.diagnostics), [])
+  assert.deepEqual(draft.steps[1].goals.map(g => g.userName), ['zero', 'succ'])
+  assert.deepEqual(draft.steps[2].goals.map(g => g.type), ['0 + 0 = 0'])
+  const bullet = draft.trace.frames.find(f => f.start[0] === 1)
+  assert.deepEqual(bullet.before.map(i => draft.trace.goals[i].userName), ['zero'])
+}
+
 // Run a real nested proof on a fresh document, then repeat it in the same
 // session. Log both timings; hosted-runner load is not a correctness gate.
 async function verifyCongruence(instance) {
@@ -133,6 +148,7 @@ async function verifyCommunity(catalog) {
     const { id } = await request(`/api/lean/start/${name}`, {})
     const instance = `/api/lean/instances/${id}`
     try {
+      if (name === 'nng4') await verifyInduction(instance)
       if (name === 'number-theory') await verifyCongruence(instance)
       // Exercise the actual Lean RPC, not just the game metadata.
       const result = await request(`${instance}/check`, {

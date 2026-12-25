@@ -114,13 +114,17 @@ def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
     unless stx.getHeadInfo matches .original .. do return b
     if stx.isOfKind ``Lean.Parser.Tactic.tacticSeq1Indented ||
        stx.isOfKind ``Lean.Parser.Tactic.tacticSeq || stx.isOfKind ``Lean.Parser.Tactic.tacticSeqBracketed ||
-       stx.isOfKind nullKind || stx.isToken "·" || stx.isToken "]" || stx.isToken ";" then return b
+       stx.isOfKind nullKind || stx.isOfKind ``Lean.cdotTk || stx.isToken "]" || stx.isToken ";" then return b
     let some rg := stx.getRange? | return b
     if rg.start < text.positions[first]! || rg.start >= rg.stop then return b
     if b.trace.frames.size >= maxTraceFrames then throw <| RequestError.internalError "Too many tactics to trace"
     RequestM.checkCancelled
-    let (before, b) ← recordState ci ti.mctxBefore ti.goalsBefore b
-    let (after, b) ← recordState ci ti.mctxAfter ti.goalsAfter b
+    -- A bullet is a focus marker. Keep its full range for nested inspection,
+    -- but don't present its siblings or Lean's recovery as a tactic result.
+    let bullet := stx.isOfKind ``Lean.cdot
+    let ids := if bullet then ti.goalsBefore.take 1 else ti.goalsBefore
+    let (before, b) ← recordState ci ti.mctxBefore ids b
+    let (after, b) ← if bullet then pure (before, b) else recordState ci ti.mctxAfter ti.goalsAfter b
     let frame : TacticFrame := { start := relative rg.start, stop := relative rg.stop, before, after }
     return { b with trace := { b.trace with frames := b.trace.frames.push frame } }
   return b.trace

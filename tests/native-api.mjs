@@ -119,8 +119,63 @@ assert.deepEqual(unfinished.steps.flatMap(s => s.diagnostics), [])
 assert.equal(unfinished.steps.at(-1).goals[0].type, 'x + z = y + z')
 const split = await run('have p : x = y ∧ y = x := by\n  constructor', {difficulty:0})
 assert.deepEqual(split.steps.at(-1).goals.map(g => g.type), ['x = y', 'y = x'])
+// A bullet focuses just one case. Lean may admit the case to recover and
+// continue with its sibling, but neither the draft nor replay should do so.
+const branch = (...tactics) => run('', {difficulty:0, trace:true, hovers:false, tactics})
+const induction = 'induction z'
+const firstCase = await branch(induction, '·', '-- next')
+assert.equal(firstCase.completedWithWarnings, false)
+assert.deepEqual(firstCase.steps.flatMap(s => s.diagnostics), [])
+const [zero, succ] = firstCase.steps[1].goals
+assert.ok(zero && succ)
+for (const step of firstCase.steps.slice(2)) assert.deepEqual(step.goals, [zero])
+const focused = (result, line) => {
+  const frames = result.trace.frames.filter(f => f.start[0] === line && f.start[1] === 2)
+  assert.equal(frames.length, 1)
+  const [frame] = frames
+  assert.deepEqual(frame.before, frame.after)
+  return frame.before.map(i => result.trace.goals[i])
+}
+assert.deepEqual(focused(firstCase, 1), [{...zero, hints:[]}])
+const ascii = await branch(induction, '.')
+assert.deepEqual(ascii.steps.flatMap(s => s.diagnostics), [])
+assert.deepEqual(ascii.steps.at(-1).goals, [zero])
+assert.deepEqual(focused(ascii, 1), focused(firstCase, 1))
+// Comment-only edits reuse a tactic snapshot with different trailing trivia.
+for (const tail of [[], ['-- next']]) {
+  const draft = await branch(induction, '· skip', ...tail)
+  assert.deepEqual(draft.steps.flatMap(s => s.diagnostics), [])
+  assert.deepEqual(draft.steps.at(-1).goals, [zero])
+}
+const secondCase = await branch(induction, '· rw [h]', '·')
+assert.equal(secondCase.completedWithWarnings, false)
+assert.deepEqual(secondCase.steps.flatMap(s => s.diagnostics), [])
+assert.deepEqual(secondCase.steps.at(-1).goals, [succ])
+assert.deepEqual(focused(secondCase, 1), [{...zero, hints:[]}])
+assert.deepEqual(focused(secondCase, 2), [{...succ, hints:[]}])
+assert.equal((await branch(induction, '· rw [h]', '· rw [h]')).completed, true)
+const nestedCase = await branch(induction, '· induction x\n  ·')
+assert.deepEqual(nestedCase.steps.flatMap(s => s.diagnostics), [])
+assert.deepEqual(nestedCase.steps.at(-1).goals.map(g => g.userName), ['zero.zero'])
+const pair = 'have p : x = y ∧ y = x := by\n  constructor\n  · '
+for (const [source, target] of [
+  [pair, 'x = y'],
+  [pair + 'symm', 'y = x'],
+  [pair + 'have q : y = x := by', 'y = x'],
+  [pair + 'have q : y = x := by exact h.symm', 'x = y'],
+]) {
+  const result = await run(source, {difficulty:0})
+  assert.equal(result.completedWithWarnings, false)
+  assert.deepEqual(result.steps.flatMap(s => s.diagnostics), [])
+  const current = result.steps.at(-1).goals
+  assert.deepEqual(current.map(g => g.type), [target])
+  assert.ok(current[0].typeWithHover)
+}
 // Leaving the block, closing it explicitly, and genuine tactic errors still fail.
 for (const [tactics, line, message] of [
+  [[induction, '· skip', '· rw [h]'], 1, /unsolved goals/],
+  [[induction, '· done'], 1, /unsolved goals/],
+  [[induction, '· exact h.symm'], 1, /Type mismatch/],
   [[draft, 'rw [h]'], 0, /unsolved goals/],
   [[draft+'\n  done'], 2, /unsolved goals/],
   [['exact (by skip)'], 0, /unsolved goals/],
@@ -129,6 +184,7 @@ for (const [tactics, line, message] of [
   const result = await run('', {tactics, difficulty:0})
   assert.equal(result.completedWithWarnings, false)
   const [diag] = result.steps.flatMap(s => s.diagnostics)
+  assert.ok(diag, tactics.join('\n'))
   assert.equal(diag.line, line)
   assert.equal(diag.severity, 1)
   assert.match(diag.message, message)

@@ -63,7 +63,7 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       -- stopped early, preserve the normal per-position diagnostics and goals.
       let finalRunner? := runner?.filter (·.endPos == text.source.rawEndPos)
       let tail? := finalRunner?.bind (·.stx.getTailPos?)
-      let pending? := finalRunner?.bind fun snap => pendingBy? snap text diags
+      let pending? := finalRunner?.bind fun snap => pendingBlock? snap text diags
       let diags := pending?.map Prod.fst |>.getD diags
 
       -- The position after each step together with its tactic, without the indentation

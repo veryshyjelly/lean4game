@@ -267,7 +267,10 @@ open it. Esc goes back one step.
 - **Goals** shows the hypotheses and goals **before** the selected tactic,
   then what changed. For example, placing the cursor on `rw [h]` inside a
   `have … := by` block shows the inner target, the rewrite result and the
-  enclosing goal. The completion badge always refers to the entire proof.
+  enclosing goal. On a `·` or `.` bullet, you see just the focused case.
+  A trailing unfinished `by` or bullet shows the remaining work without an
+  “unsolved goals” error. Starting the next case before finishing the previous
+  one still reports an error. The completion badge refers to the entire proof.
   `[` / `]` inspect the previous / next tactic locally; moving the cursor
   in Zed or Neovim resumes following it. Press `o` to toggle the nested outline and
   `P` to pin or clear a snapshot. Pins survive edits, not level changes.
