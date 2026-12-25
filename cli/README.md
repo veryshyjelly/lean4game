@@ -39,6 +39,27 @@ and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to ch
 clients before upgrading, then rerun the installer. Configuration, proof files
 and progress are outside the installation.
 
+## Diagnose an installation
+
+```sh
+lean4game doctor                         # check your setup and /api/games
+lean4game doctor --offline               # no network requests
+lean4game doctor --server https://your-server --json
+```
+
+Checks the running binary, PATH, optional editors and plugin, proof library
+and trust directory. From inside a game, also validates the manifest against
+its trust record and asks an existing coordinator whether the editor or dock
+is connected. Only one editor can attach per workspace. Save and close the old
+editor before switching. No helper is started and no proof text is read.
+
+The server check uses `--server`, then the trusted current game’s server, then
+the configured default. It times out after five seconds, validates game names
+and checks the current game is listed. It does not test Lean or submit proofs.
+Exit status is 0 for passing checks (including optional warnings), 1 for
+failed checks, 2 for usage or startup errors. JSON reports contain `ok` and
+`checks` (`name`, `status`, `detail`). Review paths and URLs before sharing.
+
 ## Browse and open games from anywhere
 
 ```sh

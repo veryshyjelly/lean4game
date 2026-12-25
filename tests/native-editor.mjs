@@ -161,6 +161,10 @@ try {
   terminal=spawn('lean4game',[],{stdio:['pipe','pipe','inherit']})
   let log='';terminal.stdout.on('data',b=>log+=b)
   await until(()=>log.includes('Unsaved preview')&&log.includes('Completed'))
+  const doctor = JSON.parse((await cli('doctor','--offline','--json')).stdout)
+  assert.equal(doctor.ok, true)
+  assert.match(doctor.checks.find(c=>c.name==='session').detail, /Editor and dock connected/)
+  assert.equal(progress().completed,false)
   if(process.argv.includes('--editor-first')) {
     log=''
     await switchServer()

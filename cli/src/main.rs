@@ -1,6 +1,7 @@
 mod api;
 mod coordinator;
 mod dock;
+mod doctor;
 mod editor;
 mod goals;
 mod highlighting;
@@ -56,6 +57,18 @@ enum Action {
     Check { file: PathBuf },
     /// Print trusted proof and workspace paths as JSON without starting a session.
     Inspect { file: PathBuf },
+    /// Check the client, local proof setup, editor and server without changing anything.
+    Doctor {
+        /// Check another server for this invocation only.
+        #[arg(long)]
+        server: Option<String>,
+        /// Skip network requests.
+        #[arg(long)]
+        offline: bool,
+        /// Print a machine-readable report.
+        #[arg(long)]
+        json: bool,
+    },
     /// List installed short names.
     Ls {
         #[arg(long)]
@@ -116,6 +129,32 @@ async fn main() -> ExitCode {
         }
     }
 }
+fn settings(home: &std::path::Path) -> Result<(PathBuf, PathBuf, String)> {
+    let config = env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".config"))
+        .join("lean4game");
+    ensure!(config.is_absolute(), "Invalid XDG_CONFIG_HOME");
+    let path = config.join("settings");
+    let (dir, base) = if path.try_exists()? {
+        let raw = fs::read_to_string(&path)?;
+        let mut lines = raw.lines();
+        (
+            PathBuf::from(lines.next().context("Missing workspace")?),
+            lines.next().context("Missing server")?.to_owned(),
+        )
+    } else {
+        (home.join("Lean4GameProofs"), "http://127.0.0.1:8000".into())
+    };
+    Ok((path, dir, base))
+}
+fn validate_library(library: &std::path::Path) -> Result<()> {
+    ensure!(
+        library.is_absolute() && !library.to_string_lossy().contains(char::is_control),
+        "Expected an absolute workspace directory"
+    );
+    Ok(())
+}
 async fn run(cmd: Action) -> Result<ExitCode> {
     let home = PathBuf::from(env::var_os("HOME").context("HOME required")?);
     ensure!(home.is_absolute(), "Invalid HOME");
@@ -126,6 +165,13 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             .map(|_| ExitCode::SUCCESS);
     }
     match &cmd {
+        Action::Doctor {
+            server,
+            offline,
+            json,
+        } => {
+            return doctor::run(&home, server.as_deref(), *offline, *json).await;
+        }
         Action::Lsp { root } => {
             let mut ws = if let Some(path) = root {
                 Workspace::load(path, &trust)?
@@ -186,24 +232,10 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             ExitCode::FAILURE
         });
     }
-    let config = env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".config"))
-        .join("lean4game");
-    ensure!(config.is_absolute(), "Invalid XDG_CONFIG_HOME");
-    let path = config.join("settings");
-    let (dir, base) = if path.try_exists()? {
-        let raw = fs::read_to_string(&path)?;
-        let mut lines = raw.lines();
-        (
-            PathBuf::from(lines.next().context("Missing workspace")?),
-            lines.next().context("Missing server")?.to_owned(),
-        )
-    } else {
-        (home.join("Lean4GameProofs"), "http://127.0.0.1:8000".into())
-    };
+    let (path, dir, base) = settings(&home)?;
     let (server, workspace) = match &cmd {
-        Action::Coordinator { .. }
+        Action::Doctor { .. }
+        | Action::Coordinator { .. }
         | Action::Lsp { .. }
         | Action::Tui { .. }
         | Action::Focus { .. }
@@ -219,14 +251,12 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         | Action::Config { server, workspace } => (server, workspace.as_ref()),
     };
     let library = workspace.unwrap_or(&dir);
-    ensure!(
-        library.is_absolute() && !library.to_string_lossy().contains(char::is_control),
-        "Expected an absolute workspace directory"
-    );
+    validate_library(library)?;
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
-        Action::Coordinator { .. }
+        Action::Doctor { .. }
+        | Action::Coordinator { .. }
         | Action::Lsp { .. }
         | Action::Tui { .. }
         | Action::Focus { .. }
@@ -237,21 +267,13 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         }
         Action::Config { .. } => {
             if save {
-                mkdir(&config)?;
+                mkdir(path.parent().unwrap())?;
                 atomic(&path, &format!("{}\n{server}\n", library.display()))?;
             }
             println!("Workspace: {}\nServer:    {server}", library.display());
         }
         Action::Ls { json, .. } => {
-            let mut names: Vec<String> = Api::new(&server)?.get(&["games"]).await?;
-            names.sort();
-            ensure!(
-                !names.windows(2).any(|w| w[0] == w[1]),
-                "Duplicate game name"
-            );
-            for n in &names {
-                lean4game_core::game_id(n)?;
-            }
+            let names = Api::new(&server)?.games().await?;
             if json {
                 println!("{}", serde_json::to_string(&names)?);
             } else if names.is_empty() {

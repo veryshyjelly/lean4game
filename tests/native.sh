@@ -17,6 +17,7 @@ done
 [[ $(lean4game ls) == testgame ]]
 node tests/native-api.mjs
 node tests/native-inspect.mjs
+node tests/native-doctor.mjs
 lean4game open testgame --no-editor
 lib=$HOME/Lean4GameProofs
 proof=testgame/HelloWorld/01_proof_api_fixture.leangame

@@ -17,13 +17,16 @@ use std::{
 
 impl Workspace {
     pub fn find(trust: &Path) -> Result<Self> {
+        Self::current(trust)?.context("Not inside a trusted workspace")
+    }
+    pub fn current(trust: &Path) -> Result<Option<Self>> {
         let cwd = std::env::current_dir()?;
         for root in cwd.ancestors() {
             if root.join(".lean4game/manifest.json").try_exists()? {
-                return Self::load(root, trust);
+                return Self::load(root, trust).map(Some);
             }
         }
-        anyhow::bail!("Not inside a trusted workspace")
+        Ok(None)
     }
     pub fn registered(&self, path: &Path) -> Result<&Level> {
         // `find` and shell completion often supply ./World/file. Match the

@@ -40,6 +40,18 @@ impl Api {
         }
         Ok(url)
     }
+    pub async fn games(&self) -> Result<Vec<String>> {
+        let mut names: Vec<String> = self.get(&["games"]).await?;
+        names.sort();
+        ensure!(
+            !names.windows(2).any(|w| w[0] == w[1]),
+            "Duplicate game name"
+        );
+        for n in &names {
+            lean4game_core::game_id(n)?;
+        }
+        Ok(names)
+    }
     pub async fn get<T: DeserializeOwned>(&self, path: &[&str]) -> Result<T> {
         let r = self.client.get(self.url(path)?).send().await?;
         ensure!(r.status().is_success(), "API returned {}", r.status());

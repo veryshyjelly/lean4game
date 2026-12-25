@@ -180,6 +180,10 @@ lean4game open nng4                              # switch NNG back to the defaul
 
 ### Troubleshooting
 
+Run `lean4game doctor` first. Inside a game it checks that workspace’s trust,
+server and editor connection. Use `lean4game doctor --offline` for local checks
+only. It never submits proofs or changes settings.
+
 - **Connection refused or unexpected catalog:** check `docker logs lean4game`,
   `curl -fsS http://127.0.0.1:8000/api/games` and `lean4game config`. Upgrades
   retain saved settings. To use a different port, change only the first `8000`
