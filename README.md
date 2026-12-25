@@ -9,11 +9,17 @@ changed in the terminal, and unlock the next level when Lean checks your proof.
 
 ## Play locally
 
-Start **Docker** on an Apple Silicon Mac (macOS 13+, native terminal) or
-ARM64 Linux with glibc. Quit Zed if it’s running. Paste this into your terminal:
+Start **Docker** and quit Zed if it’s running. On **Apple Silicon** (macOS 13+,
+native terminal) or **ARM64 Linux** with glibc, run:
 
 ```sh
 docker run --rm --pull=always veryshyjelly/lean4game cat /opt/lean4game/setup.sh | sh
+```
+
+On **x86-64 Linux** (Intel or AMD, glibc), use the native x86 image instead:
+
+```sh
+docker run --rm --pull=always veryshyjelly/lean4game:latest-amd64 cat /opt/lean4game/setup.sh | sh
 ```
 
 This pulls the [public image](https://hub.docker.com/r/veryshyjelly/lean4game)
@@ -27,7 +33,7 @@ and Zed extension. No account, source checkout or separate Lean install needed.
 - **Zed is optional.** To skip the extension, replace `| sh` with `| sh -s -- --no-zed`.
   Add `--no-path` to skip shell profile changes. Existing extensions, server
   settings and proof files are left alone.
-- **Other platforms:** no Intel/AMD, Rosetta or Windows build yet. The Mac
+- **Other platforms:** No Intel Mac or Windows build yet. The Mac
   binary is ad-hoc signed, not notarized.
 
 Prefer to run the [manual steps](#manual-installation) or use a
@@ -83,8 +89,22 @@ Keep that folder and `~/.lean4game` (workspace trust records). Replacing the
 container does not remove either. Repeating the one-liner reuses a server it
 created from the same image. It never replaces an older or manually created container.
 
-To upgrade, close the terminal player and Zed. If `lean4game` is your local game
-container, run `docker stop lean4game && docker rm lean4game`. Move the old
+For a **client-only upgrade**, check the latest GitHub Release, then save your
+proofs, quit the editor and dock, and install it:
+
+```sh
+lean4game upgrade --check    # show the available build; change nothing
+lean4game upgrade            # CLI, language server and bundled Neovim plugin
+lean4game doctor             # check the installation and game catalog
+```
+
+The updater verifies the package against `SHA256SUMS` and prints a backup
+path. It does not replace the server, Zed extension or editor settings. If your
+client predates `upgrade`, use the [standalone installer](#standalone-downloads)
+once to get the command.
+
+For a **matching server and client**, close the editor and terminal player.
+If `lean4game` is your local game container, run `docker stop lean4game && docker rm lean4game`. Move the old
 extension outside `installed/` if you want to upgrade it, then rerun the
 [one-liner](#play-locally). The extension lives at:
 
@@ -93,7 +113,7 @@ extension outside `installed/` if you want to upgrade it, then rerun the
 
 ### Manual installation
 
-Start the server:
+Start the server (replace `:latest` with `:latest-amd64` in **both** commands on x86-64 Linux):
 
 ```sh
 docker pull veryshyjelly/lean4game:latest
@@ -158,8 +178,9 @@ listed command there. Each release names the matching Docker tag.
 | --- | --- | --- |
 | `lean4game-darwin-arm64.tar.gz` | Apple Silicon CLI, terminal and LSP | `sh install.sh` |
 | `lean4game-linux-arm64.tar.gz` | Linux ARM64 CLI, terminal and LSP | `sh install.sh` |
+| `lean4game-linux-amd64.tar.gz` | Linux x86-64 CLI, terminal and LSP | `sh install.sh` |
 | `lean4game-zed.tar.gz` | Zed extension and grammar; requires the CLI | `sh install-zed.sh` |
-| `lean4game-kit.tar.gz` | Both clients and the Zed extension | `sh install.sh --zed` |
+| `lean4game-kit.tar.gz` | All three clients and the Zed extension | `sh install.sh --zed` |
 
 To switch servers, reopen the same game. Your proof files, progress and unlocks
 stay in the same folder. Only use a server you trust: live checks send the active
@@ -172,6 +193,10 @@ lean4game open nng4                              # switch NNG back to the defaul
 ```
 
 ### Troubleshooting
+
+Run `lean4game doctor` first. Inside a game it checks that workspace’s trust,
+server and editor connection. Use `lean4game doctor --offline` for local checks
+only. It never submits proofs or changes settings.
 
 - **Connection refused or unexpected catalog:** check `docker logs lean4game`,
   `curl -fsS http://127.0.0.1:8000/api/games` and `lean4game config`. Upgrades

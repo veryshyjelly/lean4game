@@ -8,7 +8,7 @@ use crate::{
     player::Checked,
     prose::{self, title},
     terminal::{inventory, neighbor},
-    workspace::Workspace,
+    workspace::{Level, Workspace},
     world_map::{self, Map},
 };
 use anyhow::{Context, Result};
@@ -24,11 +24,10 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use serde_json::{Value, json};
-use std::{
-    io::stdout,
-    time::{Duration, Instant},
-};
-use tokio::sync::mpsc;
+use std::{io::stdout, time::Duration};
+use tokio::{sync::mpsc, time::Instant};
+
+const CHECK_NOTICE_DELAY: Duration = Duration::from_millis(300);
 
 const HELP: &str = "1 Goals   2 Inventory   3 Map   4 Guide\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Guide + reveal a hint\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
@@ -44,7 +43,7 @@ struct Dock {
     checked: Option<Checked>,
     version: Option<i64>,
     inspector: Inspector,
-    checking: Option<Instant>,
+    check_notice_at: Option<Instant>,
     failure: Option<String>,
     tab: Tab,
     help: bool,
@@ -112,23 +111,26 @@ impl Dock {
     fn listing(&self) -> bool {
         !self.help && matches!(self.tab, Tab::Map | Tab::Inventory) && self.detail.is_none()
     }
-    fn open_map(&mut self, ws: &Workspace) {
-        self.switch(Tab::Map);
-        let worlds = world_map::order(&ws.manifest);
-        let file = self.checked.as_ref().map(|c| &c.file).or_else(|| {
+    fn active_level<'a>(&'a self, ws: &'a Workspace) -> Option<&'a Level> {
+        self.checked.as_ref().map(|c| &c.file).or_else(|| {
             ws.manifest
                 .files
                 .iter()
                 .find(|f| f.path == self.active_path)
-        });
+        })
+    }
+    fn open_map(&mut self, ws: &Workspace) {
+        self.switch(Tab::Map);
+        let worlds = world_map::order(&ws.manifest);
+        let file = self.active_level(ws);
         if worlds.len() == 1 {
-            self.world = Some(worlds[0].into());
             self.selected = file.map_or(0, |f| f.level.saturating_sub(1) as usize);
+            self.world = Some(worlds[0].into());
         } else if let Some(f) = file {
             self.selected = worlds.iter().position(|&w| w == f.world).unwrap_or(0);
         }
     }
-    fn draw(&mut self, f: &mut Frame, ws: &Workspace) {
+    fn draw(&mut self, f: &mut Frame, ws: &Workspace, now: Instant) {
         let area = f.area();
         self.hits.clear();
         self.map = None;
@@ -141,24 +143,26 @@ impl Dock {
         let wrap = Wrap { trim: false };
         let mut context = Vec::new();
 
-        if let Some(c) = &self.checked {
-            let name = c.data["title"]
-                .as_str()
-                .or(c.file.title.as_deref())
-                .unwrap_or_default();
-            let name = if name.is_empty() {
-                String::new()
-            } else {
-                format!(" · {}", title(name))
-            };
-            let heading = format!(
-                "{} / {:02}{name}",
-                c.file.world.to_uppercase(),
-                c.file.level
-            );
+        // Use the real title in its final position while Lean prepares the first goals.
+        let checking = self.check_notice_at.is_some();
+        let slow = self.check_notice_at.is_some_and(|at| now >= at);
+        if let Some(file) = self.active_level(ws) {
+            let mut heading = format!("{} / {:02}", file.world.to_uppercase(), file.level);
+            if let Some(name) = self
+                .checked
+                .as_ref()
+                .and_then(|c| c.data["title"].as_str())
+                .filter(|name| !name.is_empty())
+                .or(file.title.as_deref())
+            {
+                heading.push_str(&format!(" · {}", title(name)));
+            }
             context.push(Line::styled(clean(&heading), Style::new().cyan().bold()));
-            if self.checking.is_some() {
-                context.push(Line::styled("Checking… · previous result", Color::Yellow));
+        }
+        if let Some(c) = &self.checked {
+            // Don't flash a new row on every edit, or present an old solution as current.
+            if checking && (c.result.solved() || c.result.completed_with_warnings) {
+                context.push(Line::styled("Previous result", Color::DarkGray));
             } else if c.unsaved {
                 context.push(Line::styled(
                     if c.result.solved() {
@@ -185,9 +189,7 @@ impl Dock {
             .line_count(area.width)
             .min(area.height.saturating_sub(8).max(1) as usize) as u16;
         let separator = u16::from(proof_height > 0 && area.height >= 12);
-        let title_height = u16::from(
-            matches!(self.tab, Tab::Map | Tab::Inventory) || self.checked.is_none() || self.help,
-        );
+        let title_height = u16::from(matches!(self.tab, Tab::Map | Tab::Inventory) || self.help);
         let [tabs, pinned, rule, head, body, foot] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(proof_height),
@@ -257,12 +259,6 @@ impl Dock {
                 .map(|c| &c.progress)
                 .or(local.as_ref())
             {
-                let active = self.checked.as_ref().map(|c| &c.file).or_else(|| {
-                    ws.manifest
-                        .files
-                        .iter()
-                        .find(|f| f.path == self.active_path)
-                });
                 if let Some(world) = &self.world {
                     let levels: Vec<_> = ws
                         .manifest
@@ -271,6 +267,7 @@ impl Dock {
                         .filter(|f| &f.world == world)
                         .collect();
                     self.selected = self.selected.min(levels.len().saturating_sub(1));
+                    let active = self.active_level(ws);
                     let done = levels.iter().filter(|f| progress.done(f)).count();
                     let back = if world_map::order(&ws.manifest).len() > 1 {
                         "‹ Map   "
@@ -329,7 +326,7 @@ impl Dock {
                     let mut map = world_map::draw(
                         &ws.manifest,
                         progress,
-                        active.map_or("", |f| &f.world),
+                        self.active_level(ws).map_or("", |f| &f.world),
                         self.selected,
                         body.width,
                     );
@@ -366,7 +363,15 @@ impl Dock {
                 } else {
                     self.inspector.draw(c)
                 };
-                footer = if c.unsaved {
+                footer = if slow {
+                    vec![
+                        ("Checking…", ""),
+                        ("[?] Help", "help"),
+                        ("[q] Quit", "quit"),
+                    ]
+                } else if checking && c.result.solved() {
+                    footer
+                } else if c.unsaved {
                     vec![("Save to finish ·", ""), ("[?] Help", "help")]
                 } else if c.result.solved() {
                     vec![
@@ -407,16 +412,17 @@ impl Dock {
                 targets = view.targets;
                 pick = view.pick;
             }
-        } else {
-            let elapsed = self.checking.map_or(0, |t| t.elapsed().as_secs());
-            lines(
-                &mut content,
-                &format!("Checking… {elapsed}s"),
-                Color::Yellow,
-            );
-            lines(&mut content, &ws.manifest.server, Color::DarkGray);
+        } else if slow {
+            lines(&mut content, "Checking…", Color::DarkGray);
         }
-        let paragraph = Paragraph::new(content).wrap(wrap);
+        let mut paragraph = Paragraph::new(content).wrap(wrap);
+        if slow
+            && self.checked.is_some()
+            && !self.help
+            && matches!(self.tab, Tab::Goals | Tab::Guide)
+        {
+            paragraph = paragraph.dim();
+        }
         let height = body.height as usize;
         if let Some((start, len)) = pick {
             self.scroll = self
@@ -728,7 +734,7 @@ impl Dock {
     }
     fn receive(&mut self, msg: Value) -> Result<()> {
         if msg.get("checked").is_none() && msg.get("cursor").is_some() {
-            if self.checking.is_none()
+            if self.check_notice_at.is_none()
                 && self.version.is_some()
                 && msg["path"] == self.active_path
                 && msg["version"].as_i64() == self.version
@@ -744,6 +750,7 @@ impl Dock {
         }
         if let Some(path) = msg["path"].as_str() {
             if path != self.active_path {
+                self.check_notice_at = None;
                 self.inspector = Inspector::default();
             }
             self.version = msg["version"].as_i64();
@@ -753,7 +760,7 @@ impl Dock {
             if msg["path"].is_string() || self.checked.is_none() {
                 self.failure = Some(e.into());
                 self.checked = None;
-                self.checking = None;
+                self.check_notice_at = None;
                 self.error.clear();
             } else {
                 self.error = e.into();
@@ -762,7 +769,6 @@ impl Dock {
         }
         self.error.clear();
         self.failure = None;
-        self.checking = msg["checked"].is_null().then(Instant::now);
         if self
             .checked
             .as_ref()
@@ -771,7 +777,12 @@ impl Dock {
             self.checked = None;
             self.switch(Tab::Goals);
         }
-        if self.checking.is_none() {
+        if msg["checked"].is_null() {
+            // Repeated edits on one level are one continuous wait.
+            self.check_notice_at
+                .get_or_insert_with(|| Instant::now() + CHECK_NOTICE_DELAY);
+        } else {
+            self.check_notice_at = None;
             let c = serde_json::from_value(msg["checked"].clone())?;
             self.inspector
                 .update(&c, serde_json::from_value(msg["cursor"].clone())?);
@@ -813,9 +824,12 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     });
     let mut state = Dock::default();
     loop {
-        term.draw(|f| state.draw(f, ws))?;
+        // Wake once for a slow check. A result can repaint immediately at any time.
+        let now = Instant::now();
+        let notice = state.check_notice_at.filter(|&at| at > now);
+        term.draw(|f| state.draw(f, ws, now))?;
         let command = tokio::select! {
-            _=tokio::time::sleep(Duration::from_secs(1)), if state.checking.is_some() && state.checked.is_none()=>continue,
+            _=tokio::time::sleep_until(notice.unwrap_or(now)), if notice.is_some()=>continue,
             _=state.index.finish(), if state.index.loading()=>{continue;}
             e=events.recv()=>state.input(e.context("Terminal closed")?).to_string(),
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
@@ -861,8 +875,11 @@ mod tests {
         (ws, dock)
     }
     fn render(ws: &Workspace, d: &mut Dock, w: u16, h: u16) -> String {
+        render_at(ws, d, w, h, Instant::now())
+    }
+    fn render_at(ws: &Workspace, d: &mut Dock, w: u16, h: u16, now: Instant) -> String {
         let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
-        terminal.draw(|f| d.draw(f, ws)).unwrap();
+        terminal.draw(|f| d.draw(f, ws, now)).unwrap();
         terminal
             .backend()
             .buffer()
@@ -936,7 +953,80 @@ mod tests {
     }
 
     #[test]
-    fn failed_check_replaces_spinner_until_retry() {
+    fn first_check_uses_the_level_header_and_only_slow_checks_show_a_notice() {
+        let (mut ws, fixture) = fixture();
+        let mut c = fixture.checked.unwrap();
+        c.file.title = Some("**Rewrite**".into());
+        ws.manifest.files[0] = c.file.clone();
+        let mut dock = Dock::default();
+        assert!(!render(&ws, &mut dock, 40, 12).contains("Checking"));
+        dock.receive(json!({"path":c.file.path,"checked":null}))
+            .unwrap();
+        let at = dock.check_notice_at.unwrap();
+        let early = render_at(&ws, &mut dock, 40, 12, at - Duration::from_millis(1));
+        let body = dock.body;
+        assert!(early.contains("W / 01 · Rewrite"));
+        assert!(!early.contains("Checking") && !early.contains("testgame"));
+        let slow = render_at(&ws, &mut dock, 40, 12, at);
+        assert!(!slow.contains("http"));
+        let row: String = slow.chars().skip(40 * body.y as usize).take(40).collect();
+        assert_eq!(row.trim(), "Checking…");
+        assert_eq!(
+            slow,
+            render_at(&ws, &mut dock, 40, 12, at + Duration::from_secs(30))
+        );
+        dock.receive(json!({"path":c.file.path,"checked":c}))
+            .unwrap();
+        let ready = render(&ws, &mut dock, 40, 12);
+        assert!(ready.contains("W / 01 · Rewrite") && ready.contains("⊢ x = 𝕏"));
+        assert!(!ready.contains("Checking"));
+        assert_eq!(body, dock.body);
+    }
+
+    #[test]
+    fn quick_edits_keep_goals_in_place_but_navigation_never_reuses_them() {
+        let (mut ws, mut dock) = fixture();
+        let before = render(&ws, &mut dock, 40, 15);
+        let pending = json!({"path":"W/01.leangame","checked":null});
+        dock.receive(pending.clone()).unwrap();
+        let at = dock.check_notice_at.unwrap();
+        dock.receive(pending).unwrap();
+        assert_eq!(dock.check_notice_at, Some(at));
+        assert_eq!(
+            before,
+            render_at(&ws, &mut dock, 40, 15, at - CHECK_NOTICE_DELAY)
+        );
+        let slow = render_at(&ws, &mut dock, 40, 15, at);
+        assert!(slow.contains("Checking…") && slow.contains("⊢ x = 𝕏"));
+        let mut next = ws.manifest.files[0].clone();
+        next.level = 2;
+        next.path = "W/02.leangame".into();
+        ws.manifest.files.push(next.clone());
+        dock.receive(json!({"path":next.path,"checked":null}))
+            .unwrap();
+        let next_at = dock.check_notice_at.unwrap();
+        let screen = render_at(&ws, &mut dock, 24, 7, next_at - CHECK_NOTICE_DELAY);
+        assert!(screen.contains("W / 02") && !screen.contains("⊢ x = 𝕏"));
+    }
+
+    #[test]
+    fn editing_a_solution_immediately_retires_its_completion_badge_and_next_button() {
+        let (ws, mut dock) = fixture();
+        let c = dock.checked.as_mut().unwrap();
+        c.result.completed = true;
+        c.result.steps[0].goals.clear();
+        assert!(render(&ws, &mut dock, 40, 15).contains("✓ Completed"));
+        dock.receive(json!({"path":"W/01.leangame","checked":null}))
+            .unwrap();
+        let at = dock.check_notice_at.unwrap();
+        let screen = render_at(&ws, &mut dock, 40, 15, at - CHECK_NOTICE_DELAY);
+        assert!(screen.contains("Previous result"));
+        assert!(!screen.contains("Completed") && !screen.contains("Next"));
+        assert_ne!(click(&mut dock, 5, 14), "next");
+    }
+
+    #[test]
+    fn failed_check_replaces_notice_until_retry() {
         let (ws, mut dock) = fixture();
         dock.receive(json!({"path":"W/01.leangame","error":"Lean unavailable"}))
             .unwrap();
@@ -948,7 +1038,8 @@ mod tests {
         );
         dock.receive(json!({"path":"W/01.leangame","checked":null}))
             .unwrap();
-        let retry = render(&ws, &mut dock, 40, 9);
+        let at = dock.check_notice_at.unwrap();
+        let retry = render_at(&ws, &mut dock, 40, 9, at);
         assert!(retry.contains("Checking") && !retry.contains("unavailable"));
     }
     #[test]
@@ -1065,7 +1156,9 @@ mod tests {
         }
         dock.inspector.outline = true;
         let mut terminal = Terminal::new(TestBackend::new(48, 48)).unwrap();
-        terminal.draw(|f| dock.draw(f, &ws)).unwrap();
+        terminal
+            .draw(|f| dock.draw(f, &ws, Instant::now()))
+            .unwrap();
         let rows: Vec<_> = terminal
             .backend()
             .buffer()

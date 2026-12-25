@@ -27,7 +27,7 @@ const block = /(^# BEGIN generated catalog.*\n)[\s\S]*?(^# END generated catalog
 assert.match(docker, block)
 const generated = docker.replace(block, `$1${stages.join('\n\n')}
 
-FROM engine AS runtime-arm64
+FROM engine AS runtime
 COPY --from=plan /app/server/bindings/ server/bindings/
 COPY --from=plan /app/server/community.json server/bundled-games/
 ${copies.join('\n')}

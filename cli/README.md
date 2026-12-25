@@ -13,10 +13,12 @@ Use the [one-line installer](../README.md#play-locally) to start the local serve
 and install the CLI and Zed extension. Add `--no-zed` as shown there to skip Zed.
 
 For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
-(Apple Silicon) or `lean4game-linux-arm64.tar.gz` (Linux ARM64 glibc) from
+(Apple Silicon), `lean4game-linux-arm64.tar.gz` (Linux ARM64), or
+`lean4game-linux-amd64.tar.gz` (Linux x86-64, Intel or AMD) from
 [GitHub Releases](https://github.com/veryshyjelly/lean4game/releases/latest).
 Check `SHA256SUMS`, extract the archive to a fresh directory, then run
-`sh install.sh` in that directory. Both include the terminal and language server.
+`sh install.sh` in that directory. Each includes the terminal, language server
+and Neovim plugin. Linux requires glibc (tested on Debian 12).
 
 Alternatively, install from a running container without downloading anything else:
 
@@ -33,9 +35,57 @@ access to a trusted server, set `lean4game config --server https://your-server`
 before opening your first game.
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
-and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to change the install prefix. Close both
-clients before upgrading, then rerun the installer. Configuration, proof files
-and progress are outside the installation.
+and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to
+change the install prefix. Configuration, proof files and progress are outside
+the installation.
+
+## Upgrade the client
+
+```sh
+lean4game upgrade --check         # GitHub metadata only
+lean4game upgrade --check --json  # current, latest, updated, backup
+lean4game upgrade                 # install if the release tag differs
+```
+
+Save your edits and close the editor and dock before upgrading. The updater
+uses the latest GitHub Release, **not** the configured proof server. It downloads
+`SHA256SUMS` and the native archive from the same build tag over HTTPS, checks
+the checksum and GitHub asset digests when supplied, and runs the staged
+client’s `--version` before replacing anything. Checksums verify integrity,
+not an independent publisher signature. Only installer-managed copies with
+the `lean4game-lsp` link and bundled plugin are eligible.
+
+The previous `lean4game` and `nvim/` are kept together in the printed
+`<prefix>/share/lean4game/backup-*` directory. To roll back, close the editor
+and dock, move the new `nvim/` aside, then restore those two items to
+`<prefix>/bin/lean4game` and `<prefix>/share/lean4game/nvim/`. The existing
+LSP link continues to point at the CLI. Keep custom mappings in your own
+Neovim config, not in the managed plugin directory.
+
+Restart clients afterwards. This does **not** update Docker or Zed. For an
+older CLI without `upgrade`, or a coordinated server and client update, see
+[Stop, resume and upgrade](../README.md#stop-resume-and-upgrade).
+
+## Diagnose an installation
+
+```sh
+lean4game doctor                         # check your setup and /api/games
+lean4game doctor --offline               # no network requests
+lean4game doctor --server https://your-server --json
+```
+
+Checks the running binary, PATH, optional editors and plugin, proof library
+and trust directory. From inside a game, also validates the manifest against
+its trust record and asks an existing coordinator whether the editor or dock
+is connected. Only one editor can attach per workspace. Save and close the old
+editor before switching. No helper is started and no proof text is read.
+
+The server check uses `--server`, then the trusted current game’s server, then
+the configured default. It times out after five seconds, validates game names
+and checks the current game is listed. It does not test Lean or submit proofs.
+Exit status is 0 for passing checks (including optional warnings), 1 for
+failed checks, 2 for usage or startup errors. JSON reports contain `ok` and
+`checks` (`name`, `status`, `detail`). Review paths and URLs before sharing.
 
 ## Browse and open games from anywhere
 

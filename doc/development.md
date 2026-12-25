@@ -53,7 +53,7 @@ The terminal and editor share a private workspace coordinator. They use the nati
 waits for diagnostics, then requests `Game.checkProof`. It does not build games.
 The independent [Lean package](../lean/) contains `GameApi` (the DSL) and
 `GameServer` (the proof checker). Changing `lean/` rebuilds both TestGame
-and the bundled ARM64 catalog.
+and the bundled catalog.
 
 ### Measuring first-proof latency
 
@@ -64,7 +64,7 @@ the watchdog's search path with every dependency via `lake serve`. External
 games keep the Lake launcher for custom global server arguments. If adding a
 bundled game, use per-file options rather than `moreGlobalServerArgs`.
 
-Run `bash catalog/check.sh IMAGE` against each ARM64 image on the same machine.
+Run `bash catalog/check.sh IMAGE` against each native image on the same machine.
 The two `proof Congruence/9` times are a fresh Number Theory session's first
 check and an identical repeat. This exercises nested tactics and compares the
 full responses; the repeat is **not** the cost of checking an edit. Alternate
@@ -100,7 +100,7 @@ RSS includes memory-mapped libraries. PSS apportions shared pages; anonymous
 memory is useful for tracking heap growth but is not a live-object count.
 Compare runs with the same toolchain and background load, not a fixed CI limit.
 
-### ARM64 community catalog
+### Linux community catalog
 
 `games/<shortname>/` contains the sources and licenses. The sorted IDs in
 [`catalog/games.json`](../catalog/games.json) must match these directories.
@@ -109,11 +109,15 @@ list, package profiles and proof fixtures. The server always includes installed
 bundles; `featuredGames` is for optional additional installations. `../../lean` resolves
 to the checked-in GameServer. Do not commit `.lake` or vendor Verbose.
 
-Local ARM64 builds use `docker.io/veryshyjelly/lean-base:latest`. Use
+Local builds use `docker.io/veryshyjelly/lean-base:latest`. Use
 `docker compose build --pull app` to refresh the tag, or set `LEAN_BASE` to
 the digest from `.github/workflows/test.yml` for the same input as CI.
-AMD64 still builds a server with no preinstalled catalog. Neither the
-TestGame fixture nor CLI builds need the ARM64 base.
+ARM64 uses those layers directly. AMD64 copies only the package locks, Lake
+metadata and Verbose sources from that ARM image and builds the same packages
+with the checksum-pinned x86 Lean toolchain. No ARM binaries run on x86.
+Allow extra disk for both sets of layers on a cold build. CI extracts the
+portable inputs in a disposable builder first. Neither TestGame nor the CLI
+needs the base.
 
 The base supplies `/opt/lean` and `/judge/.lake/packages`. Finish compiling
 ImportGraph for NNG offline, then compile GameServer once. `catalog/build.mjs`
@@ -130,7 +134,7 @@ over duplicate installed IDs. For legacy installations, copy complete games
 to a separate volume under the short names; check for collisions and keep
 the originals for rollback. Upgrade CLI and server together.
 
-To verify the full local catalog on ARM64 without attaching any volumes
+To verify the full local catalog on either architecture without attaching any volumes
 from development:
 
 ```sh
@@ -140,7 +144,7 @@ catalog/check.sh lean4game-local
 
 This checks the read-only mounts, Cslib imports, every game's first-level
 proof request, the manifest's opening proofs and metrics with networking off.
-The ARM64 job runs the same checks before publishing. No login is needed to
+Both native jobs run the same checks before publishing. No login is needed to
 fetch the base. On upgrades, review the base digest, locks, Dockerfile and
 workflow; refresh infrastructure approvals separately before deployment.
 
@@ -186,22 +190,26 @@ workflow; refresh infrastructure approvals separately before deployment.
 ### Public player image and GitHub Releases
 
 `public.yml` checks the installer on relevant pull requests. On upstream `main`
-pushes, `test.yml` adds one `/opt/lean4game` layer to the locally loaded ARM64
+pushes, `test.yml` adds one `/opt/lean4game` layer to each locally loaded native
 runtime, verifies the layer ancestry and tests all bundled games offline on that
 final image. The same runner pushes the tested revision to Docker Hub. It checks
 the pushed digest against an anonymous registry read. There is no server image
 archive or second runtime download in GitHub Actions.
 
-After both required jobs pass, a separate job checks the revision digest and
-current `main` before promoting the same manifest to `:latest`. The successful
+After the checks and both runtime jobs pass, a separate job checks the revision
+digests and current `main` before promoting those exact manifests. ARM64 keeps
+`:<commit>` and `:latest`; x86-64 uses `:<commit>-amd64` and `:latest-amd64`.
+The successful ARM64
 `Docker Hub sha256:…` job records the digest in the Actions jobs API. Private hosts
 should consume `docker.io/veryshyjelly/lean4game@sha256:<digest>` after review,
 not a GitHub Actions artifact or the mutable cache. Publishing a public image
 does not deploy it or change private access controls. Only the CLI and editor
 downloads pass through short-lived GitHub Actions artifact storage.
 
-Both CLI archives, the Zed extension and the combined kit are built from that
-same commit. The workflow tests the downloads offline. A separate trusted
+`public.yml` builds the x86-64 Linux archive on an x86 runner. The ARM runner
+adds the ARM64 Linux and macOS archives, Zed extension and combined kit. Both
+Linux architectures test the same kit offline. The release builds embed the
+`build-<12-character-commit-prefix>` tag in `lean4game --version`. A separate trusted
 job with `contents: write` verifies their `SHA256SUMS` again and creates a
 `build-<12-character-commit-prefix>` GitHub Release for the full revision.
 It checks that main still points at that commit before updating Latest. No
@@ -218,7 +226,9 @@ files with `git archive`. **Everything in that allowlist becomes public**, as
 do the original image layers. Review both before merging. The cross-build
 uses only the three iconv API declarations in `cli/package/iconv.tbd`. Linux
 CI checks the Mach-O header; test the macOS binary and Zed UI on a Mac before
-advertising those as tested. To check the installer in Docker on ARM64:
+advertising those as tested. To check the installer on ARM64 Docker with
+Linux x86-64 emulation (or pass the x86 runner’s archive as a second argument
+to `kit.sh`):
 
 ```sh
 out=$(mktemp -d)
@@ -243,9 +253,9 @@ downloads expired, rerun the complete workflow on current main.
 
 PR checks use the **whole merge diff**, not the last commit. Documentation
 alone skips the builds. CLI code runs the native and TestGame checks; game
-sources run the ARM64 job. Shared code, workflow edits, dependency inputs
-used by both jobs, and unrecognized paths run both. Every main push runs
-both jobs. ARM64 always tests all bundled games, including on a cache hit.
+sources run both runtime jobs. Shared code, workflow edits, dependency inputs
+and unrecognized paths run all three. Every main push runs all jobs. Both
+architectures always test all bundled games, including on a cache hit.
 
 `Dockerfile` gives each game a stage based on the same engine. Two locked
 BuildKit mounts limit compilation to two games at a time; they contain no
@@ -255,7 +265,7 @@ those inputs. The generated `COPY --link` layers remain independent. Engine
 or toolchain changes can still invalidate all games.
 
 `docker.io/veryshyjelly/lean4game:cache` contains public ARM64 BuildKit
-records. It is **not** the playable `:latest` image. All PRs, including forks,
+records. The x86-64 cache is `:cache-amd64`. Neither is a playable image. All PRs, including forks,
 can read it anonymously. A missing cache causes a cold build. Only a push to
 this repository's main branch can upload a newly generated `mode=max` cache
 after the runtime checks. The public cache contains intermediate layers;

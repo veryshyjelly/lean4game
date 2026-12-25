@@ -45,6 +45,13 @@ node -e 'require("node:http").createServer((req,res) => {
 pid=$!
 trap 'kill "$pid"' EXIT
 install_player --no-zed --no-path
+case $(uname -m) in
+  x86_64) tag=latest-amd64; arch=amd64 ;;
+  aarch64|arm64) tag=latest; arch=arm64 ;;
+  *) exit 1 ;;
+esac
+grep -Fq "veryshyjelly/lean4game:$tag" /tmp/calls
+grep -Fq "lean4game-linux-$arch.tar.gz" /tmp/calls
 test ! -e "$HOME/.zshrc"
 test ! -e "$HOME/.local/share/zed"
 grep -Fq -- '-p 127.0.0.1:8000:8000 --cap-drop=ALL --security-opt no-new-privileges=true --security-opt seccomp=unconfined' /tmp/calls
@@ -59,6 +66,7 @@ install_player
 grep -qx keep "$extension/extension.wasm"
 test "$(grep -c '^export PATH=' "$HOME/.zshrc")" = 1
 . "$HOME/.zshrc"
+lean4game doctor --server http://127.0.0.1:8000
 lean4game config | grep -F https://example.org
 test "$(lean4game ls --server http://127.0.0.1:8000)" = nng4
 test "$(grep -c '^create ' /tmp/calls)" = 2

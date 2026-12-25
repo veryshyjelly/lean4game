@@ -65,21 +65,49 @@ impl Client {
         lsp::write(&mut self.out, &value).await
     }
 }
-fn socket(ws: &Workspace) -> Result<std::path::PathBuf> {
-    let dir = ws.pin.parent().unwrap();
+pub fn check_trust(dir: &Path) -> Result<()> {
     let meta = dir.symlink_metadata()?;
     ensure!(
         meta.is_dir() && meta.mode() & 0o022 == 0,
         "Unsafe trust directory"
     );
-    let hash = ws.pin.file_stem().unwrap().to_str().unwrap();
     let private = dir.join("ipc");
-    crate::workspace::mkdir(&private)?;
     ensure!(
-        private.metadata()?.mode() & 0o077 == 0,
+        !crate::workspace::exists(&private, true)? || private.metadata()?.mode() & 0o077 == 0,
         "Private socket directory required"
     );
-    Ok(private.join(format!("{}.sock", &hash[..32])))
+    Ok(())
+}
+fn socket_path(ws: &Workspace) -> Result<std::path::PathBuf> {
+    let dir = ws.pin.parent().unwrap();
+    check_trust(dir)?;
+    let hash = ws.pin.file_stem().unwrap().to_str().unwrap();
+    Ok(dir.join("ipc").join(format!("{}.sock", &hash[..32])))
+}
+fn socket(ws: &Workspace) -> Result<std::path::PathBuf> {
+    let path = socket_path(ws)?;
+    crate::workspace::mkdir(path.parent().unwrap())?;
+    Ok(path)
+}
+// Doctor must not create an IPC directory, start a worker or attach either UI.
+pub async fn attached(ws: &Workspace) -> Result<(bool, bool)> {
+    let stream = match UnixStream::connect(socket_path(ws)?).await {
+        Ok(stream) => stream,
+        Err(e)
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            return Ok((false, false));
+        }
+        Err(e) => return Err(e.into()),
+    };
+    let mut c = connect(stream);
+    c.send(json!({"status":true})).await?;
+    let status = c.events.recv().await.context("Coordinator closed")?;
+    serde_json::from_value(status["attached"].clone())
+        .context("Restart the old editor and dock to enable session diagnostics")
 }
 fn connect(stream: UnixStream) -> Client {
     let (read, out) = stream.into_split();
@@ -516,6 +544,11 @@ async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<
                     if let Some(reply)=ack {let _=reply.try_send(json!({"detached":true}));}
                     if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&worker.input)?;}}
                     continue
+                }
+                if r.msg["status"] == true {
+                    let attached = (room.clients.contains_key("editor"), room.clients.contains_key("terminal"));
+                    let _ = r.reply.try_send(json!({"attached":attached}));
+                    continue;
                 }
                 if r.msg["refresh"] == true {
                     let next = ws.reload()?;

@@ -21,3 +21,5 @@ crossterm = "0.28"
 tempfile = "3"
 pulldown-cmark = { version = "0.13", default-features = false }
 techxt = "0.2.1"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }

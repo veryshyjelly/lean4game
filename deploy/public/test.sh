@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline, in a disposable ARM64 Linux container with the player kit mounted read-only.
+# Offline, in a disposable Linux container with the player kit mounted read-only.
 set -eu
 export HOME=$(mktemp -d) XDG_DATA_HOME='/tmp/Zed Data'
 export PATH="$HOME/.local/bin:$PATH"
@@ -7,6 +7,12 @@ cd /opt/lean4game
 sh install.sh
 lean4game config | grep -F 'http://127.0.0.1:8000'
 test ! -d "$XDG_DATA_HOME"
+case $(uname -m) in
+  x86_64) arch=amd64 ;;
+  aarch64|arm64) arch=arm64 ;;
+  *) exit 1 ;;
+esac
+tar xOzf "lean4game-linux-$arch.tar.gz" lean4game | cmp - "$HOME/.local/bin/lean4game"
 lean4game config --server https://example.org
 sh install.sh --zed
 lean4game config | grep -F 'https://example.org'

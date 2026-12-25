@@ -1,6 +1,10 @@
 use anyhow::{Context, Result, ensure};
 use std::{env, fs, path::Path, process::Command};
 
+pub fn has_plugin(dir: &Path) -> bool {
+    dir.join("plugin/lean4game.lua").is_file() && dir.join("lua/lean4game/init.lua").is_file()
+}
+
 // A standalone binary must still work without an installed runtime. Load the
 // same plugin after init.lua, without adding files to the user's configuration.
 pub fn open(proof: &Path) -> Result<()> {
