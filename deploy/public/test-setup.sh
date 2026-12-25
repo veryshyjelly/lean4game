@@ -66,6 +66,7 @@ install_player
 grep -qx keep "$extension/extension.wasm"
 test "$(grep -c '^export PATH=' "$HOME/.zshrc")" = 1
 . "$HOME/.zshrc"
+lean4game doctor --server http://127.0.0.1:8000
 lean4game config | grep -F https://example.org
 test "$(lean4game ls --server http://127.0.0.1:8000)" = nng4
 test "$(grep -c '^create ' /tmp/calls)" = 2

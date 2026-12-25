@@ -13,6 +13,7 @@ mod player;
 mod progress;
 mod prose;
 mod terminal;
+mod upgrade;
 mod workspace;
 mod world_map;
 use anyhow::{Context, Result, ensure};
@@ -57,6 +58,15 @@ enum Action {
     Check { file: PathBuf },
     /// Print trusted proof and workspace paths as JSON without starting a session.
     Inspect { file: PathBuf },
+    /// Update the installed CLI, LSP and Neovim plugin from GitHub Releases.
+    Upgrade {
+        /// Report the latest build without installing it.
+        #[arg(long)]
+        check: bool,
+        /// Print a machine-readable result.
+        #[arg(long)]
+        json: bool,
+    },
     /// Check the client, local proof setup, editor and server without changing anything.
     Doctor {
         /// Check another server for this invocation only.
@@ -156,6 +166,10 @@ fn validate_library(library: &std::path::Path) -> Result<()> {
     Ok(())
 }
 async fn run(cmd: Action) -> Result<ExitCode> {
+    if let Action::Upgrade { check, json } = cmd {
+        upgrade::run(check, json).await?;
+        return Ok(ExitCode::SUCCESS);
+    }
     let home = PathBuf::from(env::var_os("HOME").context("HOME required")?);
     ensure!(home.is_absolute(), "Invalid HOME");
     let trust = home.join(".lean4game");
@@ -234,7 +248,8 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     }
     let (path, dir, base) = settings(&home)?;
     let (server, workspace) = match &cmd {
-        Action::Doctor { .. }
+        Action::Upgrade { .. }
+        | Action::Doctor { .. }
         | Action::Coordinator { .. }
         | Action::Lsp { .. }
         | Action::Tui { .. }
@@ -255,7 +270,8 @@ async fn run(cmd: Action) -> Result<ExitCode> {
     let save = server.is_some() || workspace.is_some();
     let server = server_root(server.as_deref().unwrap_or(&base))?;
     match cmd {
-        Action::Doctor { .. }
+        Action::Upgrade { .. }
+        | Action::Doctor { .. }
         | Action::Coordinator { .. }
         | Action::Lsp { .. }
         | Action::Tui { .. }

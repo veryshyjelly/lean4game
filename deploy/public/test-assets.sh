@@ -13,6 +13,10 @@ case $(uname -m) in
 esac
 tar -xzf "lean4game-linux-$arch.tar.gz" -C "$HOME/cli"
 sh "$HOME/cli/install.sh"
+lean4game doctor --offline
+lean4game upgrade --help | grep -Fq -- '--check'
+test ! -e "$HOME/.lean4game"
+test ! -e "$HOME/Lean4GameProofs"
 lean4game --version
 if [ -n "${EXPECTED_VERSION:-}" ]; then test "$(lean4game --version)" = "lean4game $EXPECTED_VERSION"; fi
 cmp "$HOME/cli/nvim/plugin/lean4game.lua" "$HOME/.local/share/lean4game/nvim/plugin/lean4game.lua"

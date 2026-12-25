@@ -35,9 +35,36 @@ access to a trusted server, set `lean4game config --server https://your-server`
 before opening your first game.
 
 Keep that PATH entry in your shell profile. The installer writes `lean4game`
-and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to change the install prefix. Close both
-clients before upgrading, then rerun the installer. Configuration, proof files
-and progress are outside the installation.
+and the compatibility link `lean4game-lsp` to `~/.local/bin`. Set `PREFIX` to
+change the install prefix. Configuration, proof files and progress are outside
+the installation.
+
+## Upgrade the client
+
+```sh
+lean4game upgrade --check         # GitHub metadata only
+lean4game upgrade --check --json  # current, latest, updated, backup
+lean4game upgrade                 # install if the release tag differs
+```
+
+Save your edits and close the editor and dock before upgrading. The updater
+uses the latest GitHub Release, **not** the configured proof server. It downloads
+`SHA256SUMS` and the native archive from the same build tag over HTTPS, checks
+the checksum and GitHub asset digests when supplied, and runs the staged
+client’s `--version` before replacing anything. Checksums verify integrity,
+not an independent publisher signature. Only installer-managed copies with
+the `lean4game-lsp` link and bundled plugin are eligible.
+
+The previous `lean4game` and `nvim/` are kept together in the printed
+`<prefix>/share/lean4game/backup-*` directory. To roll back, close the editor
+and dock, move the new `nvim/` aside, then restore those two items to
+`<prefix>/bin/lean4game` and `<prefix>/share/lean4game/nvim/`. The existing
+LSP link continues to point at the CLI. Keep custom mappings in your own
+Neovim config, not in the managed plugin directory.
+
+Restart clients afterwards. This does **not** update Docker or Zed. For an
+older CLI without `upgrade`, or a coordinated server and client update, see
+[Stop, resume and upgrade](../README.md#stop-resume-and-upgrade).
 
 ## Diagnose an installation
 

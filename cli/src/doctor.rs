@@ -139,9 +139,7 @@ fn client(report: &mut Report) -> Result<()> {
             .and_then(Path::parent)
             .context("Missing install prefix")?
             .join("share/lean4game/nvim");
-        if runtime.join("plugin/lean4game.lua").is_file()
-            && runtime.join("lua/lean4game/init.lua").is_file()
-        {
+        if crate::nvim::has_plugin(&runtime) {
             report.add("plugin", "ok", runtime.display().to_string());
         } else {
             report.add(

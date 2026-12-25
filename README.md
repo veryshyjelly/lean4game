@@ -89,8 +89,22 @@ Keep that folder and `~/.lean4game` (workspace trust records). Replacing the
 container does not remove either. Repeating the one-liner reuses a server it
 created from the same image. It never replaces an older or manually created container.
 
-To upgrade, close the terminal player and Zed. If `lean4game` is your local game
-container, run `docker stop lean4game && docker rm lean4game`. Move the old
+For a **client-only upgrade**, check the latest GitHub Release, then save your
+proofs, quit the editor and dock, and install it:
+
+```sh
+lean4game upgrade --check    # show the available build; change nothing
+lean4game upgrade            # CLI, language server and bundled Neovim plugin
+lean4game doctor             # check the installation and game catalog
+```
+
+The updater verifies the package against `SHA256SUMS` and prints a backup
+path. It does not replace the server, Zed extension or editor settings. If your
+client predates `upgrade`, use the [standalone installer](#standalone-downloads)
+once to get the command.
+
+For a **matching server and client**, close the editor and terminal player.
+If `lean4game` is your local game container, run `docker stop lean4game && docker rm lean4game`. Move the old
 extension outside `installed/` if you want to upgrade it, then rerun the
 [one-liner](#play-locally). The extension lives at:
 
