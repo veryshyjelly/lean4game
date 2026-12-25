@@ -19,7 +19,7 @@ runtime architecture, toolchain and GameServer version. Supply the complete game
 under `GAMES_DIR/<shortname>/` (lowercase), including Lean sources, the pinned
 `lean-toolchain`, Lake dependencies, compiled modules, `.lake/gamedata/game.json`,
 level data and translations. A metadata-only export is not playable. Use the
-bundled ARM64 catalog or mount an already populated named volume read-only at
+bundled ARM64 or x86-64 catalog or mount an already populated named volume read-only at
 `/app/games`. Do not mount your development checkout.
 
 Set `listImportedGames` to list all installed games or use `featuredGames` to

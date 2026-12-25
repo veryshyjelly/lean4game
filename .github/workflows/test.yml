@@ -47,14 +47,23 @@ jobs:
     if: >-
       !cancelled() && needs.changes.outputs.runtime == 'true' &&
       (needs.clients.result == 'success' || needs.clients.result == 'skipped')
-    name: ARM64 runtime
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, name: ARM64, runner: ubuntu-24.04-arm, cache: cache }
+          - { arch: amd64, name: AMD64, runner: ubuntu-24.04, cache: cache-amd64 }
+    name: ${{ matrix.name }} runtime
     env:
-      CACHE_REF: docker.io/veryshyjelly/lean4game:cache
+      ARCH: ${{ matrix.arch }}
+      CACHE_REF: docker.io/veryshyjelly/lean4game:${{ matrix.cache }}
       LEAN_BASE: docker.io/veryshyjelly/lean-base@sha256:397c52b8f6d2e978e2e5abc77d32e80917598395b99e095e89ebd60e59a8bf05
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 100
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    # Each runner emits a distinct output. Only ARM64 feeds the existing host pin.
     outputs:
-      digest: ${{ steps.image.outputs.digest }}
+      digest: ${{ steps.image.outputs.arm64_digest }}
+      amd64_digest: ${{ steps.image.outputs.amd64_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -89,10 +98,20 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
           df -h "$RUNNER_TEMP"
-      - name: Build ARM64 runtime with anonymous public cache reads
+      - name: Build native runtime with anonymous public cache reads
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^docker\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
+          # Drop the large ARM layers before compiling native x86 dependencies.
+          sources=()
+          if [[ $ARCH == amd64 ]]; then
+            docker buildx create --name portable --driver docker-container --use
+            git archive "$GITHUB_SHA" -- Dockerfile | docker buildx build --platform linux/amd64 \
+              --target library-sources --build-arg LEAN_BASE="$LEAN_BASE" \
+              --output "type=local,dest=$RUNNER_TEMP/portable" -
+            docker buildx rm portable
+            sources+=(--build-context "library-sources=$RUNNER_TEMP/portable")
+          fi
           docker buildx create --name lean-builder --driver docker-container --use
           # A missing registry cache falls back to a cold build, including on forks.
           cache=(--cache-from "type=registry,ref=$CACHE_REF")
@@ -104,7 +123,7 @@ jobs:
           git archive "$GITHUB_SHA" -- Dockerfile .dockerignore Cargo.toml Cargo.lock \
             shared cli/Cargo.toml server/Cargo.toml server/src lean games catalog \
             server/scripts/bubblewrap.sh deploy/docker/config.json | \
-            docker buildx build --platform linux/arm64 --provenance=false --target app \
+            docker buildx build --platform "linux/$ARCH" --provenance=false --target app "${sources[@]}" \
               --build-arg LEAN_BASE="$LEAN_BASE" "${cache[@]}" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" \
               --progress plain --output "type=oci,tar=false,dest=$RUNNER_TEMP/runtime,compression=gzip,compression-level=1" -
@@ -121,7 +140,7 @@ jobs:
           fi
           src="oci:$RUNNER_TEMP/runtime"
           skopeo inspect --config "$src" > "$RUNNER_TEMP/config.json"
-          jq -e --arg sha "$GITHUB_SHA" '.os == "linux" and .architecture == "arm64" and
+          jq -e --arg sha "$GITHUB_SHA" --arg arch "$ARCH" '.os == "linux" and .architecture == $arch and
             .config.Labels["org.opencontainers.image.revision"] == $sha' "$RUNNER_TEMP/config.json"
           skopeo copy "$src" docker-daemon:lean4game:verified
           docker image inspect lean4game:verified | jq -e --slurpfile src "$RUNNER_TEMP/config.json" '
@@ -162,13 +181,13 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game'
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash deploy/public/publish.sh revision
+        run: bash deploy/public/publish.sh revision "$ARCH"
   promote:
     # Read-only deployers can authenticate the digest via the successful run's
     # jobs API without consuming a GitHub artifact or trusting a mutable tag.
     name: Docker Hub ${{ needs.runtime.outputs.digest }}
     needs: [checks, runtime]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game' && needs.runtime.outputs.digest != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game' && needs.runtime.outputs.digest != '' && needs.runtime.outputs.amd64_digest != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -181,12 +200,15 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends skopeo
           fi
-      - name: Promote the tested digest on Docker Hub without pulling the image
+      - name: Promote the tested digests without pulling the images
         env:
-          DIGEST: ${{ needs.runtime.outputs.digest }}
+          ARM_DIGEST: ${{ needs.runtime.outputs.digest }}
+          AMD_DIGEST: ${{ needs.runtime.outputs.amd64_digest }}
           GH_TOKEN: ${{ github.token }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: bash deploy/public/publish.sh latest
+        run: |
+          DIGEST="$AMD_DIGEST" bash deploy/public/publish.sh latest amd64
+          DIGEST="$ARM_DIGEST" bash deploy/public/publish.sh latest arm64
   release:
     needs: promote
     runs-on: ubuntu-24.04
@@ -221,5 +243,5 @@ jobs:
 
           For macOS 13+ (Apple Silicon) or Linux ARM64/x86-64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
 
-          Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\`"
+          Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\` (ARM64) or \`docker pull $GH_REPO:$GITHUB_SHA-amd64\` (x86-64)"
           fi

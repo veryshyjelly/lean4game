@@ -9,11 +9,17 @@ changed in the terminal, and unlock the next level when Lean checks your proof.
 
 ## Play locally
 
-Start **Docker** on an Apple Silicon Mac (macOS 13+, native terminal) or
-ARM64 Linux with glibc. Quit Zed if it’s running. Paste this into your terminal:
+Start **Docker** and quit Zed if it’s running. On **Apple Silicon** (macOS 13+,
+native terminal) or **ARM64 Linux** with glibc, run:
 
 ```sh
 docker run --rm --pull=always veryshyjelly/lean4game cat /opt/lean4game/setup.sh | sh
+```
+
+On **x86-64 Linux** (Intel or AMD, glibc), use the native x86 image instead:
+
+```sh
+docker run --rm --pull=always veryshyjelly/lean4game:latest-amd64 cat /opt/lean4game/setup.sh | sh
 ```
 
 This pulls the [public image](https://hub.docker.com/r/veryshyjelly/lean4game)
@@ -27,7 +33,7 @@ and Zed extension. No account, source checkout or separate Lean install needed.
 - **Zed is optional.** To skip the extension, replace `| sh` with `| sh -s -- --no-zed`.
   Add `--no-path` to skip shell profile changes. Existing extensions, server
   settings and proof files are left alone.
-- **Other platforms:** for x86-64 Linux, use the [standalone client](#standalone-downloads) with a trusted server. No Intel Mac or Windows build yet. The Mac
+- **Other platforms:** No Intel Mac or Windows build yet. The Mac
   binary is ad-hoc signed, not notarized.
 
 Prefer to run the [manual steps](#manual-installation) or use a
@@ -93,7 +99,7 @@ extension outside `installed/` if you want to upgrade it, then rerun the
 
 ### Manual installation
 
-Start the server:
+Start the server (replace `:latest` with `:latest-amd64` in **both** commands on x86-64 Linux):
 
 ```sh
 docker pull veryshyjelly/lean4game:latest

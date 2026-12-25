@@ -1,5 +1,5 @@
 #!/bin/sh
-# Test a local source-built ARM64 image. No host runtime or writable game volume.
+# Test a local native Linux image. No host runtime or writable game volume.
 set -eu
 image=${1:?Usage: catalog/check.sh IMAGE}
 cd "$(dirname "$0")/.."

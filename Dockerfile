@@ -1,5 +1,6 @@
 ARG LEAN_BASE=docker.io/veryshyjelly/lean-base:latest
 ARG TARGETARCH
+ARG BASE_PLATFORM=linux/arm64
 
 FROM node:26-trixie-slim AS node-base
 WORKDIR /app
@@ -16,7 +17,7 @@ RUN curl -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-ini
     && sh /tmp/elan-init.sh -y --default-toolchain none --no-modify-path \
     && rm /tmp/elan-init.sh
 
-# The standalone test fixture and AMD64 fallback don't need the ARM64 catalog.
+# The standalone test fixture does not need the catalog.
 FROM base AS toolchain
 COPY --chown=node:node lean/lean-toolchain lean/
 RUN elan toolchain install "$(cat lean/lean-toolchain)"
@@ -140,8 +141,34 @@ RUN sh /tmp/native-nvim-deps.sh
 FROM checks AS nvim-checks
 COPY --from=nvim-plugins /app/nvim-plugins /app/nvim-plugins
 
-# Only ARM64 ships the community games. Reuse the base's package layers in place.
-FROM ${LEAN_BASE} AS engine
+# Lean Base is published for ARM64. Reuse its layers on ARM and only the
+# reviewed, portable inputs on x86. No ARM program runs on an x86 builder.
+FROM --platform=${BASE_PLATFORM} ${LEAN_BASE} AS libraries-arm64
+FROM scratch AS library-sources
+COPY --from=libraries-arm64 /judge/lean-toolchain /judge/lakefile.toml /judge/lake-manifest.json /judge/
+COPY --from=libraries-arm64 /judge/.lake/packages/verbose/LICENSE /judge/.lake/packages/verbose/PORTING.md \
+    /judge/.lake/packages/verbose/Verbose.lean /judge/.lake/packages/verbose/lean-toolchain \
+    /judge/.lake/packages/verbose/lakefile.toml /judge/.lake/packages/verbose/lake-manifest.json \
+    /judge/.lake/packages/verbose/
+COPY --from=libraries-arm64 /judge/.lake/packages/verbose/Verbose/ /judge/.lake/packages/verbose/Verbose/
+
+FROM debian:trixie-slim AS libraries-amd64
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git unzip zstd \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst -o /tmp/lean.tar.zst \
+    && echo '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  /tmp/lean.tar.zst' | sha256sum -c - \
+    && mkdir /opt/lean && tar --zstd -xf /tmp/lean.tar.zst -C /opt/lean --strip-components=1 \
+    && rm /tmp/lean.tar.zst
+ENV PATH="/opt/lean/bin:${PATH}"
+WORKDIR /judge
+COPY --from=library-sources /judge/ ./
+RUN --mount=type=cache,target=/root/.cache/mathlib \
+    test "$(cat lean-toolchain)" = leanprover/lean4:v4.36.0 && \
+    lake exe cache get && lake build Mathlib Cslib I18n && \
+    test -s .lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean && chmod -R a+rX .lake/packages
+RUN --network=none lake build Verbose.English.All && chmod -R a+rX .lake/packages/verbose
+
+FROM libraries-${TARGETARCH} AS engine
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap libatomic1 \
     && rm -rf /var/lib/apt/lists/*
@@ -238,7 +265,7 @@ COPY --from=plan /app/server/bindings/verify server/bindings/verify
 COPY --chown=player:player games/verify/ server/bundled-games/verify/
 RUN --network=none --mount=type=cache,target=/slot-b,sharing=locked sh /compile.sh
 
-FROM engine AS runtime-arm64
+FROM engine AS runtime
 COPY --from=plan /app/server/bindings/ server/bindings/
 COPY --from=plan /app/server/community.json server/bundled-games/
 COPY --link --from=game-analysis /app/server/bundled-games/ /app/server/bundled-games/
@@ -259,15 +286,7 @@ COPY --link --from=game-verify /app/server/bundled-games/ /app/server/bundled-ga
 RUN --network=none for binding in server/bindings/*; do \
     test -s "server/bundled-games/${binding##*/}/.lake/gamedata/game.json" || exit 1; done
 
-FROM debian:trixie-slim AS runtime-amd64
-WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap git libatomic1 libstdc++6 \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd -m -u 1000 player && install -d -o player -g player /app/server /app/games
-USER player
-COPY --from=toolchain --chown=player:player /home/node/.elan/toolchains/ /home/player/.elan/toolchains/
-
-FROM runtime-${TARGETARCH} AS app
+FROM runtime AS app
 ENV LEAN4GAME_OFFLINE_TOOLCHAIN=true BWRAP_BIND_PROC=true PORT=8000
 COPY --from=server-release /out/lean4game-server /usr/local/bin/
 COPY server/scripts/bubblewrap.sh server/scripts/
