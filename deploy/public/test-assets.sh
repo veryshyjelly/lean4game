@@ -1,7 +1,8 @@
 #!/bin/sh
 # Verify the downloads with no source tree, network or preinstalled player.
 set -eu
-export HOME=$(mktemp -d)
+root=$(mktemp -d)
+export HOME="$root"
 export PATH="$HOME/.local/bin:$PATH"
 cd /assets
 sha256sum -c SHA256SUMS
@@ -23,7 +24,31 @@ cmp "$HOME/cli/nvim/plugin/lean4game.lua" "$HOME/.local/share/lean4game/nvim/plu
 tar -xzf lean4game-zed.tar.gz -C "$HOME/extension"
 sh "$HOME/extension/install-zed.sh"
 tar -xzf lean4game-kit.tar.gz -C "$HOME/bundle"
-HOME="$HOME/fresh" sh "$HOME/bundle/install.sh" --zed
+HOME="$root/fresh" sh "$root/bundle/install.sh" --zed
 cmp "$HOME/.local/bin/lean4game" "$HOME/fresh/.local/bin/lean4game"
 file=.local/share/zed/extensions/installed/lean4game/extension.wasm
 cmp "$HOME/$file" "$HOME/fresh/$file"
+
+# Replay Docker's two local exports with the artifacts built by CI. Run the
+# checkout installer without a Docker socket, a writable checkout or a server.
+export HOME="$root/source player" arch root
+mkdir -p "$HOME/bin"
+export PATH="$HOME/.local/bin:$HOME/bin:/usr/bin:/bin"
+cat > "$HOME/bin/docker" <<'SH'
+#!/bin/sh
+set -eu
+case "$*" in
+  "build --platform linux/$arch --target archive --output type=local,dest="*" .")
+    cp "/assets/lean4game-linux-$arch.tar.gz" "${7#type=local,dest=}/lean4game.tar.gz" ;;
+  "build --output type=local,dest="*" zed")
+    cp -R "$root/bundle/zed" "${3#type=local,dest=}" ;;
+  *) exit 2 ;;
+esac
+SH
+chmod +x "$HOME/bin/docker"
+/checkout/install.sh
+cmp "$root/cli/lean4game" "$HOME/.local/bin/lean4game"
+test ! -e "$HOME/$file"
+/checkout/install.sh --zed
+cmp "$root/bundle/zed/extension.wasm" "$HOME/$file"
+"$HOME/.local/bin/lean4game" doctor --offline

@@ -28,7 +28,7 @@ fi
 sed "s/@REVISION@/$revision/g" deploy/public/setup.sh > "$kit/setup.sh"
 # Ship corresponding source and notices without Git history, local files or CI credentials.
 git archive --format=tar.gz --prefix=lean4game/ HEAD -- \
-  Dockerfile .dockerignore Cargo.toml Cargo.lock LICENSE licenses README.md \
+  Dockerfile .dockerignore Cargo.toml Cargo.lock LICENSE licenses README.md install.sh \
   cli shared zed lean games catalog server/Cargo.toml server/src server/scripts/bubblewrap.sh \
   deploy/docker/config.json deploy/public/Dockerfile deploy/public/setup.sh deploy/public/install.sh deploy/public/install-zed.sh deploy/public/kit.sh > "$kit/source.tar.gz"
 
