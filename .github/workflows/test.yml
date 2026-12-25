@@ -6,6 +6,7 @@ on:
     branches: [main]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: verify-${{ github.ref }}
   cancel-in-progress: true
@@ -38,9 +39,14 @@ jobs:
       - run: docker compose run --rm --build quick-checks
       - run: docker build --target package-linux .
       - run: docker compose run --rm --build checks
+  clients:
+    if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+    uses: ./.github/workflows/public.yml
   runtime:
-    needs: changes
-    if: needs.changes.outputs.runtime == 'true'
+    needs: [changes, clients]
+    if: >-
+      !cancelled() && needs.changes.outputs.runtime == 'true' &&
+      (needs.clients.result == 'success' || needs.clients.result == 'skipped')
     name: ARM64 runtime
     env:
       CACHE_REF: docker.io/veryshyjelly/lean4game:cache
@@ -121,11 +127,16 @@ jobs:
           docker image inspect lean4game:verified | jq -e --slurpfile src "$RUNNER_TEMP/config.json" '
             .[0].RootFS.Layers == $src[0].rootfs.diff_ids and (.[0].RootFS.Layers | length) > 0'
 
+      - name: Fetch this run's tested client downloads
+        if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -n "player-$GITHUB_SHA" -D "$RUNNER_TEMP/player/assets"
       - name: Attach the player kit without rebuilding the runtime
         if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
         run: |
           rm -rf "$RUNNER_TEMP/runtime"
-          bash deploy/public/check-kit.sh
+          bash deploy/public/kit.sh "$RUNNER_TEMP/player/kit" --from-assets
           docker build --provenance=false -t lean4game:player -f deploy/public/Dockerfile "$RUNNER_TEMP/player"
           docker inspect lean4game:player | jq -e --slurpfile base "$RUNNER_TEMP/config.json" '
             .[0].RootFS.Layers[:-1] == $base[0].rootfs.diff_ids and .[0].Config.Cmd == ["lean4game-server"]'
@@ -152,16 +163,6 @@ jobs:
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash deploy/public/publish.sh revision
-      - name: Stage only the small CLI and extension downloads
-        if: steps.image.outputs.digest != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: player-${{ github.sha }}
-          path: ${{ runner.temp }}/player/assets/
-          retention-days: 1
-          compression-level: 0
-          overwrite: true
-          if-no-files-found: error
   promote:
     # Read-only deployers can authenticate the digest via the successful run's
     # jobs API without consuming a GitHub artifact or trusting a mutable tag.
@@ -207,7 +208,7 @@ jobs:
           sha256sum -c SHA256SUMS
           [[ $(gh api "repos/$GH_REPO/commits/main" --jq .sha) == "$GITHUB_SHA" ]] || exit 0
           tag="build-${GITHUB_SHA:0:12}"
-          files=(lean4game-{darwin-arm64,linux-arm64,zed,kit}.tar.gz SHA256SUMS)
+          files=(lean4game-{darwin-arm64,linux-arm64,linux-amd64,zed,kit}.tar.gz SHA256SUMS)
           if gh release view "$tag" --json isDraft > ../release.json; then
             # Only resume interrupted drafts. Never overwrite a published release.
             jq -e .isDraft ../release.json >/dev/null || exit 0
@@ -218,7 +219,7 @@ jobs:
               --title "Lean4Game ${GITHUB_SHA:0:12}" \
               --notes "[Quick start](https://github.com/$GH_REPO/blob/$GITHUB_SHA/README.md#play-locally) · [Docker Hub](https://hub.docker.com/r/$GH_REPO)
 
-          For macOS 13+ (Apple Silicon) or Linux ARM64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
+          For macOS 13+ (Apple Silicon) or Linux ARM64/x86-64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
 
           Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\`"
           fi

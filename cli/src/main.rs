@@ -23,8 +23,14 @@ use std::{
     process::{Command, ExitCode},
 };
 use workspace::{Workspace, atomic, mkdir};
+fn version() -> &'static str {
+    option_env!("LEAN4GAME_RELEASE")
+        .filter(|s| !s.is_empty())
+        .unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
 #[derive(Parser)]
-#[command(version)]
+#[command(version = version())]
 struct Args {
     #[command(subcommand)]
     cmd: Option<Action>,

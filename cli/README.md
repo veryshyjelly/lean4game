@@ -13,10 +13,12 @@ Use the [one-line installer](../README.md#play-locally) to start the local serve
 and install the CLI and Zed extension. Add `--no-zed` as shown there to skip Zed.
 
 For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
-(Apple Silicon) or `lean4game-linux-arm64.tar.gz` (Linux ARM64 glibc) from
+(Apple Silicon), `lean4game-linux-arm64.tar.gz` (Linux ARM64), or
+`lean4game-linux-amd64.tar.gz` (Linux x86-64, Intel or AMD) from
 [GitHub Releases](https://github.com/veryshyjelly/lean4game/releases/latest).
 Check `SHA256SUMS`, extract the archive to a fresh directory, then run
-`sh install.sh` in that directory. Both include the terminal and language server.
+`sh install.sh` in that directory. Each includes the terminal, language server
+and Neovim plugin. Linux requires glibc (tested on Debian 12).
 
 Alternatively, install from a running container without downloading anything else:
 

@@ -54,6 +54,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 CMD ["/out/lean4game", "--version"]
 
 FROM sources AS release
+ARG LEAN4GAME_RELEASE
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --locked --release -p lean4game && \
@@ -92,6 +93,7 @@ ENV CC_aarch64_apple_darwin=/usr/local/bin/darwin-cc \
 COPY LICENSE cli/package/install.sh /package/
 COPY cli/nvim/ /package/nvim/
 COPY cli/unicode/LICENSE /package/UNICODE-LICENSE
+ARG LEAN4GAME_RELEASE
 RUN --mount=type=secret,id=iconv,required=true,target=/tmp/sdk/libiconv.tbd \
     --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=darwin-target,target=/src/target \

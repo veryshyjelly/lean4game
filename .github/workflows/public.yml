@@ -1,20 +1,66 @@
 name: Check player installer
 on:
+  workflow_call:
   pull_request:
     branches: [main]
     paths: ['.github/workflows/public.yml', '.github/ci/hub.py', 'deploy/public/**', 'cli/**', 'zed/**', 'shared/**', 'Cargo.*', 'Dockerfile']
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: player-pr-${{ github.event.pull_request.number }}
+  group: player-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  linux-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build the Linux x86-64 client natively
+        run: |
+          docker build --target archive --build-arg LEAN4GAME_RELEASE="build-${GITHUB_SHA:0:12}" \
+            --output "type=local,dest=$RUNNER_TEMP/amd64" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: amd64-${{ github.sha }}
+          path: ${{ runner.temp }}/amd64/lean4game.tar.gz
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
   package:
+    needs: linux-amd64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -n "amd64-$GITHUB_SHA" -D "$RUNNER_TEMP/amd64"
       - name: Package and test the offline installer
-        run: bash deploy/public/check-kit.sh
+        run: bash deploy/public/check-kit.sh "$RUNNER_TEMP/amd64/lean4game.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: player-${{ github.sha }}
+          path: ${{ runner.temp }}/player/assets/
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+  install-amd64:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" -n "player-$GITHUB_SHA" -D "$RUNNER_TEMP/player/assets"
+      - name: Test the same downloads on x86-64
+        run: bash deploy/public/check-kit.sh --from-assets

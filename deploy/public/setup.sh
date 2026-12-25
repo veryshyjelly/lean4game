@@ -36,19 +36,23 @@ setup() {
       *) die 'Usage: sh -s -- [--no-zed] [--no-path]' ;;
     esac
   done
+  tag=latest
   case "$(uname -s):$(uname -m)" in
-    Darwin:arm64) platform=darwin ;;
-    Linux:aarch64|Linux:arm64) platform=linux
-      getconf GNU_LIBC_VERSION >/dev/null 2>&1 || die 'ARM64 Linux requires glibc.' ;;
-    *) die 'Use a native Apple Silicon terminal or ARM64 Linux with glibc.' ;;
+    Darwin:arm64) platform=darwin-arm64 ;;
+    Linux:aarch64|Linux:arm64) platform=linux-arm64 ;;
+    Linux:x86_64|Linux:amd64) platform=linux-amd64; tag=latest-amd64 ;;
+    *) die 'Use a native Apple Silicon terminal or ARM64 or x86-64 Linux with glibc.' ;;
   esac
+  if [ "$(uname -s)" = Linux ]; then
+    getconf GNU_LIBC_VERSION >/dev/null 2>&1 || die 'Linux requires glibc.'
+  fi
   command -v docker >/dev/null || die 'Install Docker and start it first.'
   case $(docker context inspect --format '{{.Endpoints.docker.Host}}') in
     unix://*) ;;
     *) die 'Select a local Docker context first.' ;;
   esac
-  image=$(docker image inspect --format '{{.Id}}' veryshyjelly/lean4game:latest) ||
-    die 'Start Docker and pull veryshyjelly/lean4game:latest first.'
+  image=$(docker image inspect --format '{{.Id}}' "veryshyjelly/lean4game:$tag") ||
+    die "Start Docker and pull veryshyjelly/lean4game:$tag first."
   work=$(mktemp -d)
   created=
   trap 'if [ -n "$created" ]; then docker rm -f "$created" >/dev/null || :; fi; rm -rf "$work"' EXIT
@@ -57,9 +61,9 @@ setup() {
   # Extract native code only from a fresh, isolated copy of the pulled image,
   # never from a pre-existing container selected by name.
   docker run --rm --network none --read-only "$image" tar -C /opt/lean4game -cf - \
-    install-zed.sh "lean4game-$platform-arm64.tar.gz" zed > "$work/kit.tar"
+    install-zed.sh "lean4game-$platform.tar.gz" zed > "$work/kit.tar"
   tar -xf "$work/kit.tar" -C "$work"
-  tar -xzf "$work/lean4game-$platform-arm64.tar.gz" -C "$work"
+  tar -xzf "$work/lean4game-$platform.tar.gz" -C "$work"
   "$work/lean4game" --version >/dev/null
 
   if id=$(docker container inspect --format '{{.Id}}' lean4game 2>/dev/null); then

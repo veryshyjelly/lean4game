@@ -27,7 +27,7 @@ and Zed extension. No account, source checkout or separate Lean install needed.
 - **Zed is optional.** To skip the extension, replace `| sh` with `| sh -s -- --no-zed`.
   Add `--no-path` to skip shell profile changes. Existing extensions, server
   settings and proof files are left alone.
-- **Other platforms:** no Intel/AMD, Rosetta or Windows build yet. The Mac
+- **Other platforms:** for x86-64 Linux, use the [standalone client](#standalone-downloads) with a trusted server. No Intel Mac or Windows build yet. The Mac
   binary is ad-hoc signed, not notarized.
 
 Prefer to run the [manual steps](#manual-installation) or use a
@@ -158,8 +158,9 @@ listed command there. Each release names the matching Docker tag.
 | --- | --- | --- |
 | `lean4game-darwin-arm64.tar.gz` | Apple Silicon CLI, terminal and LSP | `sh install.sh` |
 | `lean4game-linux-arm64.tar.gz` | Linux ARM64 CLI, terminal and LSP | `sh install.sh` |
+| `lean4game-linux-amd64.tar.gz` | Linux x86-64 CLI, terminal and LSP | `sh install.sh` |
 | `lean4game-zed.tar.gz` | Zed extension and grammar; requires the CLI | `sh install-zed.sh` |
-| `lean4game-kit.tar.gz` | Both clients and the Zed extension | `sh install.sh --zed` |
+| `lean4game-kit.tar.gz` | All three clients and the Zed extension | `sh install.sh --zed` |
 
 To switch servers, reopen the same game. Your proof files, progress and unlocks
 stay in the same folder. Only use a server you trust: live checks send the active

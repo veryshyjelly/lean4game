@@ -6,9 +6,16 @@ export PATH="$HOME/.local/bin:$PATH"
 cd /assets
 sha256sum -c SHA256SUMS
 mkdir "$HOME/cli" "$HOME/extension" "$HOME/bundle"
-tar -xzf lean4game-linux-arm64.tar.gz -C "$HOME/cli"
+case $(uname -m) in
+  x86_64) arch=amd64 ;;
+  aarch64|arm64) arch=arm64 ;;
+  *) exit 1 ;;
+esac
+tar -xzf "lean4game-linux-$arch.tar.gz" -C "$HOME/cli"
 sh "$HOME/cli/install.sh"
 lean4game --version
+if [ -n "${EXPECTED_VERSION:-}" ]; then test "$(lean4game --version)" = "lean4game $EXPECTED_VERSION"; fi
+cmp "$HOME/cli/nvim/plugin/lean4game.lua" "$HOME/.local/share/lean4game/nvim/plugin/lean4game.lua"
 tar -xzf lean4game-zed.tar.gz -C "$HOME/extension"
 sh "$HOME/extension/install-zed.sh"
 tar -xzf lean4game-kit.tar.gz -C "$HOME/bundle"

@@ -200,8 +200,10 @@ not a GitHub Actions artifact or the mutable cache. Publishing a public image
 does not deploy it or change private access controls. Only the CLI and editor
 downloads pass through short-lived GitHub Actions artifact storage.
 
-Both CLI archives, the Zed extension and the combined kit are built from that
-same commit. The workflow tests the downloads offline. A separate trusted
+`public.yml` builds the x86-64 Linux archive on an x86 runner. The ARM runner
+adds the ARM64 Linux and macOS archives, Zed extension and combined kit. Both
+Linux architectures test the same kit offline. The release builds embed the
+`build-<12-character-commit-prefix>` tag in `lean4game --version`. A separate trusted
 job with `contents: write` verifies their `SHA256SUMS` again and creates a
 `build-<12-character-commit-prefix>` GitHub Release for the full revision.
 It checks that main still points at that commit before updating Latest. No
@@ -218,7 +220,9 @@ files with `git archive`. **Everything in that allowlist becomes public**, as
 do the original image layers. Review both before merging. The cross-build
 uses only the three iconv API declarations in `cli/package/iconv.tbd`. Linux
 CI checks the Mach-O header; test the macOS binary and Zed UI on a Mac before
-advertising those as tested. To check the installer in Docker on ARM64:
+advertising those as tested. To check the installer on ARM64 Docker with
+Linux x86-64 emulation (or pass the x86 runner’s archive as a second argument
+to `kit.sh`):
 
 ```sh
 out=$(mktemp -d)
