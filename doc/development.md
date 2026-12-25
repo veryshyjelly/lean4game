@@ -192,15 +192,19 @@ workflow; refresh infrastructure approvals separately before deployment.
 `public.yml` checks the installer on relevant pull requests. On upstream `main`
 pushes, `test.yml` adds one `/opt/lean4game` layer to each locally loaded native
 runtime, verifies the layer ancestry and tests all bundled games offline on that
-final image. The same runner pushes the tested revision to Docker Hub. It checks
-the pushed digest against an anonymous registry read. There is no server image
-archive or second runtime download in GitHub Actions.
+final image. Each runner pushes its native `:<commit>-arm64` or
+`:<commit>-amd64` manifest to Docker Hub and verifies the digest anonymously.
+There is no server image archive or second runtime download in GitHub Actions.
 
-After the checks and both runtime jobs pass, a separate job checks the revision
-digests and current `main` before promoting those exact manifests. ARM64 keeps
-`:<commit>` and `:latest`; x86-64 uses `:<commit>-amd64` and `:latest-amd64`.
-The successful ARM64
-`Docker Hub sha256:…` job records the digest in the Actions jobs API. Private hosts
+After both runtimes pass, promotion publishes an OCI image index at `:<commit>`.
+It verifies that the index contains exactly the two tested Linux manifests under
+the correct architectures, then checks current `main` and copies that index by
+digest to `:latest`. Docker selects the platform. `:latest-amd64` remains an
+alias for the x86-64 manifest for older install commands. The packaged setup
+script checks the local image revision before extracting client files.
+
+The successful `Docker Hub sha256:…` job still records the **ARM64 manifest**
+digest, not the index digest, in the Actions jobs API. Private hosts
 should consume `docker.io/veryshyjelly/lean4game@sha256:<digest>` after review,
 not a GitHub Actions artifact or the mutable cache. Publishing a public image
 does not deploy it or change private access controls. Only the CLI and editor
@@ -237,6 +241,7 @@ docker run --rm --network none --read-only --tmpfs /tmp:exec \
   -v "$out/kit:/opt/lean4game:ro" -v "$PWD/deploy/public/test.sh:/test.sh:ro" \
   debian:bookworm-slim sh /test.sh
 docker run --rm --network none --read-only --tmpfs /tmp:exec \
+  -e EXPECTED_REVISION="$(git rev-parse HEAD)" \
   -v "$out/kit:/opt/lean4game:ro" -v "$PWD/deploy/public/test-setup.sh:/test.sh:ro" \
   node:26-trixie-slim sh /test.sh
 ```
@@ -244,7 +249,7 @@ docker run --rm --network none --read-only --tmpfs /tmp:exec \
 `DOCKERHUB_TOKEN` must allow pushes and metadata edits on the public
 `veryshyjelly/lean4game` repository. If creation is not allowed, create it
 as public manually. An existing private repository will not be converted.
-The publisher checks anonymous manifest access on the commit tag before
+The publisher checks anonymous access to the multi-platform index before
 promoting `latest`, then mirrors the README section above “Hosting with Docker”.
 If promotion fails, rerun failed jobs on current main. If the one-day client
 downloads expired, rerun the complete workflow on current main.

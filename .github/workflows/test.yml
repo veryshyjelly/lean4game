@@ -157,7 +157,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/runtime"
           bash deploy/public/kit.sh "$RUNNER_TEMP/player/kit" --from-assets
           docker build --provenance=false -t lean4game:player -f deploy/public/Dockerfile "$RUNNER_TEMP/player"
-          docker inspect lean4game:player | jq -e --slurpfile base "$RUNNER_TEMP/config.json" '
+          docker inspect lean4game:player | jq -e --slurpfile base "$RUNNER_TEMP/config.json" --arg sha "$GITHUB_SHA" '
+            .[0].Config.Labels["org.opencontainers.image.revision"] == $sha and
             .[0].RootFS.Layers[:-1] == $base[0].rootfs.diff_ids and .[0].Config.Cmd == ["lean4game-server"]'
           docker run --rm --network none --read-only --tmpfs /tmp:exec \
             -v "$PWD/deploy/public/test.sh:/test.sh:ro" lean4game:player sh /test.sh
@@ -200,15 +201,13 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends skopeo
           fi
-      - name: Promote the tested digests without pulling the images
+      - name: Publish both tested digests under one multi-platform tag
         env:
           ARM_DIGEST: ${{ needs.runtime.outputs.digest }}
           AMD_DIGEST: ${{ needs.runtime.outputs.amd64_digest }}
           GH_TOKEN: ${{ github.token }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-        run: |
-          DIGEST="$AMD_DIGEST" bash deploy/public/publish.sh latest amd64
-          DIGEST="$ARM_DIGEST" bash deploy/public/publish.sh latest arm64
+        run: bash deploy/public/publish.sh latest
   release:
     needs: promote
     runs-on: ubuntu-24.04
@@ -243,5 +242,5 @@ jobs:
 
           For macOS 13+ (Apple Silicon) or Linux ARM64/x86-64 (glibc), download lean4game-kit.tar.gz for the CLI and Zed together, or select the individual downloads. Verify against SHA256SUMS. The macOS binary is ad-hoc signed, not notarized.
 
-          Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\` (ARM64) or \`docker pull $GH_REPO:$GITHUB_SHA-amd64\` (x86-64)"
+          Matching server: \`docker pull $GH_REPO:$GITHUB_SHA\` (Docker selects ARM64 or x86-64 automatically)."
           fi

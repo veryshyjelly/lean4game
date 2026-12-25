@@ -36,11 +36,10 @@ setup() {
       *) die 'Usage: sh -s -- [--no-zed] [--no-path]' ;;
     esac
   done
-  tag=latest
   case "$(uname -s):$(uname -m)" in
     Darwin:arm64) platform=darwin-arm64 ;;
     Linux:aarch64|Linux:arm64) platform=linux-arm64 ;;
-    Linux:x86_64|Linux:amd64) platform=linux-amd64; tag=latest-amd64 ;;
+    Linux:x86_64|Linux:amd64) platform=linux-amd64 ;;
     *) die 'Use a native Apple Silicon terminal or ARM64 or x86-64 Linux with glibc.' ;;
   esac
   if [ "$(uname -s)" = Linux ]; then
@@ -51,8 +50,18 @@ setup() {
     unix://*) ;;
     *) die 'Select a local Docker context first.' ;;
   esac
-  image=$(docker image inspect --format '{{.Id}}' "veryshyjelly/lean4game:$tag") ||
-    die "Start Docker and pull veryshyjelly/lean4game:$tag first."
+  # Docker selected the server platform on pull. Only use the revision that
+  # printed this script, even if a previous install left another tag locally.
+  revision=@REVISION@
+  tags="latest $revision"
+  if [ "$platform" = linux-amd64 ]; then tags="$tags latest-amd64 $revision-amd64"; fi
+  image=
+  for tag in $tags; do
+    found=$(docker image inspect --format '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}' \
+      "veryshyjelly/lean4game:$tag" 2>/dev/null) || continue
+    if [ "${found#* }" = "$revision" ]; then image=${found%% *}; break; fi
+  done
+  [ -n "$image" ] || die 'Matching image not found. Rerun the Docker install command with --pull=always.'
   work=$(mktemp -d)
   created=
   trap 'if [ -n "$created" ]; then docker rm -f "$created" >/dev/null || :; fi; rm -rf "$work"' EXIT

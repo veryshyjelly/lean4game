@@ -3,7 +3,8 @@
 set -euo pipefail
 kit=${1:?expected a new directory outside the checkout}
 mkdir "$kit"
-release=build-$(git rev-parse HEAD | cut -c1-12)
+revision=$(git rev-parse HEAD)
+release=build-${revision:0:12}
 linux() {
   docker build --platform "linux/$1" --target archive --build-arg LEAN4GAME_RELEASE="$release" \
     --output "type=local,dest=$kit" .
@@ -24,7 +25,7 @@ else
   docker build --output "type=local,dest=$kit/zed" zed
   cp deploy/public/install.sh deploy/public/install-zed.sh README.md LICENSE "$kit/"
 fi
-cp deploy/public/setup.sh "$kit/"
+sed "s/@REVISION@/$revision/g" deploy/public/setup.sh > "$kit/setup.sh"
 # Ship corresponding source and notices without Git history, local files or CI credentials.
 git archive --format=tar.gz --prefix=lean4game/ HEAD -- \
   Dockerfile .dockerignore Cargo.toml Cargo.lock LICENSE licenses README.md \

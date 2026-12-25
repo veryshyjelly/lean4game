@@ -9,24 +9,18 @@ changed in the terminal, and unlock the next level when Lean checks your proof.
 
 ## Play locally
 
-Start **Docker** and quit Zed if it’s running. On **Apple Silicon** (macOS 13+,
-native terminal) or **ARM64 Linux** with glibc, run:
+Start **Docker** and quit Zed if it’s running. Use the same command on
+**Apple Silicon** (macOS 13+, native terminal) and **Linux** (x86-64 or ARM64, glibc):
 
 ```sh
 docker run --rm --pull=always veryshyjelly/lean4game cat /opt/lean4game/setup.sh | sh
 ```
 
-On **x86-64 Linux** (Intel or AMD, glibc), use the native x86 image instead:
-
-```sh
-docker run --rm --pull=always veryshyjelly/lean4game:latest-amd64 cat /opt/lean4game/setup.sh | sh
-```
-
-This pulls the [public image](https://hub.docker.com/r/veryshyjelly/lean4game)
-(several GB) and runs its [setup script](https://github.com/veryshyjelly/lean4game/blob/main/deploy/public/setup.sh)
-on your computer. It starts a local proof checker on `127.0.0.1:8000`, checks
-Lean’s sandbox and game catalog, and installs the matching CLI, language server
-and Zed extension. No account, source checkout or separate Lean install needed.
+Docker selects the native [server image](https://hub.docker.com/r/veryshyjelly/lean4game)
+(several GB) and prints its [setup script](https://github.com/veryshyjelly/lean4game/blob/main/deploy/public/setup.sh).
+Your shell runs the script locally. It starts a proof checker on `127.0.0.1:8000`,
+checks Lean’s sandbox and game catalog, and installs the matching CLI, language
+server, Neovim plugin and Zed extension. No account, source checkout or separate Lean install needed.
 
 - **Open a new terminal** after installation. If needed, setup adds `~/.local/bin`
   to your Bash or Zsh startup file. For another shell, add that directory to PATH.
@@ -113,7 +107,7 @@ extension outside `installed/` if you want to upgrade it, then rerun the
 
 ### Manual installation
 
-Start the server (replace `:latest` with `:latest-amd64` in **both** commands on x86-64 Linux):
+Start the server:
 
 ```sh
 docker pull veryshyjelly/lean4game:latest
