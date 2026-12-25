@@ -46,6 +46,9 @@ def quick_start():
     root = f'https://github.com/{OWNER}/{NAME}'
     return (text.replace('(doc/media/README.md)', f'({root}/blob/main/doc/media/README.md)')
                 .replace('(doc/media/', f'({root}/raw/main/doc/media/')
+                .replace('](cli/README.md', f']({root}/blob/main/cli/README.md')
+                .replace('](zed/README.md', f']({root}/blob/main/zed/README.md')
+                .replace('](doc/server/setup.md', f']({root}/blob/main/doc/server/setup.md')
                 .replace('](#creating-a-game)', f']({root}#creating-a-game)'))
 
 

@@ -8,14 +8,18 @@ game server. **Unsaved edits to registered proof files are sent there.**
 The [one-line Docker installer](../README.md#play-locally) includes this extension.
 If you used it, restart Zed and skip to [playing](#play-and-check-the-installation).
 
-## Install from GitHub Releases
+## Install from source
 
-Already installed the [CLI](../cli/README.md#install)? Quit Zed. Download
-`lean4game-zed.tar.gz` from the [matching release](https://github.com/veryshyjelly/lean4game/releases/latest),
-verify it against `SHA256SUMS`, extract to a fresh folder and run
-`sh install-zed.sh` there. No Rust toolchain, local Lean or extension build is
-needed. Restart Zed with `lean4game` on PATH. If you used the combined kit's
-`--zed` option, skip straight to [playing](#play-and-check-the-installation).
+Quit Zed. After [cloning Lean4Game](../README.md#standalone-client-from-source),
+run `./install.sh --zed` from the repository root. Docker builds the CLI and
+extension without a local Rust or Lean toolchain. Restart Zed with `lean4game`
+on PATH.
+
+To replace an existing extension, quit Zed and move the old `lean4game` folder
+outside `installed/` first. Its location is:
+
+- macOS: `~/Library/Application Support/Zed/extensions/installed/lean4game`
+- Linux: `${XDG_DATA_HOME:-$HOME/.local/share}/zed/extensions/installed/lean4game`
 
 ## Install from the image
 
@@ -32,7 +36,7 @@ lean4game open nng4
 
 The installer includes the CLI, WASM language adapter, grammar and queries.
 Use the regular desktop build of Zed. This is a local extension, not a
-marketplace install. See [upgrade paths](../README.md#stop-resume-and-upgrade).
+marketplace install. See [upgrade paths](../README.md#resume-and-upgrade).
 
 ## Play and check the installation
 

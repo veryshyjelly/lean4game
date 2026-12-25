@@ -77,7 +77,7 @@ setup() {
 
   if id=$(docker container inspect --format '{{.Id}}' lean4game 2>/dev/null); then
     owner=$(docker inspect --format '{{index .Config.Labels "lean4game.setup"}}:{{.Image}}' "$id")
-    [ "$owner" = "1:$image" ] || die 'Container lean4game already exists with another image or configuration. See Stop, resume and upgrade in the README.'
+    [ "$owner" = "1:$image" ] || die 'Container lean4game already exists with another image or configuration. See Manage a local server in doc/server/setup.md.'
   else
     id=$(docker create --name lean4game --label lean4game.setup=1 --init --read-only --tmpfs /tmp \
       -p 127.0.0.1:8000:8000 --cap-drop=ALL --security-opt no-new-privileges=true \

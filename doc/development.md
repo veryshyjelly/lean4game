@@ -223,11 +223,13 @@ tag; clients and server should be upgraded together.
 The public image includes `deploy/public/setup.sh`. Docker prints the script;
 the host shell runs it, so the server never needs the Docker socket or access
 to the player’s home. `deploy/public/check-kit.sh` tests the piped script in
-an isolated Linux home with a Docker stub and a loopback catalog.
+an isolated Linux home with a Docker stub and a loopback catalog. It also
+checks the source installer (`./install.sh` and `./install.sh --zed`) using the
+real client and extension builds as Docker export fixtures.
 
-`deploy/public/kit.sh` selects tracked corresponding source, licenses and build
-files with `git archive`. **Everything in that allowlist becomes public**, as
-do the original image layers. Review both before merging. The cross-build
+`deploy/public/kit.sh` uses `git archive` to package the matching source, licenses
+and build files as `/opt/lean4game/source.tar.gz`. **Everything in that
+allowlist becomes public**, as do the original image layers. Review both before merging. The cross-build
 uses only the three iconv API declarations in `cli/package/iconv.tbd`. Linux
 CI checks the Mach-O header; test the macOS binary and Zed UI on a Mac before
 advertising those as tested. To check the installer on ARM64 Docker with

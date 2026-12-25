@@ -12,13 +12,11 @@ and automatic startup, use the [Zed extension](../zed/README.md) or the bundled
 Use the [one-line installer](../README.md#play-locally) to start the local server
 and install the CLI and Zed extension. Add `--no-zed` as shown there to skip Zed.
 
-For **only the CLI**, download `lean4game-darwin-arm64.tar.gz`
-(Apple Silicon), `lean4game-linux-arm64.tar.gz` (Linux ARM64), or
-`lean4game-linux-amd64.tar.gz` (Linux x86-64, Intel or AMD) from
-[GitHub Releases](https://github.com/veryshyjelly/lean4game/releases/latest).
-Check `SHA256SUMS`, extract the archive to a fresh directory, then run
-`sh install.sh` in that directory. Each includes the terminal, language server
-and Neovim plugin. Linux requires glibc (tested on Debian 12).
+For a **standalone client**, [clone the repository](../README.md#standalone-client-from-source)
+and run `./install.sh` at its root. Docker builds the native CLI, terminal,
+language server and Neovim plugin without the game server. Quit Zed and use
+`./install.sh --zed` to include its extension. Supports Apple Silicon (macOS 13+)
+and Linux x86-64 or ARM64 with glibc.
 
 Alternatively, install from a running container without downloading anything else:
 
@@ -63,8 +61,8 @@ LSP link continues to point at the CLI. Keep custom mappings in your own
 Neovim config, not in the managed plugin directory.
 
 Restart clients afterwards. This does **not** update Docker or Zed. For an
-older CLI without `upgrade`, or a coordinated server and client update, see
-[Stop, resume and upgrade](../README.md#stop-resume-and-upgrade).
+older CLI without `upgrade`, rerun [the installer](#install) once. See
+[local server maintenance](../doc/server/setup.md#manage-a-local-server) to update Docker.
 
 ## Diagnose an installation
 
@@ -415,7 +413,5 @@ docker build --target archive-darwin \
   --output "type=local,dest=$HOME/Downloads" .
 ```
 
-Use `lean4game-darwin-arm64.tar.gz` instead of `lean4game.tar.gz` in the
-installation instructions. This is a local, ad-hoc signed build, not a
-notarized distribution. Cross-compilation doesn't test macOS execution. The
-installer checks `--version` before switching your existing binary.
+The macOS build is ad-hoc signed, not notarized. Cross-compilation doesn't test
+macOS execution. The installer checks `--version` before replacing the binary.
