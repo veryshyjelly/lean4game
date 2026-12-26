@@ -338,14 +338,12 @@ impl Dock {
                     .into();
                     let bounds = map.bounds(self.selected);
                     pick = Some((bounds.y as usize, bounds.height as usize));
-                    content = std::mem::take(&mut map.lines);
                     if body.width >= 40 {
-                        content.push(Line::default());
-                        content.push(
-                            Line::styled("✓ Done   ◉ Active   ◇ Open   ○ Locked", Color::DarkGray)
-                                .centered(),
-                        );
+                        let legend = map.legend(body.width);
+                        map.lines.push(Line::default());
+                        map.lines.push(legend);
                     }
+                    content = std::mem::take(&mut map.lines);
                     self.map = Some(map);
                     footer = vec![
                         ("[←↑↓→] Move", ""),

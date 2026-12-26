@@ -55,6 +55,20 @@ pub struct Map {
     hits: Vec<(usize, Rect)>,
 }
 impl Map {
+    pub fn legend(&self, width: u16) -> Line<'static> {
+        let mut legend = Line::raw("✓ Done   ◉ Active   ◇ Open   ○ Locked");
+        let crossing = Span::raw("   ╳ No join");
+        if legend.width() + crossing.width() <= width as usize
+            && self
+                .lines
+                .iter()
+                .flat_map(|l| &l.spans)
+                .any(|s| s.content.contains('╳'))
+        {
+            legend.push_span(crossing);
+        }
+        legend.dark_gray().centered()
+    }
     pub fn hit(&self, x: u16, y: u16) -> Option<usize> {
         self.hits
             .iter()
@@ -94,9 +108,14 @@ impl Map {
 
 // A row can fan out OR merge. Overlapping unrelated spans would invent a
 // prerequisite; reject that layout instead of drawing a false junction.
-fn track(width: usize, edges: &[(usize, usize)], merge: bool) -> Option<Line<'static>> {
-    const WIRE: [char; 16] = [
-        ' ', '╵', '╶', '└', '╷', '│', '┌', '├', '╴', '┘', '─', '┴', '┐', '┤', '┬', '┼',
+fn track(
+    width: usize,
+    edges: &[(usize, usize)],
+    merge: bool,
+    through: impl IntoIterator<Item = usize>,
+) -> Option<Line<'static>> {
+    const WIRE: [char; 17] = [
+        ' ', '╵', '╶', '└', '╷', '│', '┌', '├', '╴', '┘', '─', '┴', '┐', '┤', '┬', '┼', '╳',
     ];
     let mut groups = BTreeMap::new();
     for &(a, b) in edges {
@@ -119,12 +138,20 @@ fn track(width: usize, edges: &[(usize, usize)], merge: bool) -> Option<Line<'st
             cells[j + 1] |= 8;
         }
     }
+    // A through wire may cross a straight horizontal, never a turn or a tap.
+    for x in through {
+        cells[x] = match cells[x] {
+            0 => 5,   // │
+            10 => 16, // ╳ (independent paths, unlike ┼)
+            _ => return None,
+        };
+    }
     let row: String = cells.into_iter().map(|bits| WIRE[bits]).collect();
     Some(Line::styled(row.trim_end().to_owned(), Color::DarkGray))
 }
 fn connect(width: usize, edges: &[(usize, usize)]) -> Option<Vec<Line<'static>>> {
     for merge in [false, true] {
-        if let Some(row) = track(width, edges, merge) {
+        if let Some(row) = track(width, edges, merge, []) {
             return Some(vec![row]);
         }
     }
@@ -139,10 +166,51 @@ fn connect(width: usize, edges: &[(usize, usize)]) -> Option<Vec<Line<'static>>>
         fork.push((a, via));
         join.push((via, b));
     }
-    Some(vec![
-        track(width, &fork, false)?,
-        track(width, &join, true)?,
-    ])
+    if let Some(top) = track(width, &fork, false, [])
+        && let Some(bottom) = track(width, &join, true, [])
+    {
+        return Some(vec![top, bottom]);
+    }
+    stacked_tracks(width, edges)
+}
+
+// When forks interleave, give each parent its own row. Keep one distinct
+// column per incoming edge until the final row joins it to the right child.
+fn stacked_tracks(width: usize, edges: &[(usize, usize)]) -> Option<Vec<Line<'static>>> {
+    let mut parents = BTreeMap::new();
+    for &(a, b) in edges {
+        parents.entry(b).or_insert_with(Vec::new).push(a);
+    }
+    let mut forks = BTreeMap::new();
+    let mut join = Vec::new();
+    for (b, mut from) in parents {
+        from.sort_unstable();
+        let start = b.checked_sub(from.len() - 1)?;
+        for (j, a) in from.into_iter().enumerate() {
+            let via = start + 2 * j;
+            if via >= width {
+                return None;
+            }
+            forks.entry(a).or_insert_with(Vec::new).push((a, via));
+            join.push((via, b));
+        }
+    }
+    let bottom = track(width, &join, true, [])?;
+    let mut live: HashSet<_> = forks.keys().copied().collect();
+    // Existing vertical lanes stay live but need no row of their own.
+    forks.retain(|&a, branches| branches.len() > 1 || branches[0].1 != a);
+    let mut forks: Vec<_> = forks.into_iter().collect();
+    // Route toward the leftmost destinations first so those wires can
+    // clear the way for forks reaching across the diagram.
+    forks.sort_by_key(|(_, branches)| branches[0].1);
+    let mut rows = Vec::new();
+    for (a, branches) in forks {
+        live.remove(&a);
+        rows.push(track(width, &branches, false, live.iter().copied())?);
+        live.extend(branches.iter().map(|&(_, via)| via));
+    }
+    rows.push(bottom);
+    Some(rows)
 }
 
 fn diagram(
@@ -236,7 +304,9 @@ fn diagram(
             } else {
                 sizes[j] + space * (j + 1) / count - space * j / count
             };
-            x.insert(id, left + slot / 2);
+            // Keep one blank cell on the left even when rounding mixed
+            // odd/even label widths into tightly packed slots.
+            x.insert(id, left + (slot / 2).max(sizes[j] / 2 + 1));
             left += slot;
         }
         layer.sort_by_key(|id| x[id]);
@@ -471,6 +541,81 @@ mod tests {
             assert_eq!(map.step(1, "down"), 3);
             assert_eq!(map.step(1, "up"), 0);
         }
+    }
+    #[test]
+    fn logic_keeps_the_full_graph_in_a_split_pane() {
+        // Use the generated manifest: IffTactic needs both NotTactic and
+        // OrTactic in addition to the long edge from IffIntro.
+        let (m, p) = example(
+            &[
+                "OrTactic",
+                "OrIntro",
+                "NotTactic",
+                "NotIntro",
+                "ImpTactic",
+                "ImpIntro",
+                "IffTactic",
+                "IffIntro",
+                "AndTactic",
+                "AndIntro",
+            ],
+            &[
+                ("ImpIntro", "IffIntro"),
+                ("ImpTactic", "NotTactic"),
+                ("NotIntro", "NotTactic"),
+                ("ImpIntro", "OrIntro"),
+                ("AndIntro", "AndTactic"),
+                ("AndTactic", "ImpTactic"),
+                ("ImpIntro", "ImpTactic"),
+                ("IffIntro", "IffTactic"),
+                ("NotTactic", "IffTactic"),
+                ("OrTactic", "IffTactic"),
+                ("OrIntro", "OrTactic"),
+                ("ImpTactic", "OrTactic"),
+                ("ImpIntro", "NotIntro"),
+                ("AndIntro", "ImpIntro"),
+            ],
+        );
+        for width in 40..=100 {
+            let map = draw(&m, &p, "AndIntro", 0, width);
+            let rows: Vec<_> = map.lines.iter().map(ToString::to_string).collect();
+            assert!(!map.focused, "width {width}:\n{}", rows.join("\n"));
+            assert!(map.lines.iter().all(|l| l.width() <= width as usize));
+            assert_eq!(map.hits.len(), 10);
+            assert!(map.legend(width).width() <= width as usize);
+            if width == 74 {
+                assert!(map.legend(width).to_string().contains("╳ No join"));
+            }
+            for ((_, a), (_, b)) in map.hits.iter().zip(map.hits.iter().skip(1)) {
+                if a.y == b.y {
+                    assert!(a.right() < b.x, "width {width}: {}", rows[a.y as usize]);
+                }
+            }
+            for (i, name) in order(&m).iter().enumerate() {
+                let r = map.bounds(i);
+                assert!(rows[r.y as usize].contains(name));
+                for y in r.y..r.bottom() {
+                    assert_eq!(map.hit(r.x + r.width / 2, y), Some(i));
+                }
+            }
+        }
+    }
+    #[test]
+    fn crossings_are_not_prerequisite_junctions() {
+        let lines = connect(17, &[(2, 4), (2, 12), (8, 4), (14, 12)]).unwrap();
+        assert_eq!(
+            lines.iter().map(ToString::to_string).collect::<Vec<_>>(),
+            [
+                "  └┬────╳──┐  │",
+                "   │ ┌──┘  │  │",
+                "   │ │     │ ┌┘",
+                "   └┬┘     └┬┘",
+            ]
+        );
+        assert!(track(17, &[(2, 3), (2, 11)], false, [3]).is_none());
+        let with_lane = connect(17, &[(0, 0), (2, 4), (2, 12), (8, 4), (14, 12)]).unwrap();
+        assert_eq!(with_lane.len(), lines.len());
+        assert!(with_lane.iter().all(|row| row.to_string().starts_with('│')));
     }
     #[test]
     fn narrow_focus_keeps_every_world_reachable() {
