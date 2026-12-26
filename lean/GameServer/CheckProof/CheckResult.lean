@@ -83,9 +83,18 @@ structure TacticFrame where
   after : Array Nat
   deriving FromJson, ToJson
 
+/-- Field edits start just after the dot, in runner-relative UTF-16 coordinates.
+    Keep the full declaration names for inventory filtering on the client. -/
+structure DotCompletion where
+  start : Nat × Nat
+  receiver : Option String
+  members : Array String
+  deriving FromJson, ToJson
+
 structure ProofTrace where
   goals : Array CheckGoal := #[]
   frames : Array TacticFrame := #[]
+  dots : Array DotCompletion := #[]
   deriving FromJson, ToJson
 
 structure CheckResult where

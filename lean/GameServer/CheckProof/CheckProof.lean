@@ -22,6 +22,8 @@ structure CheckProofParams where
   /-- Whether to include hover information for goals and hypotheses. -/
   hovers : Bool := false
   trace : Bool := false
+  /-- Qualified declarations from the level, not a scan of all imported modules. -/
+  methodCandidates : Array Name := #[]
   deriving FromJson, ToJson
 
 def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
@@ -167,7 +169,8 @@ def checkProof (p : CheckProofParams) : RequestM (RequestTask CheckResult) := do
       if p.trace then
         if let some snap := runner? then
           try
-            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache renderPlain)
+            trace := some (← proofTrace snap.infoTree text p.proofStartLine traceCache
+              renderPlain p.methodCandidates)
           catch _ => checkCancelled
       checkCancelled
       publish

@@ -70,6 +70,15 @@ pub struct TacticFrame {
 pub struct ProofTrace {
     pub goals: Vec<Goal>,
     pub frames: Vec<TacticFrame>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dots: Vec<DotCompletion>,
+}
+/// A Lean field-completion site, immediately after the receiver's dot.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct DotCompletion {
+    pub start: Point,
+    pub receiver: Option<String>,
+    pub members: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Step {
