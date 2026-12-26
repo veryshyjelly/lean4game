@@ -1,4 +1,5 @@
 import GameServer.CheckProof.RenderCache
+import GameServer.CheckProof.DotCompletion
 
 open Lean Server Elab
 
@@ -63,6 +64,8 @@ private structure TraceBuilder where
   trace : ProofTrace := {}
   indices : Std.HashMap GoalKey Nat := {}
   bytes : Nat := 0
+  dotBytes : Nat := 0
+  dotAttempts : Nat := 0
   cache : TraceCache
   renderPlain : PlainRenderer
 
@@ -103,12 +106,32 @@ private def recordState (ci : ContextInfo) (mctx : MetavarContext) (ids : List M
 def proofTrace (tree : InfoTree) (text : FileMap) (first : Nat)
     (cache : TraceCache := {})
     (renderPlain : PlainRenderer := fun _ id => do
-      return CheckGoal.ofInteractive (← goalToInteractive id false) #[]) :
+      return CheckGoal.ofInteractive (← goalToInteractive id false) #[])
+    (methodCandidates : Array Name := #[]) :
     RequestM ProofTrace := do
   let relative := fun pos =>
     let p := text.utf8PosToLspPos pos
     (p.line - first, p.character)
   let b ← tree.foldInfoM (init := ({ cache, renderPlain } : TraceBuilder)) fun ci info b => do
+    if let .ofCompletionInfo (.dot ti _) := info then
+      -- Optional suggestions have a separate budget. A bad or oversized
+      -- completion must never displace the cursor replay or affect a verdict.
+      if b.dotBytes ≥ 65536 || b.dotAttempts ≥ 128 then return b
+      let some pos := dotStart? text ti | return b
+      if pos ≤ text.positions[first]! then return b
+      let start := relative pos
+      if b.trace.dots.any (·.start == start) then return b
+      RequestM.checkCancelled
+      let b := { b with dotAttempts := b.dotAttempts + 1 }
+      try
+        let some site ← ci.runMetaM ti.lctx (dotCompletion? ti.expr start methodCandidates)
+          | return b
+        let dotBytes := b.dotBytes + (toJson site).compress.utf8ByteSize + 1
+        if dotBytes > 65536 then return b
+        return { b with dotBytes, trace := { b.trace with dots := b.trace.dots.push site } }
+      catch _ =>
+        RequestM.checkCancelled
+        return b
     let .ofTacticInfo ti := info | return b
     let stx := ti.stx
     unless stx.getHeadInfo matches .original .. do return b

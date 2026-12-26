@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use tokio::{
     io::{BufReader, Stdout},
     sync::mpsc,
+    time::{Duration, Instant},
 };
 use url::Url;
 
@@ -123,13 +124,7 @@ pub async fn documentation(ws: &Workspace, kind: &str, name: &str) -> Result<Val
         .get(&["data", &ws.manifest.game, "doc", kind, name])
         .await
 }
-async fn request(
-    doc: Option<&Doc>,
-    method: &str,
-    p: &Value,
-    snippets: bool,
-    ws: &Workspace,
-) -> Value {
+async fn request(doc: Option<&Doc>, method: &str, p: &Value, ws: &Workspace) -> Value {
     let Some(doc) = doc else { return Value::Null };
     let pos = &p["position"];
     let line = pos["line"].as_u64().unwrap_or_default() as usize;
@@ -139,16 +134,6 @@ async fn request(
             return json!([]);
         }
         return json!(language::expand_on_space(&doc.text, line, col).as_slice());
-    }
-    if method == "textDocument/completion" {
-        // Only symbol triggers are registered. Typing a normal operator like
-        // `x <` should not bring up the entire tactic and theorem inventory.
-        let checked = if p["context"]["triggerKind"] == 2 {
-            None
-        } else {
-            doc.checked.as_ref()
-        };
-        return language::complete(checked, &doc.text, line, col, snippets);
     }
     let Some(c) = &doc.checked else {
         return Value::Null;
@@ -188,6 +173,34 @@ async fn request(
     };
     json!({"contents":{"kind":"plaintext","value":text}})
 }
+// The dot trigger normally arrives between didChange and its proof result.
+// Keep only the active request, without blocking input or starting another check.
+struct PendingDot {
+    id: Value,
+    path: String,
+    version: i64,
+    line: usize,
+    col: usize,
+    deadline: Instant,
+}
+
+async fn finish_dot(
+    out: &mut Stdout,
+    pending: &mut Option<PendingDot>,
+    doc: Option<&Doc>,
+) -> Result<()> {
+    if let Some(req) = pending.take() {
+        let result = match doc {
+            Some(d) if d.version == req.version => {
+                language::complete(d.checked.as_ref(), &d.text, req.line, req.col, false)
+            }
+            _ => json!([]),
+        };
+        lsp::write(out, &json!({"jsonrpc":"2.0","id":req.id,"result":result})).await?;
+    }
+    Ok(())
+}
+
 async fn refresh_tokens(out: &mut Stdout, serial: &mut u64) -> Result<()> {
     *serial += 1;
     lsp::write(
@@ -217,12 +230,18 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     let mut refresh = false;
     let mut serial = 0u64;
     let mut shutdown = false;
+    let mut pending: Option<PendingDot> = None;
     loop {
         let message = tokio::select! {
+            _=async { tokio::time::sleep_until(pending.as_ref().unwrap().deadline).await }, if pending.is_some()=>{
+                finish_dot(&mut out, &mut pending, None).await?;
+                continue;
+            }
             m=messages.recv()=>if let Some(m)=m{m}else{break},
             event=client.events.recv()=>{
                 let v=event.context("Coordinator disconnected")?;
                 if v["refresh"] == true {
+                    finish_dot(&mut out, &mut pending, None).await?;
                     *ws=ws.reload()?;
                     for doc in docs.values_mut() {
                         doc.checked=None;
@@ -237,7 +256,9 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     serial+=1;lsp::write(&mut out,&json!({"jsonrpc":"2.0","id":serial,"method":"window/showDocument","params":{"uri":uri.as_str(),"takeFocus":true}})).await?;
                 }
                 if let Some(doc)=v["path"].as_str().and_then(|path|docs.get_mut(path)) && v["version"]==doc.version {
+                    let waiting = pending.as_ref().is_some_and(|req| v["path"] == req.path);
                     if v["checked"].is_null() {
+                        if waiting && v["error"].is_string() {finish_dot(&mut out, &mut pending, None).await?;}
                         if proof_updates {proof_state(&mut out, doc, &v).await?;}
                         continue;
                     }
@@ -246,6 +267,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     let changed = refresh && doc.checked.as_ref().is_none_or(|prev|
                         highlighting::tactics(prev) != highlighting::tactics(&next));
                     doc.checked=Some(next);
+                    if waiting {finish_dot(&mut out, &mut pending, Some(doc)).await?;}
                     publish(&mut out,doc,false).await?;
                     if proof_updates {proof_state(&mut out, doc, &v).await?;}
                     if changed {refresh_tokens(&mut out, &mut serial).await?;}
@@ -294,7 +316,14 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 response
             }
+            "$/cancelRequest" => {
+                if pending.as_ref().is_some_and(|req| p["id"] == req.id) {
+                    finish_dot(&mut out, &mut pending, None).await?;
+                }
+                continue;
+            }
             "shutdown" => {
+                finish_dot(&mut out, &mut pending, None).await?;
                 shutdown = true;
                 Value::Null
             }
@@ -322,6 +351,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                         .and_then(|v| v["text"].as_str())
                 };
                 let Some(text) = text else { continue };
+                finish_dot(&mut out, &mut pending, None).await?;
                 let previous = docs.remove(&path).and_then(|d| d.checked);
                 if text.len() > 102400 {
                     client.send(json!({"path":path,"close":true})).await?;
@@ -361,6 +391,9 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 let close = method.ends_with("Close");
                 if close && let Some(doc) = docs.remove(&path) {
+                    if pending.as_ref().is_some_and(|req| req.path == path) {
+                        finish_dot(&mut out, &mut pending, None).await?;
+                    }
                     publish(&mut out, &doc, true).await?;
                 }
                 client.send(json!({"path":path,"close":close})).await?;
@@ -448,19 +481,47 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 }
                 result
             }
+            "textDocument/completion" => {
+                finish_dot(&mut out, &mut pending, None).await?;
+                if let Some(path) = file
+                    && let Some(doc) = docs.get(&path).filter(|d| d.uri == uri)
+                {
+                    let line = p["position"]["line"].as_u64().unwrap_or_default() as usize;
+                    let col = p["position"]["character"].as_u64().unwrap_or_default() as usize;
+                    let field = language::cursor(&doc.text, line, col)
+                        .is_some_and(|(before, _)| language::field_prefix(before).is_some());
+                    // Other punctuation triggers only expand Unicode abbreviations.
+                    let checked = if field || p["context"]["triggerKind"] != 2 {
+                        doc.checked.as_ref()
+                    } else {
+                        None
+                    };
+                    let items = language::complete(checked, &doc.text, line, col, snippets);
+                    if field
+                        && items.as_array().is_some_and(Vec::is_empty)
+                        && checked.is_none_or(|c| c.text != doc.text)
+                        && !id.is_null()
+                    {
+                        pending = Some(PendingDot {
+                            id: id.clone(),
+                            path,
+                            version: doc.version,
+                            line,
+                            col,
+                            deadline: Instant::now() + Duration::from_secs(2),
+                        });
+                        continue;
+                    }
+                    items
+                } else {
+                    Value::Null
+                }
+            }
             "textDocument/hover"
-            | "textDocument/completion"
             | "textDocument/onTypeFormatting"
             | "textDocument/codeAction"
             | "textDocument/semanticTokens/full" => {
-                request(
-                    file.as_ref().and_then(|path| docs.get(path)),
-                    method,
-                    p,
-                    snippets,
-                    ws,
-                )
-                .await
+                request(file.as_ref().and_then(|path| docs.get(path)), method, p, ws).await
             }
             _ => {
                 if !id.is_null() {

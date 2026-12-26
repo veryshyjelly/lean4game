@@ -189,6 +189,32 @@ for (const [tactics, line, message] of [
   assert.equal(diag.severity, 1)
   assert.match(diag.message, message)
 }
+// Lean's own term info distinguishes projections, methods, and namespace
+// prefixes, including a second dot on the result of the first projection.
+const nestedPair = 'have p : (x = y ∧ x = y) ∧ x = y := ⟨⟨h,h⟩,h⟩'
+const dots = async expr => {
+  const tactics = [nestedPair, 'exact ' + expr]
+  const opts = {difficulty:0, hovers:false, tactics}
+  const result = await run('', {...opts, trace:true})
+  assert.deepEqual(result.steps, (await run('', opts)).steps)
+  return result.trace.dots
+}
+const both = ['And.left', 'And.right']
+for (const suffix of ['', 'ri']) {
+  const sites = await dots('p.left.' + suffix)
+  assert.deepEqual(sites, [
+    {start:[1,10],receiver:null,members:both},
+    {start:[1,15],receiver:'And.left',members:both},
+  ])
+}
+assert.ok((await dots('p.left.right.')).at(-1).members.includes('Eq.symm'))
+const [application] = await dots('(Nat.add_comm x z).sy')
+assert.equal(application.receiver, 'Nat.add_comm')
+assert.ok(application.members.includes('Eq.symm'))
+assert.deepEqual(await dots('Nat.add_comm.'), [])
+assert.deepEqual((await dots('(h, h).'))[0].members, ['Prod.fst', 'Prod.snd'])
+assert.ok((await dots('(Iff.rfl (a := True)).'))[0].members.includes('Iff.mpr'))
+assert.ok((await dots('x.'))[0].members.includes('Nat.add_comm'))
 // Inspect a nested proof in unrestricted mode. Verify the checked result
 // remains identical and that expansion nodes (e.g. inside rw) stay hidden.
 const tacticsWithCases = [

@@ -15,6 +15,7 @@ struct Level {
     world: String,
     number: u32,
     source: String,
+    method_candidates: Vec<String>,
     uri: Url,
     text: String,
     version: u64,
@@ -183,7 +184,15 @@ impl Lean {
         let uri = Url::from_file_path(self.mount.join(path))
             .ok()
             .context("Invalid URI")?;
+        let method_candidates = ["theorems", "definitions"]
+            .into_iter()
+            .flat_map(|key| data[key].as_array().into_iter().flatten())
+            .filter_map(|tile| tile["name"].as_str())
+            .filter(|name| name.contains('.'))
+            .map(str::to_owned)
+            .collect();
         Ok(Level {
+            method_candidates,
             world: c.world.clone(),
             number: c.level,
             uri,
@@ -252,7 +261,10 @@ impl Lean {
                 "textDocument":{"uri":uri}, "position":{"line":start,"character":0},
                 "sessionId":doc.rpc_session, "method":"Game.checkProof",
                 "params":{"gameId":self.game, "worldId":c.world, "levelId":c.level,
-                    "proofStartLine":start, "stepLines":counts, "hovers":c.hovers, "trace":c.trace}
+                    "proofStartLine":start, "stepLines":counts, "hovers":c.hovers, "trace":c.trace,
+                    "methodCandidates":if c.trace && c.tactics.iter().any(|s| s.contains('.')) {
+                        doc.method_candidates.as_slice()
+                    } else { &[] }}
             });
             let Some(msg) = self
                 .request("$/lean/rpc/call", params, reply.closed())
