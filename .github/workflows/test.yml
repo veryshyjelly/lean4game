@@ -42,29 +42,22 @@ jobs:
   clients:
     if: github.event_name == 'push' && github.repository == 'veryshyjelly/lean4game'
     uses: ./.github/workflows/public.yml
-  runtime:
+  # GitHub skips a job before expanding its matrix. Use literal check names
+  # so even a path-filtered PR reports the required "ARM64 runtime" status.
+  runtime_arm64:
+    name: ARM64 runtime
     needs: [changes, clients]
-    if: >-
+    if: &run-runtime >-
       !cancelled() && needs.changes.outputs.runtime == 'true' &&
       (needs.clients.result == 'success' || needs.clients.result == 'skipped')
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, name: ARM64, runner: ubuntu-24.04-arm, cache: cache }
-          - { arch: amd64, name: AMD64, runner: ubuntu-24.04, cache: cache-amd64 }
-    name: ${{ matrix.name }} runtime
-    env:
-      ARCH: ${{ matrix.arch }}
-      CACHE_REF: docker.io/veryshyjelly/lean4game:${{ matrix.cache }}
-      LEAN_BASE: docker.io/veryshyjelly/lean-base@sha256:397c52b8f6d2e978e2e5abc77d32e80917598395b99e095e89ebd60e59a8bf05
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
-    # Each runner emits a distinct output. Only ARM64 feeds the existing host pin.
+    env:
+      ARCH: arm64
+      CACHE_REF: docker.io/veryshyjelly/lean4game:cache
     outputs:
       digest: ${{ steps.image.outputs.arm64_digest }}
-      amd64_digest: ${{ steps.image.outputs.amd64_digest }}
-    steps:
+    steps: &runtime-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -99,6 +92,8 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk
           df -h "$RUNNER_TEMP"
       - name: Build native runtime with anonymous public cache reads
+        env:
+          LEAN_BASE: docker.io/veryshyjelly/lean-base@sha256:397c52b8f6d2e978e2e5abc77d32e80917598395b99e095e89ebd60e59a8bf05
         run: |
           set -euo pipefail
           [[ $LEAN_BASE =~ ^docker\.io/veryshyjelly/lean-base@sha256:[0-9a-f]{64}$ ]]
@@ -183,12 +178,27 @@ jobs:
         env:
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash deploy/public/publish.sh revision "$ARCH"
+  runtime_amd64:
+    name: AMD64 runtime
+    needs: [changes, clients]
+    if: *run-runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      ARCH: amd64
+      CACHE_REF: docker.io/veryshyjelly/lean4game:cache-amd64
+    outputs:
+      digest: ${{ steps.image.outputs.amd64_digest }}
+    steps: *runtime-steps
   promote:
     # Read-only deployers can authenticate the digest via the successful run's
     # jobs API without consuming a GitHub artifact or trusting a mutable tag.
-    name: Docker Hub ${{ needs.runtime.outputs.digest }}
-    needs: [checks, runtime]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'veryshyjelly/lean4game' && needs.runtime.outputs.digest != '' && needs.runtime.outputs.amd64_digest != ''
+    name: Docker Hub ${{ needs.runtime_arm64.outputs.digest }}
+    needs: [checks, runtime_arm64, runtime_amd64]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'veryshyjelly/lean4game' &&
+      needs.runtime_arm64.outputs.digest != '' && needs.runtime_amd64.outputs.digest != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -203,8 +213,8 @@ jobs:
           fi
       - name: Publish both tested digests under one multi-platform tag
         env:
-          ARM_DIGEST: ${{ needs.runtime.outputs.digest }}
-          AMD_DIGEST: ${{ needs.runtime.outputs.amd64_digest }}
+          ARM_DIGEST: ${{ needs.runtime_arm64.outputs.digest }}
+          AMD_DIGEST: ${{ needs.runtime_amd64.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
           HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: bash deploy/public/publish.sh latest
