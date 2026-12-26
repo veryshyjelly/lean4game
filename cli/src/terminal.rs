@@ -10,25 +10,35 @@ use serde_json::{Value, json};
 use std::path::Path;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
+fn available(c: &Checked, tile: &Value, hidden_tactics: bool) -> bool {
+    let Some(name) = tile["name"].as_str() else {
+        return false;
+    };
+    tile["disabled"] != true
+        && (hidden_tactics || tile["hidden"] != true)
+        && (tile["locked"] != true
+            || c.progress.difficulty == 0
+            || c.progress.inventory.iter().any(|s| s == name))
+}
+
+// Structural projections need not have inventory tiles. Where a game does
+// declare a receiver or field, apply the same restrictions as normal names.
+pub fn field_available(c: &Checked, name: &str) -> bool {
+    c.data["statementName"] != name
+        && ["theorems", "definitions"]
+            .iter()
+            .flat_map(|key| c.data[*key].as_array().into_iter().flatten())
+            .filter(|tile| tile["name"] == name)
+            .all(|tile| available(c, tile, false))
+}
+
 pub fn inventory(c: &Checked, completion: bool) -> Vec<(&'static str, &Value)> {
     let mut out = vec![];
     for kind in ["tactic", "theorem", "definition"] {
         for tile in c.data[format!("{kind}s")].as_array().into_iter().flatten() {
-            let Some(name) = tile["name"].as_str() else {
-                continue;
-            };
-            if tile["disabled"] == true
-                || (tile["hidden"] == true && !(completion && kind == "tactic"))
-            {
-                continue;
+            if available(c, tile, completion && kind == "tactic") {
+                out.push((kind, tile));
             }
-            if tile["locked"] == true
-                && c.progress.difficulty > 0
-                && !c.progress.inventory.iter().any(|s| s == name)
-            {
-                continue;
-            }
-            out.push((kind, tile));
         }
     }
     out

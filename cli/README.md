@@ -184,6 +184,19 @@ second source, client, or global completion setup is needed. Your other
 completion providers still work during normal typing. For a custom Insert
 mapping use `require('lean4game').complete` in a proof buffer.
 
+Type `.` after a term to complete its fields. For `h : P ∧ Q`, type `h.`
+to see `left` and `right`, or `h.ri` to narrow the list to `right`. For an
+iff proof try `.mp` or `.mpr`; for an equality try `.symm`. This also works
+on chains (`h.left.`) and applied theorems (`(Nat.add_comm a b).`). If your
+menu doesn't open automatically, press `Ctrl-X Ctrl-G`. Accept using your
+usual completion binding; the plugin doesn't remap Tab.
+
+The game server supplies these suggestions with the current proof check.
+They include structure fields, common proof methods, and applicable unlocked
+inventory entries, not every declaration in Mathlib. Both the server and
+CLI need field-completion support. Namespace completion like `Nat.` still
+works with older servers.
+
 `:LeanGame statement` opens the level theorem in a floating window. Use `K`
 on an unlocked theorem for its documentation. `:LeanGame hints` previews the
 current step's public and previously revealed hints without spending one.

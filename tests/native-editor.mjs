@@ -95,9 +95,13 @@ async function switchServer() {
       textDocument:{uri,version:++version},contentChanges:[{text}],
     })
     stall = true
-    change('staleTactic')
+    change('exact h.')
     await until(()=>stalled)
+    const stale = rpc.sendRequest('textDocument/completion', {
+      textDocument:{uri},position:{line:0,character:8},context:{triggerKind:2,triggerCharacter:'.'},
+    })
     change('latestTactic')
+    assert.deepEqual(await stale, [], 'a superseded field request must not block edits')
     await until(()=>cancelled && results.some(r=>r.version===version && r.diagnostics.length))
     assert.equal(calls.filter(p=>p.endsWith('/check')).length, 3)
     assert.equal(calls.filter(p=>p.endsWith('/start/testgame')).length, 1)
@@ -197,6 +201,37 @@ try {
     })
   }
   assert.deepEqual(await typeSymbol('x <'), [])
+  // Request immediately on typing the dot, before the live check catches up.
+  // A namespace remains local and a focus bullet is not a receiver.
+  assert.deepEqual(await typeSymbol('.'), [])
+  assert.ok((await typeSymbol('Nat.')).some(i=>i.label==='add_comm'))
+  if (aliases) {
+    const field = async (expr, typed = '', rewrite = false) => {
+      const head = (rewrite ? '  rw [← ' : '  exact ') + expr + '.'
+      const text = `-- Question\n\n  have 𝕏 : (x = 2 ∧ y = 4) ∧ x = 2 := ⟨⟨h,g⟩,h⟩\n${head}${typed}${rewrite ? ']' : ''}`
+      rpc.sendNotification('textDocument/didChange', {
+        textDocument:{uri,version:++version},contentChanges:[{text}],
+      })
+      const request = () => rpc.sendRequest('textDocument/completion', {
+        textDocument:{uri},position:{line:3,character:head.length + typed.length},
+        context:typed ? {triggerKind:1} : {triggerKind:2,triggerCharacter:'.'},
+      })
+      const edits = await request()
+      assert.deepEqual(await request(), edits, 'checked and pending completions agree')
+      for (const item of edits) assert.deepEqual(item.textEdit, {newText:item.label,range:{
+        start:{line:3,character:head.length},end:{line:3,character:head.length + typed.length},
+      }})
+      return edits.map(i=>i.label)
+    }
+    assert.deepEqual(await field('𝕏'), ['left','right'])
+    assert.deepEqual(await field('𝕏.left','ri'), ['right'])
+    assert.deepEqual(await field('𝕏.1'), ['left','right'])
+    assert.deepEqual(await field('𝕏.left.right','sy',true), ['symm'])
+    assert.deepEqual(await field('𝕏.left.right','sy'), ['symm'])
+    assert.deepEqual(await field('(Nat.add_comm x y)','sy'), ['symm'])
+    assert.deepEqual(await field('h','le'), [])
+    console.log('Live field completions, partial edits and applied theorems passed')
+  }
   const prefix = 'exact 𝕏 '
   for (const [alias, value] of [['\\', null], ['\\<', '⟨'], ['\\<>', '⟨$0⟩'],
       ['\\<=', '≤'], ['\\<-', '←'], ['\\<->', '↔'], ['\\->', '→']]) {

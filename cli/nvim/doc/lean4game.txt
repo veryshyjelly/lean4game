@@ -80,6 +80,11 @@ blink.cmp, then nvim-cmp with cmp-nvim-lsp, then CTRL-X CTRL-O. It leaves
 existing mappings and normal completion sources alone. For a custom binding,
 map require('lean4game').complete in Insert mode in game buffers.
 
+Type h. for fields such as left/right on a conjunction or mp/mpr on an iff.
+Completion also works on h.left. and (Nat.add_comm a b).; e.g. .sy completes
+to .symm on an equality. Press CTRL-X CTRL-G if the menu stays closed. Use
+normal completion keys to accept. Requires a matching game server and CLI.
+
 Use K for hover and CTRL-X CTRL-O for completion. From terminal mode,
 CTRL-G returns to the proof, ? shows help and q exits the dock.
 

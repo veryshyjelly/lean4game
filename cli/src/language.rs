@@ -1,5 +1,8 @@
 //! Local language features. All offsets crossing the LSP boundary use UTF-16.
-use crate::{player::Checked, terminal::inventory};
+use crate::{
+    player::Checked,
+    terminal::{field_available, inventory},
+};
 use lean4game_core::Document;
 use serde_json::{Value, json};
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -22,7 +25,7 @@ pub fn symbol_triggers() -> BTreeSet<char> {
         .iter()
         .flat_map(|(key, _)| key.chars())
         .filter(|&c| c.is_ascii_punctuation() && c != '_')
-        .chain(['\\'])
+        .chain(['\\', '.'])
         .collect()
 }
 
@@ -156,6 +159,57 @@ pub(crate) fn ident(c: char) -> bool {
 fn namespace(name: &str) -> &str {
     name.rsplit_once('.').map_or("", |(s, _)| s)
 }
+// Match the field, not the entire dotted expression. A standalone ASCII
+// tactic bullet, a decimal point and a Unicode abbreviation are not fields.
+pub fn field_prefix(before: &str) -> Option<&str> {
+    let (term, prefix) = before.rsplit_once('.')?;
+    let last = term.chars().next_back()?;
+    if !prefix.chars().all(ident) || last == '.' || !(ident(last) || ")]⟩}".contains(last)) {
+        return None;
+    }
+    let token = term.rsplit(|ch| !ident(ch)).next()?;
+    // Check the whole path so `h.1.` remains a receiver but `1.2.` does not.
+    if token.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+        return None;
+    }
+    Some(prefix)
+}
+
+fn fields(c: &Checked, line: usize, col: usize, prefix: &str) -> Option<Value> {
+    let start = col - prefix.encode_utf16().count();
+    let site = c
+        .result
+        .trace
+        .as_ref()?
+        .dots
+        .iter()
+        .find(|site| c.document.source_point(site.start) == Some((line, start)))?;
+    if site
+        .receiver
+        .as_deref()
+        .is_some_and(|n| !field_available(c, n))
+    {
+        return Some(json!([]));
+    }
+    let mut seen = BTreeSet::new();
+    let mut out = vec![];
+    for name in &site.members {
+        let Some((_, field)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if !field.starts_with(prefix) || !field_available(c, name) || !seen.insert(field) {
+            continue;
+        }
+        out.push(json!({
+            "label":field, "kind":5, "detail":name,
+            "textEdit":{"newText":field,"range":{
+                "start":{"line":line,"character":start}, "end":{"line":line,"character":col}
+            }}
+        }));
+    }
+    Some(Value::Array(out))
+}
+
 pub fn complete(c: Option<&Checked>, text: &str, line: usize, col: usize, snippets: bool) -> Value {
     let Some((before, _)) = cursor(text, line, col) else {
         return json!([]);
@@ -164,8 +218,21 @@ pub fn complete(c: Option<&Checked>, text: &str, line: usize, col: usize, snippe
         return items;
     }
     let Some(c) = c else { return json!([]) };
-    let items = inventory(c, true);
     let qualifier = namespace(before.rsplit(|ch| !ident(ch)).next().unwrap_or(""));
+    if let Some(prefix) = field_prefix(before) {
+        if text == c.text
+            && let Some(items) = fields(c, line, col, prefix)
+        {
+            return items;
+        }
+        // An application such as `(lemma x).` has no namespace fallback.
+        if qualifier.is_empty() {
+            return json!([]);
+        }
+    } else if before.ends_with('.') {
+        return json!([]);
+    }
+    let items = inventory(c, true);
     let local = locals(c, text, line, col);
     let mut out = vec![];
     if qualifier.is_empty() {
@@ -284,6 +351,61 @@ mod tests {
             assert!(expand_on_space(text, 0, text.len()).is_none(), "{text:?}");
         }
         assert!(expand_on_space("𝕏", 0, 1).is_none());
+    }
+
+    #[test]
+    fn dot_edits_respect_field_and_receiver_locks() {
+        let text = "-- Question\n\n  exact 𝕏.l";
+        let mut c: Checked = serde_json::from_value(json!({
+            "file":{"world":"Logic","path":"Logic/01.leangame","level":1},
+            "unsaved":true,"text":text,"document":Document::parse(text, true),
+            "data":{"theorems":[{"name":"And.left","locked":true},
+                {"name":"And.last","hidden":true}, {"name":"And.less","disabled":true},
+                {"name":"Logic.both","locked":true}]},
+            "progress":{"data":{}},
+            "result":{"completed":false,"completedWithWarnings":false,"steps":[],
+                "trace":{"goals":[],"frames":[],"dots":[{
+                    "start":[0,11],"receiver":"Logic.both",
+                    "members":["And.left","And.right","And.last","And.less"]
+                }]}}
+        }))
+        .unwrap();
+        let options = |c: &Checked| complete(Some(c), text, 2, 12, true);
+        assert_eq!(options(&c), json!([]));
+        c.progress.inventory.push("And.left".to_owned());
+        assert_eq!(options(&c), json!([]));
+        c.progress.inventory.push("Logic.both".to_owned());
+        let items = options(&c);
+        assert_eq!(items.as_array().unwrap().len(), 1);
+        assert_eq!(
+            items[0]["textEdit"],
+            json!({"newText":"left","range":{
+                "start":{"line":2,"character":11},"end":{"line":2,"character":12}
+            }})
+        );
+        // Equal offsets in a different proof must not reuse this receiver.
+        assert_eq!(
+            complete(Some(&c), "-- Question\n\n  exact 𝕐.l", 2, 12, true),
+            json!([])
+        );
+        c.progress.difficulty = 0;
+        c.progress.inventory.clear();
+        assert_eq!(options(&c), items);
+    }
+
+    #[test]
+    fn dot_triggers_distinguish_bullets_and_unicode_from_fields() {
+        for text in [".", "  .", "exact .", "1.", "1.2.", "\\.", "..", "h. foo"] {
+            assert_eq!(field_prefix(text), None, "{text}");
+        }
+        assert!(symbol_triggers().contains(&'.'));
+        assert_eq!(field_prefix("exact h.1."), Some(""));
+        assert_eq!(field_prefix("exact h.left.ri"), Some("ri"));
+        assert_eq!(field_prefix("exact (lemma x)."), Some(""));
+        assert_eq!(
+            complete(None, "\\.", 0, 2, true)["items"][0]["textEdit"]["newText"],
+            "·"
+        );
     }
 
     #[test]
