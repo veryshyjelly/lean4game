@@ -297,7 +297,8 @@ open it. Esc goes back one step.
 - **Map** draws paths from prerequisites down to the worlds they unlock.
   Follow a path with `↑` / `↓` or change branches with `←` / `→`. Click a
   world or press Enter to see its levels. `✓` means complete, `◉` active,
-  `◇` open and `○` locked. In a narrow pane, **Focus** shows nearby paths
+  `◇` open and `○` locked. At `╳` the paths cross without joining; follow
+  each path straight through. In a narrow pane, **Focus** shows nearby paths
   and keeps the other worlds accessible. Single-world games open their
   level list directly.
 - **Inventory** groups tactics, theorems and definitions. Press `/` to
