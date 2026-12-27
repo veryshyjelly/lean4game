@@ -39,7 +39,7 @@ async fn proof_state(out: &mut Stdout, doc: &Doc, event: &Value) -> Result<()> {
         params["solved"] = c.result.solved().into();
         params["unsaved"] = c.unsaved.into();
         let (hints, more) = c.hints();
-        params["hints"] = json!(hints);
+        params["hints"] = json!(hints.iter().map(|h| &h.text).collect::<Vec<_>>());
         params["moreHints"] = more.into();
         params["revealed"] = (event["revealed"] == true).into();
         params["statement"] = ["descrFormat", "descrText", "introduction"]

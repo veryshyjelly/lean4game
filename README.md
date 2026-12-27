@@ -55,8 +55,9 @@ and the printed proof manually. In Zed’s terminal, run `lean4game` for the doc
 
 On **Tutorial, level 1**, type `rfl` below the commented question and save.
 Watch the terminal confirm completion, then press **n** for the next level.
-Use **1** Goals, **2** Inventory, **3** Map and **4** Guide. Move the cursor
-in your editor to inspect a tactic, even inside a completed `have … := by` proof.
+Use **1** Goals, **2** Inventory and **3** Map. The level guide is below your
+goals. Press **4** to jump to it, or **1** to return to the top. Move the
+cursor in your editor to inspect a tactic, even inside a completed `have … := by` proof.
 Press `[` / `]` to browse tactics manually, `P` to pin the current goals,
 `o` for the outline, `h` for a hint, `?` for help and `q` to quit.
 See the [dock controls](cli/README.md#interactive-dock).

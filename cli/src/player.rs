@@ -5,7 +5,7 @@ use crate::{
     workspace::{Level, Workspace, exists},
 };
 use anyhow::{Context, Result, ensure};
-use lean4game_core::{Check, Document, Proof};
+use lean4game_core::{Check, Document, Hint, Proof};
 use reqwest::StatusCode;
 use serde_json::Value;
 use std::{
@@ -244,7 +244,7 @@ impl Player {
 impl Checked {
     // Reveal records belong to the first goal of the current step. Keep
     // unrevealed text out of editor notifications as well as the dock.
-    pub fn hints(&self) -> (Vec<&str>, bool) {
+    pub fn hints(&self) -> (Vec<&Hint>, bool) {
         let mut visible = Vec::new();
         let mut more = false;
         if let Some((index, step)) = self.result.current() {
@@ -261,7 +261,7 @@ impl Checked {
                         }
                         left -= 1;
                     }
-                    visible.push(hint.text.as_str());
+                    visible.push(hint);
                 }
             }
         }

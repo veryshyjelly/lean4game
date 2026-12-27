@@ -44,8 +44,8 @@ marketplace install. See [upgrade paths](../README.md#resume-and-upgrade).
    whole library and the starting proof. Check that the status bar
    says **LeanGame**. A normal `.lean` file should keep its own language server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
-   "right"}`). Open the terminal there. Run `lean4game` at the library root. The terminal shows
-   goals, inventory, map and guide; the editor shows the proof.
+   "right"}`). Open the terminal there. Run `lean4game` at the library root.
+   The **Goals** tab shows the level guide below the proof state.
 3. In NNG Tutorial level 1 try an invalid tactic to see diagnostics. Replace
    it with `rfl` below the question. Check the preview, then save to complete.
 4. Press `n` in the dock. Check that the second proof opens in Zed and the
@@ -118,9 +118,10 @@ The shortcuts only apply in normal mode in `.leangame` editors. For example:
 }
 ```
 
-After `Space g`, press `1` / `2` / `3` / `4` for Goals / Inventory / Map / Guide,
-`g` for the game map, `a` to pin, `o` for the outline, `t` to cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
-for help. Use `h j k l` after the same prefix to move, `Enter` to select,
+After `Space g`, press `1` / `2` / `3` for Goals / Inventory / Map,
+`4` to jump to the guide within Goals, `g` for the game map, `a` to pin,
+`o` for the outline, `t` to cycle, `n` / `p` for next / previous, `i` for a
+hint, `r` to retry, or `0` for help. Use `h j k l` after the same prefix to move, `Enter` to select,
 and `b` to go back. These tasks neither save edits nor focus the terminal.
 They target the dock's current level in the workspace containing the file.
 Save a completed proof before moving on. Switching between already-open Zed

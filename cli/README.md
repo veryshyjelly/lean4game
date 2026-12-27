@@ -262,7 +262,8 @@ These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 | `\gs` / `\gH` | Show level statement / preview visible hints |
 | `\gi` | Toggle inline goals |
 | `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
-| `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
+| `\g1` / `\g2` / `\g3` | Goals / Inventory / Map without leaving the proof |
+| `\g4` | Jump to the level guide within Goals |
 | `\gg` | Pick a game |
 | `\gl` | Pick a level in this game |
 | `\gn` / `\gp` | Next / previous level |
@@ -300,7 +301,7 @@ workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` an
 
 ### Interactive dock
 
-Click **Goals**, **Inventory**, **Map** or **Guide**, or press `1`–`4`.
+Click **Goals**, **Inventory** or **Map**, or press `1`–`3`. Tab cycles through them.
 Scroll with the wheel or arrow keys. Click a list item or press Enter to
 open it. Esc goes back one step.
 
@@ -318,9 +319,12 @@ open it. Esc goes back one step.
   Outside the proof or without cursor updates, the dock shows the current
   checked state. With older servers or an unavailable trace the outline
   shows grouped source steps instead of individual tactic states.
-- **Guide** contains the level introduction, hints, conclusion and unlocks.
-  Press `h` to open Guide and request a hidden hint for the current **saved**
-  proof step, not the historical tactic under the cursor.
+
+  The **level guide** sits below the proof on the same page. Scroll down or
+  press `4` to jump to the introduction and visible hints. Press `1` to return
+  to the top. `h` reveals one more hint for the current **saved** proof step,
+  not the historical tactic under the cursor. The conclusion and unlocks appear
+  after you save a completed proof.
 - **Map**: press `g` from any tab or click **‹ Games** on the map to switch games.
   Within a game, the world map draws paths from prerequisites down to the worlds they unlock.
   Follow a path with `↑` / `↓` or change branches with `←` / `→`. Click a

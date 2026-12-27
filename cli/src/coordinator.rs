@@ -455,11 +455,13 @@ impl Room {
                 );
                 p.reveal(c)
             })?;
+            // Both views get the updated hints. Only the requester should
+            // scroll the dock or open a hint popup in the editor.
             let mut view = self.view();
-            if editor {
-                view["revealed"] = true.into();
+            for (peer, tx) in self.clients.values() {
+                view["revealed"] = (*peer == r.peer).into();
+                let _ = tx.try_send(view.clone());
             }
-            self.publish(view);
         } else if m["retry"] == true {
             if self.active.is_empty() {
                 self.resume(ws, tx).await?;

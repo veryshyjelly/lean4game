@@ -37,10 +37,10 @@ Default normal-mode mappings in proof buffers (see <LocalLeader>):
   <LocalLeader>gi    inline       Toggle inline goal previews
   <LocalLeader>gd    dock         Focus the terminal
   <LocalLeader>gt    toggle       Hide/show the dock without stopping it
-  <LocalLeader>g1    goals        Show goals at the cursor
+  <LocalLeader>g1    goals        Show goals and the level guide
   <LocalLeader>g2    inventory    Browse available tactics and theorems
   <LocalLeader>g3    map          Browse levels
-  <LocalLeader>g4    guide        Show the guide
+  <LocalLeader>g4    guide        Jump to the guide within Goals
   <LocalLeader>gg    games        Switch games (g in the terminal)
   <LocalLeader>gl    levels       Choose a level in this game
   <LocalLeader>gn    next         Next level

@@ -31,12 +31,11 @@ use tokio::{sync::mpsc, time::Instant};
 
 const CHECK_NOTICE_DELAY: Duration = Duration::from_millis(300);
 
-const HELP: &str = "1 Goals   2 Inventory   3 Map   4 Guide\ng       Game map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Guide + reveal a hint\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
+const HELP: &str = "1 Goals   2 Inventory   3 Map\n4       Jump to the level guide in Goals\ng       Game map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Reveal a hint in Goals\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
     #[default]
     Goals,
-    Guide,
     Inventory,
     Map,
 }
@@ -45,6 +44,10 @@ struct Dock {
     checked: Option<Checked>,
     version: Option<i64>,
     inspector: Inspector,
+    // The guide belongs to the checked step, not the cursor. Reuse the
+    // rendered Markdown and math while inspecting tactics or scrolling.
+    guide: Option<Guide>,
+    jump: Option<Jump>,
     check_notice_at: Option<Instant>,
     failure: Option<String>,
     tab: Tab,
@@ -69,16 +72,25 @@ struct Dock {
 fn lines(out: &mut Vec<Line<'static>>, s: &str, color: Color) {
     out.extend(clean(s).lines().map(|s| Line::styled(s.to_owned(), color)));
 }
-fn guide(c: &Checked) -> Vec<Line<'static>> {
-    let mut out = vec![];
-    let mut guide = vec![];
+enum Jump {
+    Guide,
+    Hint,
+}
+#[derive(Default)]
+struct Guide {
+    lines: Vec<Line<'static>>,
+    last_revealed: usize,
+}
+fn guide(c: &Checked) -> Guide {
+    let mut out = Guide::default();
+    let mut sections = vec![];
     if let Some(s) = c.data["introduction"].as_str() {
-        guide.push(s)
+        sections.push((s, false));
     }
-    guide.extend(c.hints().0);
+    sections.extend(c.hints().0.into_iter().map(|h| (h.text.as_str(), h.hidden)));
     if c.result.solved() && !c.unsaved {
         if let Some(s) = c.data["conclusion"].as_str() {
-            guide.push(s)
+            sections.push((s, false));
         }
         let earned = inventory(c, false)
             .into_iter()
@@ -88,22 +100,35 @@ fn guide(c: &Checked) -> Vec<Line<'static>> {
             .map(|(_, tile)| inventory_view::display_name(tile))
             .collect::<Vec<_>>();
         if !earned.is_empty() {
-            lines(&mut out, "\nUNLOCKED", Color::Cyan);
-            lines(&mut out, &earned.join(" · "), Color::Green)
+            lines(&mut out.lines, "UNLOCKED", Color::Cyan);
+            lines(&mut out.lines, &earned.join(" · "), Color::Green)
         }
     }
-    if !guide.is_empty() {
-        lines(&mut out, "\nLEVEL GUIDE", Color::Magenta);
-        out.extend(prose::render(&guide.join("\n\n")))
-    }
-    if out.is_empty() {
-        lines(&mut out, "No guidance for this level.", Color::DarkGray);
+    let mut started = false;
+    for (source, revealed) in sections {
+        let text = prose::render(source);
+        if text.is_empty() {
+            continue;
+        }
+        if !out.lines.is_empty() {
+            out.lines.push(Line::default());
+        }
+        if !started {
+            out.lines.push(Line::styled("LEVEL GUIDE", Color::Magenta));
+            started = true;
+        }
+        // Public hints can follow a hidden one, including on another goal.
+        if revealed {
+            out.last_revealed = out.lines.len();
+        }
+        out.lines.extend(text);
     }
     out
 }
 impl Dock {
     fn switch(&mut self, tab: Tab) {
         self.tab = tab;
+        self.jump = None;
         self.search = false;
         self.help = false;
         self.detail = None;
@@ -211,15 +236,16 @@ impl Dock {
         );
         let mut names = vec![];
         let mut x = 0;
-        for (tab, label) in [Tab::Goals, Tab::Inventory, Tab::Map, Tab::Guide]
-            .into_iter()
-            .zip(if area.width >= 38 {
-                [" 1 Goals ", " 2 Inventory ", " 3 Map ", " 4 Guide "]
-            } else if area.width >= 27 {
-                ["1 Goals", " 2 Inv", " 3 Map", " 4 Guide"]
-            } else {
-                [" 1 ", " 2 ", " 3 ", " 4 "]
-            })
+        for (tab, label) in
+            [Tab::Goals, Tab::Inventory, Tab::Map]
+                .into_iter()
+                .zip(if area.width >= 29 {
+                    [" 1 Goals ", " 2 Inventory ", " 3 Map "]
+                } else if area.width >= 19 {
+                    ["1 Goals", " 2 Inv", " 3 Map"]
+                } else {
+                    [" 1 ", " 2 ", " 3 "]
+                })
         {
             x += label.len() as u16;
             self.tabs.push((x, tab));
@@ -362,12 +388,26 @@ impl Dock {
                 ];
             }
         } else if let Some(c) = &self.checked {
-            if matches!(self.tab, Tab::Goals | Tab::Guide) {
-                content = if self.tab == Tab::Guide {
-                    guide(c)
-                } else {
-                    self.inspector.draw(c)
-                };
+            if self.tab == Tab::Goals {
+                content = self.inspector.draw(c);
+                let guide = self.guide.get_or_insert_with(|| guide(c));
+                let jump = self.jump.take();
+                if !guide.lines.is_empty() && !(checking && c.result.solved()) {
+                    if !content.is_empty() {
+                        content.push(Line::default());
+                    }
+                    let start = content.len();
+                    content.extend(guide.lines.iter().cloned());
+                    if let Some(jump) = jump {
+                        let line = match jump {
+                            Jump::Guide => start,
+                            Jump::Hint => start + guide.last_revealed,
+                        };
+                        self.scroll = Paragraph::new(content[..line].to_vec())
+                            .wrap(wrap)
+                            .line_count(body.width);
+                    }
+                }
                 footer = if slow {
                     vec![
                         ("Checking…", ""),
@@ -421,11 +461,7 @@ impl Dock {
             lines(&mut content, "Checking…", Color::DarkGray);
         }
         let mut paragraph = Paragraph::new(content).wrap(wrap);
-        if slow
-            && self.checked.is_some()
-            && !self.help
-            && matches!(self.tab, Tab::Goals | Tab::Guide)
-        {
+        if slow && self.checked.is_some() && !self.help && self.tab == Tab::Goals {
             paragraph = paragraph.dim();
         }
         let height = body.height as usize;
@@ -537,7 +573,6 @@ impl Dock {
                     .map(|v| v.1)
                 {
                     Some(Tab::Goals) => "goals",
-                    Some(Tab::Guide) => "guide",
                     Some(Tab::Inventory) => "inventory",
                     Some(Tab::Map) => "map",
                     _ => "",
@@ -582,7 +617,13 @@ impl Dock {
         self.error.clear();
         match cmd {
             "chat" | "goals" => self.switch(Tab::Goals),
-            "guide" => self.switch(Tab::Guide),
+            "guide" | "hint" => {
+                self.switch(Tab::Goals);
+                self.jump = Some(Jump::Guide);
+                if cmd == "hint" {
+                    client.send(json!({"hint":true})).await?;
+                }
+            }
             "pin" | "outline" | "earlier" | "later" => {
                 self.switch(Tab::Goals);
                 let c = self.checked.as_ref().context("Waiting for Lean")?;
@@ -597,8 +638,7 @@ impl Dock {
             "cycle" => match self.tab {
                 Tab::Goals => self.switch(Tab::Inventory),
                 Tab::Inventory => self.open_map(ws),
-                Tab::Map => self.switch(Tab::Guide),
-                Tab::Guide => self.switch(Tab::Goals),
+                Tab::Map => self.switch(Tab::Goals),
             },
             "help" => {
                 self.help = !self.help;
@@ -645,12 +685,7 @@ impl Dock {
                     row.saturating_add(1)
                 }
             }
-            "hint" | "retry" => {
-                if cmd == "hint" {
-                    self.switch(Tab::Guide);
-                }
-                client.send(json!({cmd:true})).await?;
-            }
+            "retry" => client.send(json!({"retry":true})).await?,
             "next" | "previous" => {
                 let c = self.checked.as_ref().context("Waiting for Lean")?;
                 match neighbor(ws, c, cmd == "next") {
@@ -795,8 +830,12 @@ impl Dock {
             self.inspector
                 .update(&c, serde_json::from_value(msg["cursor"].clone())?);
             self.checked = Some(c);
-            if self.tab == Tab::Goals {
-                self.scroll = 0
+            self.guide = None;
+            if self.tab == Tab::Goals && !self.help {
+                self.scroll = 0;
+                if msg["revealed"] == true {
+                    self.jump = Some(Jump::Hint);
+                }
             }
         }
         Ok(())
@@ -1003,12 +1042,12 @@ mod tests {
         assert_eq!(click(&mut dock, 16, 19), "");
 
         dock.help = false;
-        let c = dock.checked.as_mut().unwrap();
+        let mut c = dock.checked.take().unwrap();
         c.result.completed = true;
         c.result.steps[0].goals.clear();
-        dock.switch(Tab::Guide);
-        let c = dock.checked.as_mut().unwrap();
         c.data["conclusion"] = json!("A long guide. ".repeat(50));
+        dock.receive(json!({"path":c.file.path,"checked":c}))
+            .unwrap();
         let screen = render(&ws, &mut dock, 40, 10);
         assert!(screen.contains("↓ [n] Next   [3] Map"));
         assert_eq!(click(&mut dock, 0, 9), "");
@@ -1020,6 +1059,76 @@ mod tests {
         assert_eq!(click(&mut dock, 18, 9), "");
         render(&ws, &mut dock, 8, 10);
         assert_eq!(click(&mut dock, 6, 9), "");
+    }
+
+    #[test]
+    fn three_tab_targets_and_guide_share_the_goals_page() {
+        let (ws, mut dock) = fixture();
+        for (width, inv, map, end) in [(14, 3, 6, 9), (26, 7, 13, 19), (42, 9, 22, 29)] {
+            let screen = render(&ws, &mut dock, width, 18);
+            assert_eq!(click(&mut dock, 1, 0), "goals");
+            assert_eq!(click(&mut dock, inv, 0), "inventory");
+            assert_eq!(click(&mut dock, map, 0), "map");
+            assert_eq!(click(&mut dock, end, 0), "");
+            let goals = screen.find("⊢ x = 𝕏").unwrap();
+            let guide = screen.find("LEVEL GUIDE").unwrap();
+            assert!(goals < guide && guide < screen.find("try rw").unwrap());
+            assert!(!screen.contains("secret"));
+        }
+    }
+
+    #[test]
+    fn guide_and_hint_jumps_account_for_wrapping_and_only_run_once() {
+        let (ws, mut dock) = fixture();
+        let c = dock.checked.as_mut().unwrap();
+        c.data["introduction"] = json!("Long **introduction**. ".repeat(30));
+        let goal = &mut c.result.steps[0].goals[0];
+        goal.ty = "the goal ".repeat(40);
+        goal.hints[0].text = format!("First revealed line. {}", "More text. ".repeat(50));
+        let mut update = json!({"path":c.file.path,"checked":c, "revealed":true});
+        update["checked"]["progress"]["data"] = json!({"W":{"1":{"proof":[],"help":[0]}}});
+        let first_row = |d: &mut Dock| {
+            let screen = render(&ws, d, 24, 9);
+            screen
+                .chars()
+                .skip(24 * d.body.y as usize)
+                .take(24)
+                .collect::<String>()
+        };
+        assert!(first_row(&mut dock).starts_with("⊢ the goal"));
+        dock.jump = Some(Jump::Guide);
+        assert!(first_row(&mut dock).starts_with("LEVEL GUIDE"));
+        dock.scroll += 1;
+        assert!(first_row(&mut dock).starts_with("Long introduction."));
+        dock.receive(update).unwrap();
+        assert!(first_row(&mut dock).starts_with("First revealed line."));
+        dock.switch(Tab::Goals);
+        assert!(first_row(&mut dock).starts_with("⊢ the goal"));
+    }
+
+    #[test]
+    fn no_empty_guide_or_unsaved_rewards() {
+        let (ws, mut dock) = fixture();
+        let c = dock.checked.as_mut().unwrap();
+        c.result.steps[0].goals.clear();
+        c.result.completed = true;
+        c.unsaved = true;
+        c.data = json!({"introduction":"  ","conclusion":"Done now", "tactics":[{"name":"rw","new":true}]});
+        let mut saved = json!({"path":c.file.path,"checked":c});
+        let preview = render(&ws, &mut dock, 50, 20);
+        for hidden in ["LEVEL GUIDE", "No guidance", "Done now", "UNLOCKED"] {
+            assert!(!preview.contains(hidden));
+        }
+        saved["checked"]["unsaved"] = json!(false);
+        dock.receive(saved).unwrap();
+        let done = render(&ws, &mut dock, 50, 20);
+        for text in ["✓ No goals", "UNLOCKED", "rw", "LEVEL GUIDE", "Done now"] {
+            assert!(done.contains(text), "{done}");
+        }
+        dock.receive(json!({"path":"W/01.leangame","checked":null}))
+            .unwrap();
+        let pending = render(&ws, &mut dock, 50, 20);
+        assert!(!pending.contains("UNLOCKED") && !pending.contains("Done now"));
     }
 
     #[test]
@@ -1148,12 +1257,8 @@ mod tests {
     fn narrow_panels_and_wrapped_hits() {
         let (ws, mut dock) = fixture();
         let goals = render(&ws, &mut dock, 26, 9);
-        assert!(
-            goals.contains("⊢ x = 𝕏") && !goals.contains("try rw") && !goals.contains("secret")
-        );
-        dock.switch(Tab::Guide);
-        let tips = render(&ws, &mut dock, 26, 9);
-        assert!(tips.contains("try rw") && !tips.contains("secret"));
+        assert!(goals.contains("⊢ x = 𝕏") && goals.contains("try rw") && !goals.contains("secret"));
+        assert!(!goals.contains("4 Guide"));
         assert!(render(&ws, &mut dock, 8, 2).contains("Resize"));
         dock.switch(Tab::Inventory);
         let inv = render(&ws, &mut dock, 23, 10);
@@ -1292,7 +1397,6 @@ mod tests {
             ],
             "definitions": [{"name":"fallback", "displayName":"", "new":true}]
         });
-        dock.switch(Tab::Guide);
         let chat = render(&ws, &mut dock, 58, 20);
         assert!(chat.contains("zero_ne_one · zero_ne_succ · fallback"));
         assert!(!chat.contains("MyNat."));
