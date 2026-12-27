@@ -3,7 +3,9 @@ mod coordinator;
 mod dock;
 mod doctor;
 mod editor;
+mod game_map;
 mod goals;
+mod graph;
 mod highlighting;
 mod inventory_search;
 mod inventory_view;
@@ -89,7 +91,8 @@ enum Action {
     },
     /// Open or resume a trusted local proof library.
     Open {
-        game: String,
+        /// Omit the game to pick it on the interactive game map.
+        game: Option<String>,
         #[arg(long)]
         server: Option<String>,
         #[arg(long)]
@@ -100,7 +103,7 @@ enum Action {
         #[arg(long)]
         no_editor: bool,
         /// Return trusted paths as JSON instead of launching an editor.
-        #[arg(long, conflicts_with = "editor")]
+        #[arg(long, conflicts_with = "editor", requires = "game")]
         json: bool,
     },
     /// View or change the default library and API server.
@@ -188,7 +191,7 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         }
         Action::Lsp { root } => {
             let mut ws = if let Some(path) = root {
-                Workspace::load(path, &trust)?
+                Workspace::at_root(path, &trust)?
             } else {
                 Workspace::find(&trust)?
             };
@@ -199,7 +202,20 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             return Ok(ExitCode::SUCCESS);
         }
         Action::Tui { file } => {
-            let mut ws = Workspace::find(&trust)?;
+            let mut ws = if let Some(ws) = Workspace::current(&trust)? {
+                ws
+            } else {
+                ensure!(file.is_none(), "Not inside a trusted workspace");
+                let (_, library, base) = settings(&home)?;
+                validate_library(&library)?;
+                let server = server_root(&base)?;
+                let Some((ws, path)) = dock::pick(&library, &trust, &server).await? else {
+                    return Ok(ExitCode::SUCCESS);
+                };
+                ws.remember()?;
+                println!("Proof: {}", ws.root.join(path).display());
+                ws
+            };
             let mut c = coordinator::attach(&ws, "terminal").await?;
             let result = terminal::run(&mut ws, &mut c, file.as_deref()).await;
             c.detach().await?;
@@ -305,7 +321,16 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             json,
             ..
         } => {
-            let (ws, path) = Workspace::open(library, &trust, &server, game).await?;
+            let (ws, path) = match game {
+                Some(game) => Workspace::open(library, &trust, &server, game).await?,
+                None => {
+                    let Some(choice) = dock::pick(library, &trust, &server).await? else {
+                        return Ok(ExitCode::SUCCESS);
+                    };
+                    choice
+                }
+            };
+            ws.remember()?;
             if coordinator::refresh(&ws).await.is_err() {
                 eprintln!(
                     "Restart the running editor language server and terminal to use the updated workspace."
@@ -319,8 +344,9 @@ async fn run(cmd: Action) -> Result<ExitCode> {
             if matches!(editor, Some(Editor::Nvim)) {
                 nvim::open(&ws.root.join(&path))?;
             } else if !no_editor {
+                // A single worktree lets showDocument open sibling game proofs.
                 match Command::new("zed")
-                    .arg(&ws.root)
+                    .arg(ws.library())
                     .arg(ws.root.join(&path))
                     .status()
                 {

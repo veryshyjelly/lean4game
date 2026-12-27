@@ -98,8 +98,21 @@ pub(crate) fn neighbor<'a>(ws: &'a Workspace, c: &Checked, next: bool) -> Result
     ensure!(options.next().is_none(), "Choose a world on the map");
     Ok(first)
 }
-const HELP: &str =
-    "levels · focus NUMBER · inventory [filter] · intro · hint · next · prev · retry · quit";
+const HELP: &str = "games · game NAME · levels · focus NUMBER · inventory [filter] · intro · hint · next · prev · retry · quit";
+pub async fn switch_game(ws: &Workspace, client: &mut Client, id: &str) -> Result<()> {
+    let server = &ws.manifest.server;
+    if let Some(next) = Workspace::lookup(ws.library(), ws.trust(), server, id)? {
+        let (editor, terminal) = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            crate::coordinator::attached(&next),
+        )
+        .await
+        .context("Destination game not responding")??;
+        ensure!(!editor && !terminal, "Game already open in another session");
+    }
+    Workspace::open_mapped(ws.library(), ws.trust(), server, id).await?;
+    client.send(json!({"switchGame":id})).await
+}
 async fn command(
     ws: &Workspace,
     client: &mut Client,
@@ -110,6 +123,27 @@ async fn command(
     let (action, arg) = cmd.trim().split_once(' ').unwrap_or((cmd.trim(), ""));
     match action {
         "help" | "?" => println!("{HELP}"),
+        "games" => println!(
+            "{}",
+            crate::api::Api::new(&ws.manifest.server)?
+                .games()
+                .await?
+                .join("\n")
+        ),
+        "game" => {
+            let id = lean4game_core::game_id(arg.trim())?;
+            ensure!(
+                crate::api::Api::new(&ws.manifest.server)?
+                    .games()
+                    .await?
+                    .iter()
+                    .any(|name| lean4game_core::game_id(name).ok() == Some(id)),
+                "Game not listed"
+            );
+            if id != ws.manifest.game {
+                switch_game(ws, client, id).await?;
+            }
+        }
         "retry" | "hint" => client.send(json!({action:true})).await?,
         "focus" => {
             let f = match arg.parse::<usize>() {
@@ -152,17 +186,19 @@ async fn command(
     }
     Ok(())
 }
+pub fn interactive() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+}
 pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -> Result<()> {
     if let Some(path) = file {
         client
             .send(json!({"focus":ws.registered(path)?.path}))
             .await?;
     }
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal()
-        && std::io::stdout().is_terminal()
-        && std::env::var("TERM").as_deref() != Ok("dumb")
-    {
+    if interactive() {
         return crate::dock::run(ws, client).await;
     }
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
@@ -171,6 +207,13 @@ pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -
     loop {
         let cmd = tokio::select! {
             event=client.events.recv()=>{let msg=event.context("Session disconnected")?;
+                if let Some(id) = msg["gameChanged"].as_str() {
+                    client.changed(ws, id)?;
+                    checked=None;
+                    index=Search::default();
+                    println!("Game: {id}");
+                    continue;
+                }
                 if msg["refresh"] == true { *ws=ws.reload()?;checked=None;index=Search::default();continue; }
                 if msg.get("checked").is_none() && msg.get("cursor").is_some() {continue;}
                 if let Some(name)=msg["command"].as_str(){name.to_owned()}else{

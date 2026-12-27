@@ -31,6 +31,7 @@ pub const COMMANDS: &[&str] = &[
     "outline",
     "inventory",
     "map",
+    "games",
     "cycle",
     "next",
     "previous",
@@ -46,6 +47,7 @@ pub const COMMANDS: &[&str] = &[
 ];
 pub struct Client {
     out: OwnedWriteHalf,
+    game: Option<String>,
     pub cursor_support: bool,
     pub events: mpsc::Receiver<Value>,
 }
@@ -61,7 +63,17 @@ impl Client {
         }
         anyhow::bail!("Workspace closed before detaching")
     }
-    pub async fn send(&mut self, value: Value) -> Result<()> {
+    pub fn changed(&mut self, ws: &mut Workspace, id: &str) -> Result<()> {
+        *ws = ws.sibling(id)?;
+        self.game = Some(id.to_owned());
+        Ok(())
+    }
+    pub async fn send(&mut self, mut value: Value) -> Result<()> {
+        // A delayed edit could have exactly the same relative path and version
+        // as a proof in another game. Scope requests to the sender's selection.
+        if let Some(game) = &self.game {
+            value["game"] = json!(game);
+        }
         lsp::write(&mut self.out, &value).await
     }
 }
@@ -123,33 +135,52 @@ fn connect(stream: UnixStream) -> Client {
     Client {
         out,
         events,
+        game: None,
         cursor_support: false,
     }
 }
 // The helper has no terminal handles. Its lock covers binding, the entire
 // session, and unlinking. Concurrent launchers wait for a readiness line.
-pub async fn host(ws: Workspace) -> Result<()> {
-    let path = socket(&ws)?;
-    let lock = fs::File::options()
-        .create(true)
-        .append(true)
-        .open(path.with_extension("lock"))?;
-    if let Err(err) = lock.try_lock() {
-        if matches!(err, std::fs::TryLockError::WouldBlock) {
-            println!("busy");
-            return Ok(());
+struct Binding {
+    listener: UnixListener,
+    _lock: fs::File,
+    path: std::path::PathBuf,
+}
+impl Drop for Binding {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+impl Binding {
+    fn bind(ws: &Workspace) -> Result<Option<Self>> {
+        let path = socket(ws)?;
+        let lock = fs::File::options()
+            .create(true)
+            .append(true)
+            .open(path.with_extension("lock"))?;
+        match lock.try_lock() {
+            Ok(()) => (),
+            Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(e) => return Err(e.into()),
         }
-        return Err(err.into());
+        if let Ok(stat) = path.symlink_metadata() {
+            ensure!(stat.file_type().is_socket(), "Unexpected IPC file");
+            fs::remove_file(&path)?;
+        }
+        Ok(Some(Self {
+            listener: UnixListener::bind(&path)?,
+            _lock: lock,
+            path,
+        }))
     }
-    if let Ok(stat) = path.symlink_metadata() {
-        ensure!(stat.file_type().is_socket(), "Unexpected IPC file");
-        fs::remove_file(&path)?;
-    }
-    let listener = UnixListener::bind(&path)?;
+}
+pub async fn host(ws: Workspace) -> Result<()> {
+    let Some(binding) = Binding::bind(&ws)? else {
+        println!("busy");
+        return Ok(());
+    };
     println!("ready");
-    let result = serve(Arc::new(ws), listener).await;
-    let _ = fs::remove_file(path);
-    drop(lock);
+    let result = serve(Arc::new(ws), binding).await;
     if let Some(reply) = result? {
         let _ = reply.send(json!({"detached":true})).await;
         reply.closed().await;
@@ -179,25 +210,26 @@ pub async fn attach(ws: &Workspace, role: &str) -> Result<Client> {
                 .context("Could not start workspace coordinator")?;
             // Another helper may still be binding its socket.
             if status == "busy" {
-                return attach_existing(&path, role).await;
+                return attach_existing(&path, role, &ws.manifest.game).await;
             }
             ensure!(status == "ready", "Unexpected coordinator response");
             UnixStream::connect(&path).await?
         }
     };
-    handshake(stream, role).await
+    handshake(stream, role, &ws.manifest.game).await
 }
-async fn attach_existing(path: &Path, role: &str) -> Result<Client> {
+async fn attach_existing(path: &Path, role: &str, game: &str) -> Result<Client> {
     for _ in 0..50 {
         if let Ok(c) = UnixStream::connect(path).await {
-            return handshake(c, role).await;
+            return handshake(c, role, game).await;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     anyhow::bail!("Coordinator did not become ready")
 }
-async fn handshake(stream: UnixStream, role: &str) -> Result<Client> {
+async fn handshake(stream: UnixStream, role: &str, game: &str) -> Result<Client> {
     let mut client = connect(stream);
+    client.game = Some(game.into());
     // A pre-upgrade coordinator can still be serving a different endpoint.
     // Require it to reload the trusted route before it can receive a proof.
     request(&mut client, json!({"refresh":true})).await.context(
@@ -230,7 +262,9 @@ pub async fn control(ws: &Workspace, msg: Value) -> Result<()> {
     let stream = UnixStream::connect(socket(ws)?)
         .await
         .context("No running workspace")?;
-    request(&mut connect(stream), msg).await
+    let mut client = connect(stream);
+    client.game = Some(ws.manifest.game.clone());
+    request(&mut client, msg).await
 }
 async fn request(c: &mut Client, msg: Value) -> Result<()> {
     c.send(msg).await?;
@@ -312,6 +346,7 @@ struct Room {
     disk: Option<String>,
     cursor: Option<lean4game_core::Point>,
     follow: bool,
+    editor_maps: bool,
     // Late clients must distinguish an unfinished check from a failed one.
     result: Option<Result<Checked>>,
     version: Option<i64>,
@@ -377,6 +412,8 @@ impl Room {
             self.clients.insert(role.into(), (r.peer, r.reply.clone()));
             if role == "terminal" {
                 self.follow = m["cursorSupport"] == true;
+            } else {
+                self.editor_maps = m["game"] == ws.manifest.game;
             }
             r.reply
                 .try_send(json!({"ready":true,"cursorSupport":true}))?;
@@ -418,11 +455,13 @@ impl Room {
                 );
                 p.reveal(c)
             })?;
+            // Both views get the updated hints. Only the requester should
+            // scroll the dock or open a hint popup in the editor.
             let mut view = self.view();
-            if editor {
-                view["revealed"] = true.into();
+            for (peer, tx) in self.clients.values() {
+                view["revealed"] = (*peer == r.peer).into();
+                let _ = tx.try_send(view.clone());
             }
-            self.publish(view);
         } else if m["retry"] == true {
             if self.active.is_empty() {
                 self.resume(ws, tx).await?;
@@ -474,14 +513,14 @@ impl Room {
                     return Ok(());
                 }
             }
-            self.select(ws, path, tx)?;
+            if m["restore"] != true {
+                self.select(ws, path, tx)?;
+            }
         }
         Ok(())
     }
     async fn resume(&mut self, ws: &Workspace, tx: &watch::Sender<Revision>) -> Result<()> {
-        let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
-        let f = ws.progress()?.resume(&ws.manifest, &last)?;
-        self.focus(ws, &f.path, tx).await
+        self.focus(ws, &ws.resume_path()?, tx).await
     }
     async fn focus(
         &mut self,
@@ -522,7 +561,29 @@ impl Worker {
         self.job.await?
     }
 }
-async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<Tx>> {
+// Only the attached terminal may request a switch. The destination was opened
+// by the picker; validate it again, and reserve its socket before retiring the
+// current player. A busy game or a bad pin leaves the old session intact.
+fn destination(ws: &Workspace, room: &Room, r: &Request, id: &str) -> Result<(Workspace, Binding)> {
+    ensure!(
+        room.clients.get("terminal").is_some_and(|c| c.0 == r.peer),
+        "Not the dock"
+    );
+    ensure!(
+        !room.clients.contains_key("editor") || room.editor_maps,
+        "Restart the editor to switch games"
+    );
+    ensure!(
+        room.clients.values().all(|(_, tx)| tx.capacity() > 2),
+        "Session busy; try again"
+    );
+    let next = ws.sibling(id)?;
+    next.read(next.registered(Path::new(&next.resume_path()?))?)?;
+    let binding = Binding::bind(&next)?.context("Game already open in another session")?;
+    next.remember()?;
+    Ok((next, binding))
+}
+async fn serve(mut ws: Arc<Workspace>, mut binding: Binding) -> Result<Option<Tx>> {
     let (tx, mut messages) = mpsc::channel(32);
     let mut worker = Worker::start(ws.clone());
     let mut count = 0;
@@ -534,7 +595,7 @@ async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<
     loop {
         tokio::select! {
             _=&mut startup, if room.clients.is_empty()=>break,
-            incoming=listener.accept()=>{count+=1;tokio::spawn(peer(count,incoming?.0,tx.clone()));},
+            incoming=binding.listener.accept()=>{count+=1;tokio::spawn(peer(count,incoming?.0,tx.clone()));},
             Some(r)=messages.recv()=>{
                 if r.msg.is_null() || r.msg["detach"]==true {
                     let editor=room.clients.get("editor").is_some_and(|v|v.0==r.peer);
@@ -542,8 +603,34 @@ async fn serve(mut ws: Arc<Workspace>, listener: UnixListener) -> Result<Option<
                     let ack=(!r.msg.is_null()).then_some(r.reply);
                     if room.clients.is_empty(){last=ack;break}
                     if let Some(reply)=ack {let _=reply.try_send(json!({"detached":true}));}
-                    if editor{room.buffers.clear();if !room.active.is_empty(){room.select(&ws,room.active.clone(),&worker.input)?;}}
+                    if editor {
+                        room.buffers.clear();
+                        if room.active.is_empty(){room.resume(&ws, &worker.input).await?;}
+                        else {room.select(&ws,room.active.clone(),&worker.input)?;}
+                    }
                     continue
+                }
+                if r.msg["game"].is_string() && r.msg["game"] != ws.manifest.game {
+                    if !room.clients.values().any(|c| c.0 == r.peer) {
+                        let _=r.reply.try_send(json!({"error":"Game changed"}));
+                    }
+                    continue;
+                }
+                if let Some(id) = r.msg["switchGame"].as_str() {
+                    let (next, socket) = match destination(&ws, &room, &r, id) {
+                        Ok(pair) => pair,
+                        Err(e) => { let _ = r.reply.try_send(json!({"error":e.to_string()})); continue; }
+                    };
+                    // Wait for stop before the first check, even on a one-slot server.
+                    let _ = worker.stop().await;
+                    binding = socket;
+                    ws = Arc::new(next);
+                    worker = Worker::start(ws.clone());
+                    room = Room { clients: room.clients, follow: room.follow, editor_maps: room.editor_maps, ..Room::default() };
+                    room.publish(json!({"gameChanged":id}));
+                    // The editor restores any live versions before requesting resume.
+                    if !room.clients.contains_key("editor") {room.resume(&ws, &worker.input).await?;}
+                    continue;
                 }
                 if r.msg["status"] == true {
                     let attached = (room.clients.contains_key("editor"), room.clients.contains_key("terminal"));
@@ -618,15 +705,66 @@ mod tests {
         Ok(())
     }
     #[tokio::test]
+    async fn game_switch_requires_a_free_trusted_sibling_on_the_same_server() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let trust = home.path().join("pins");
+        crate::workspace::mkdir(&trust)?;
+        let ws = Workspace {
+            root: home.path().join("one"),
+            pin: trust.join("first.json"),
+            manifest: serde_json::from_value(
+                json!({"version":2,"game":"one","server":"http://localhost","files":[]}),
+            )?,
+        };
+        let sibling = home.path().join("two");
+        crate::workspace::mkdir(&sibling.join(".lean4game"))?;
+        crate::workspace::mkdir(&sibling.join("W"))?;
+        fs::write(sibling.join("W/01.leangame"), "")?;
+        let data = json!({"version":2,"game":"two","server":"http://localhost",
+            "files":[{"world":"W","level":1,"path":"W/01.leangame"}]})
+        .to_string();
+        let manifest = sibling.join(".lean4game/manifest.json");
+        fs::write(&manifest, &data)?;
+        let (reply, _rx) = mpsc::channel(8);
+        let mut room = Room::default();
+        room.clients.insert("terminal".into(), (1, reply.clone()));
+        let request = Request {
+            peer: 1,
+            reply,
+            msg: Value::Null,
+        };
+        assert!(destination(&ws, &room, &request, "two").is_err()); // not pinned
+        let root = sibling.canonicalize()?;
+        let pin = crate::workspace::pin(&root, &trust)?;
+        fs::write(&pin, &data)?;
+        let busy = Binding::bind(&ws.sibling("two")?)?.unwrap();
+        assert!(destination(&ws, &room, &request, "two").is_err());
+        drop(busy);
+        let other_server = data.replace("localhost", "elsewhere");
+        fs::write(&pin, &other_server)?;
+        fs::write(&manifest, &other_server)?;
+        assert!(destination(&ws, &room, &request, "two").is_err());
+        assert!(Workspace::last_game(home.path(), &trust).is_none());
+        fs::write(&pin, &data)?;
+        fs::write(&manifest, &data)?;
+        let (next, _socket) = destination(&ws, &room, &request, "two")?;
+        assert_eq!(next.root, root);
+        assert_eq!(Workspace::from_library(home.path(), &trust)?.root, root);
+        Ok(())
+    }
+    #[tokio::test]
     async fn incompatible_helper_is_rejected_before_attach() -> Result<()> {
         let (a, b) = UnixStream::pair()?;
         let mut old = connect(b);
         let server = tokio::spawn(async move {
-            assert_eq!(old.events.recv().await.unwrap(), json!({"refresh":true}));
+            assert_eq!(
+                old.events.recv().await.unwrap(),
+                json!({"refresh":true,"game":"test"})
+            );
             old.send(json!({"error":"Not the editor"})).await.unwrap();
             assert!(old.events.recv().await.is_none());
         });
-        let err = handshake(a, "terminal").await.err().unwrap();
+        let err = handshake(a, "terminal", "test").await.err().unwrap();
         assert!(err.to_string().contains("restart"));
         server.await?;
         Ok(())

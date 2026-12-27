@@ -88,14 +88,33 @@ failed checks, 2 for usage or startup errors. JSON reports contain `ok` and
 ## Browse and open games from anywhere
 
 ```sh
+lean4game open                     # game map → Zed
+lean4game open --editor nvim       # game map → Neovim with the dock
+lean4game                          # terminal dock; pick a game outside a workspace
 lean4game ls                       # one short name per line
-lean4game open nng4                # create or resume; open the proof in Zed
-lean4game open nng4 --editor nvim  # proof and interactive dock in one Neovim session
+lean4game open nng4                # skip the picker and resume directly
 lean4game open nng4 --no-editor
 lean4game config                   # show current settings
 lean4game config --workspace "$HOME/Math Proofs"
 lean4game config --server http://127.0.0.1:8000
 ```
+
+The **game map** connects games on your server with suggested learning paths,
+not prerequisites. You can start anywhere. Each game shows your saved level
+count. The selected game's title and world count appear below the map.
+Games without a suggested path are listed separately.
+
+Use `↑` / `↓` to follow paths, `←` / `→` to change branches, or `/` to search
+by title or ID. Click a game or press Enter to open it. Esc clears a search or
+goes back. Browsing alone doesn't create proof folders or run Lean. Each library
+remembers its last selection.
+
+From a game, press **g** or click **‹ Games** on the Map tab. Choose a game
+to resume that game's proof and browse its worlds. Choose a world to see its
+levels (single-world games go straight to levels). Press **1** for Goals.
+Use the map to switch back to an earlier game before editing its proofs. Proofs,
+inventory, hints and unlocks are local to each game. Switching uses one Lean
+session at a time; a game already running elsewhere isn't taken over.
 
 See the [bundled game index](../catalog/README.md) for IDs and sources.
 Use `proofs` for Reintroduction to Proofs and `proofs-verbose` for its Verbose variant.
@@ -115,8 +134,12 @@ or `~/.config/lean4game`.
   edits. If the new server cannot load the game, the previous selection remains.
   Use a separate `--workspace` if two unrelated games share a short name.
 
+The map uses the current game's library and server. A game pinned to another
+server requires an explicit `open GAME --server URL`; browsing cannot redirect
+an existing workspace. Use `lean4game open` to pick from the configured server.
+
 Run `lean4game` in the opened project's terminal to play. If the `zed` command
-is unavailable, open the printed folder and proof in your preferred editor.
+is unavailable, open the library and starting proof in your preferred editor.
 Only open games on servers you trust: live proof checks send unsaved edits.
 
 ## Neovim
@@ -141,6 +164,9 @@ Use `$PREFIX/share/lean4game/nvim` for a custom installation or point to
 ```
 
 Run `:LeanGameOpen` for a picker or `:LeanGameOpen nng4` to play directly.
+From a proof with a running dock, `:LeanGameOpen` or `:LeanGame games` focuses
+the game map. Selecting another game reuses the proof window and terminal,
+keeping unsaved buffers in memory. Without a dock, the plugin uses `vim.ui.select`.
 Opening a registered `.leangame` file also attaches automatically. The plugin
 uses the CLI's workspace and server settings, verifies proof registration,
 and leaves `.lean` files alone. It starts the game LSP and runs `lean4game tui`
@@ -236,7 +262,9 @@ These normal-mode shortcuts are local to proof buffers. Replace `\` with your
 | `\gs` / `\gH` | Show level statement / preview visible hints |
 | `\gi` | Toggle inline goals |
 | `\gd` / `\gt` | Focus or reopen the dock / toggle visibility |
-| `\g1` / `\g2` / `\g3` / `\g4` | Goals / Inventory / Map / Guide without leaving the proof |
+| `\g1` / `\g2` / `\g3` | Goals / Inventory / Map without leaving the proof |
+| `\g4` | Jump to the level guide within Goals |
+| `\gg` | Pick a game |
 | `\gl` | Pick a level in this game |
 | `\gn` / `\gp` | Next / previous level |
 | `\gh` / `\go` / `\ga` | Reveal a hint / toggle outline / pin or clear a snapshot |
@@ -273,7 +301,7 @@ workspace. The launcher also accepts `lean4game focus HelloWorld/01.leangame` an
 
 ### Interactive dock
 
-Click **Goals**, **Inventory**, **Map** or **Guide**, or press `1`–`4`.
+Click **Goals**, **Inventory** or **Map**, or press `1`–`3`. Tab cycles through them.
 Scroll with the wheel or arrow keys. Click a list item or press Enter to
 open it. Esc goes back one step.
 
@@ -291,10 +319,14 @@ open it. Esc goes back one step.
   Outside the proof or without cursor updates, the dock shows the current
   checked state. With older servers or an unavailable trace the outline
   shows grouped source steps instead of individual tactic states.
-- **Guide** contains the level introduction, hints, conclusion and unlocks.
-  Press `h` to open Guide and request a hidden hint for the current **saved**
-  proof step, not the historical tactic under the cursor.
-- **Map** draws paths from prerequisites down to the worlds they unlock.
+
+  The **level guide** sits below the proof on the same page. Scroll down or
+  press `4` to jump to the introduction and visible hints. Press `1` to return
+  to the top. `h` reveals one more hint for the current **saved** proof step,
+  not the historical tactic under the cursor. The conclusion and unlocks appear
+  after you save a completed proof.
+- **Map**: press `g` from any tab or click **‹ Games** on the map to switch games.
+  Within a game, the world map draws paths from prerequisites down to the worlds they unlock.
   Follow a path with `↑` / `↓` or change branches with `←` / `→`. Click a
   world or press Enter to see its levels. `✓` means complete, `◉` active,
   `◇` open and `○` locked. At `╳` the paths cross without joining; follow
@@ -335,6 +367,7 @@ Mouse controls require a terminal that forwards SGR mouse reports.
 
 | Command | Effect |
 | --- | --- |
+| `games` / `game NAME` | List games or switch to another game on this server. |
 | `levels` | Show numbered files, current focus and completed levels. |
 | `focus 2` or `focus HelloWorld/02.leangame` | Change focus without editing. |
 | `inventory` or `inventory rw` | List or search available tactics, definitions and theorems. |
@@ -367,10 +400,10 @@ levels not yet materialized). Errors go to stderr and exit with status 2.
 ## Language server
 
 After running `lean4game open`, configure the LSP client to pass the absolute
-proof workspace root to the installed language server:
+proof library root (recommended for game switching) or an individual game root:
 
 ```sh
-lean4game lsp "$HOME/Lean4GameProofs/testgame"
+lean4game lsp "$HOME/Lean4GameProofs"
 ```
 
 This speaks LSP, not an interactive shell. Configure the client for
@@ -401,7 +434,8 @@ other client disconnects. Do not force-stop the host while playing.
 - `open` records the game and level mapping in `.lean4game/manifest.json`.
   Reopening preserves existing paths and solutions for matching worlds and
   level numbers. Unrelated files are not adopted. Restore a renamed proof to its original path to check it.
-- `~/.lean4game` holds a separate trusted copy and local session sockets. A changed
+- `~/.lean4game` holds a separate trusted copy, the last game ID for each library
+  and local session sockets. A changed
   manifest, moved workspace or lost trust record may require opening a fresh
   directory and copying your own proofs and progress into it. Do not copy a
   manifest from another workspace. Older Docker installs used a separate volume; those trust records do not transfer automatically.

@@ -15,7 +15,7 @@ else
   while IFS= read -r -d '' file; do
     case $file in
       README.md|SECURITY.md|AGENTS.md|doc/*|.github/ISSUE_TEMPLATE/*) ;;
-      cli/Cargo.toml|catalog/aliases.json) checks=true; runtime=true ;;
+      cli/Cargo.toml|catalog/aliases.json|catalog/paths.json) checks=true; runtime=true ;;
       cli/*|tests/*|compose.yaml|LICENSE) checks=true ;;
       games/*|catalog/*|server/scripts/*|deploy/docker/*) runtime=true ;;
       *) checks=true; runtime=true ;;

@@ -39,7 +39,7 @@ async fn proof_state(out: &mut Stdout, doc: &Doc, event: &Value) -> Result<()> {
         params["solved"] = c.result.solved().into();
         params["unsaved"] = c.unsaved.into();
         let (hints, more) = c.hints();
-        params["hints"] = json!(hints);
+        params["hints"] = json!(hints.iter().map(|h| &h.text).collect::<Vec<_>>());
         params["moreHints"] = more.into();
         params["revealed"] = (event["revealed"] == true).into();
         params["statement"] = ["descrFormat", "descrText", "introduction"]
@@ -109,6 +109,14 @@ async fn publish(out: &mut Stdout, doc: &Doc, clear: bool) -> Result<()> {
         }
     }
     lsp::write(out,&json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":doc.uri,"version":doc.version,"diagnostics":diagnostics}})).await
+}
+fn full_change(params: &Value) -> Option<&str> {
+    let change = params["contentChanges"].as_array()?.last()?;
+    if change["range"].is_null() {
+        change["text"].as_str()
+    } else {
+        None
+    }
 }
 fn path(ws: &Workspace, uri: &str) -> Option<String> {
     let url = Url::parse(uri).ok()?;
@@ -224,6 +232,10 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
     });
     let mut out = tokio::io::stdout();
     let mut docs = HashMap::<String, Doc>::new();
+    // Inactive buffers stay entirely local. Their relative paths can be identical
+    // across games, so key them by URI and verify their original pin on return.
+    let mut parked = HashMap::<String, (std::path::PathBuf, Doc)>::new();
+    let mut game_updates = false;
     let mut proof_updates = false;
     let mut snippets = false;
     let mut show = false;
@@ -240,6 +252,33 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
             m=messages.recv()=>if let Some(m)=m{m}else{break},
             event=client.events.recv()=>{
                 let v=event.context("Coordinator disconnected")?;
+                if let Some(id) = v["gameChanged"].as_str() {
+                    finish_dot(&mut out, &mut pending, None).await?;
+                    for (_, mut doc) in docs.drain() {
+                        doc.checked = None;
+                        publish(&mut out, &doc, true).await?;
+                        if proof_updates { proof_state(&mut out, &doc, &v).await?; }
+                        parked.insert(doc.uri.clone(), (ws.pin.clone(), doc));
+                    }
+                    client.changed(ws, id)?;
+                    if game_updates {
+                        let files: Vec<_> = ws.manifest.files.iter().map(|f| &f.path).collect();
+                        lsp::write(&mut out, &json!({"jsonrpc":"2.0", "method":"lean4game/gameChanged",
+                            "params":{"root":ws.root,"files":files}})).await?;
+                    }
+                    let returning: Vec<_> = parked.iter().filter(|(_, (pin,_))| *pin == ws.pin)
+                        .map(|(uri,_)| uri.clone()).collect();
+                    for uri in returning {
+                        let (_, doc) = parked.remove(&uri).unwrap();
+                        if let Some(file) = path(ws, &uri) && ws.read(ws.registered(file.as_ref())?).is_ok() {
+                            client.send(json!({"path":file,"text":doc.text,"version":doc.version,"restore":true})).await?;
+                            docs.insert(file, doc);
+                        }
+                    }
+                    client.send(json!({"retry":true})).await?;
+                    if refresh {refresh_tokens(&mut out, &mut serial).await?;}
+                    continue;
+                }
                 if v["refresh"] == true {
                     finish_dot(&mut out, &mut pending, None).await?;
                     *ws=ws.reload()?;
@@ -289,6 +328,23 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
         let td = &p["textDocument"];
         let uri = td["uri"].as_str().unwrap_or_default();
         let file = path(ws, uri);
+        if file.is_none()
+            && let Some((_, doc)) = parked.get_mut(uri)
+        {
+            if method == "textDocument/didClose" {
+                parked.remove(uri);
+            } else if method == "textDocument/didChange"
+                && let Some(version) = td["version"].as_i64().filter(|&v| v > doc.version)
+                && let Some(text) = full_change(p)
+            {
+                if text.len() > 102400 {
+                    parked.remove(uri);
+                } else {
+                    doc.text = text.into();
+                    doc.version = version;
+                }
+            }
+        }
         let value = match method {
             "initialize" => {
                 let caps = &p["capabilities"];
@@ -309,6 +365,10 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                 if caps["experimental"]["lean4gameSpaceAliases"] == true {
                     response["capabilities"]["experimental"] =
                         json!({"lean4gameSpaceAliases": language::space_aliases()});
+                }
+                game_updates = caps["experimental"]["lean4gameGames"] == true;
+                if game_updates {
+                    response["capabilities"]["experimental"]["lean4gameGames"] = true.into();
                 }
                 proof_updates = caps["experimental"]["lean4gameProof"] == true;
                 if proof_updates {
@@ -344,11 +404,7 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
                     {
                         continue;
                     }
-                    p["contentChanges"]
-                        .as_array()
-                        .and_then(|v| v.last())
-                        .filter(|v| v["range"].is_null())
-                        .and_then(|v| v["text"].as_str())
+                    full_change(p)
                 };
                 let Some(text) = text else { continue };
                 finish_dot(&mut out, &mut pending, None).await?;

@@ -179,6 +179,11 @@ workflow; refresh infrastructure approvals separately before deployment.
    for Mathlib with that extra package. `smoke` checks a real solution for
    level 1 of the specified world. Without one, the test requests an empty
    proof at the first level in sorted filename order and checks the response.
+
+   Optionally add `["from-id", "to-id"]` pairs to `catalog/paths.json` to
+   suggest a route on the game map. These links are bundled with the CLI and
+   never lock games. Both IDs must exist and the graph must be acyclic.
+   Games without links still appear on the map.
 4. Run `catalog/sync.sh` and review the generated `Dockerfile` block and
    `catalog/README.md`. Commit both with the entry and sources. Run
    `catalog/sync.sh --check` to check for drift without editing anything.

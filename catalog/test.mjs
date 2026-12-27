@@ -8,7 +8,7 @@ const read = path => readFileSync(path, 'utf8')
 const root = process.cwd()
 process.chdir('/tmp')
 mkdirSync('catalog')
-for (const file of ['Dockerfile', 'catalog/README.md', 'catalog/aliases.json', 'catalog/manifest.mjs', 'catalog/sync.mjs']) {
+for (const file of ['Dockerfile', 'catalog/README.md', 'catalog/aliases.json', 'catalog/paths.json', 'catalog/manifest.mjs', 'catalog/sync.mjs']) {
   copyFileSync(`${root}/${file}`, file)
 }
 const extra = { id: 'sample', source: 'example/game', revision: '1'.repeat(40), license: 'MIT', dependencies: 'engine' }
@@ -42,6 +42,14 @@ run([...rows, extra], false, false)
 for (const invalid of [{ revision: 'main' }, { dependencies: 'all' }, { smoke: { world: 'Demo', tactics: [] } }]) {
   run(rows.map(game => game === extra ? { ...game, ...invalid } : game), false, false)
 }
+const paths = JSON.parse(read('catalog/paths.json'))
+const link = [games[0].id, 'sample']
+for (const edge of [['sample', 'missing'], ['sample', 'sample'], link, [...link].reverse(), ['sample']]) {
+  writeFileSync('catalog/paths.json', JSON.stringify([...paths, link, edge]))
+  run(rows, true, false)
+}
+writeFileSync('catalog/paths.json', JSON.stringify([...paths, link]))
+run(rows, true, true)
 unlinkSync('games/sample/LICENSE')
 run(rows, false, false)
 console.log('Catalog onboarding and rejection checks passed')

@@ -16,7 +16,7 @@ a successful catalog response does not verify that the sandbox works.
 
 If you installed with the [Docker quick start](../../README.md#play-locally),
 `docker stop lean4game` pauses the local server and `docker start lean4game`
-starts it again without reinstalling. Reopen your game with `lean4game open nng4`.
+starts it again without reinstalling. Run `lean4game open` and press Enter to resume.
 
 `lean4game upgrade` updates the client only. To replace the local server, save
 and close your editor and dock. If `lean4game` is the container the quick start

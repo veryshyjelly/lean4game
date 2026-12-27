@@ -109,7 +109,7 @@ setup() {
     echo 'For this terminal: export PATH="$HOME/.local/bin:$PATH"'
     cli='"$HOME/.local/bin/lean4game"'
   fi
-  echo "Play now: $cli open nng4 --server $server"
+  echo "Play now: $cli open --server $server"
 }
 
 setup "$@" </dev/null

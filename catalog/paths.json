@@ -1,0 +1,17 @@
+[
+  ["nng4", "logic"],
+  ["nng4", "proofs"],
+  ["nng4", "number-theory"],
+  ["logic", "knights"],
+  ["logic", "stg4"],
+  ["proofs", "stg4"],
+  ["proofs", "proofs-verbose"],
+  ["stg4", "verify"],
+  ["stg4", "robo"],
+  ["stg4", "geometry"],
+  ["robo", "analysis"],
+  ["geometry", "linalg"],
+  ["analysis", "vector"],
+  ["linalg", "vector"],
+  ["linalg", "quantum"]
+]

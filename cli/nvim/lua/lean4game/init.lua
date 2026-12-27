@@ -35,8 +35,11 @@ local function workspace(output, cli)
     return warn('Invalid workspace response; update the lean4game CLI')
   end
   local session = sessions[info.root]
-  if not session then
-    session = require('lean4game.session').new(info.root, cli, config)
+  if not session or session.root ~= info.root then
+    session = require('lean4game.session').new(info.root, cli, config, function(next_session, root)
+      -- Keep BufEnter on a parked proof from starting another game LSP.
+      sessions[root] = next_session
+    end)
     sessions[info.root] = session
   end
   session.proofs = {}
@@ -65,6 +68,11 @@ end
 
 function M.open(game)
   if not game or game == '' then
+    local root = vim.fs.dirname(vim.fs.dirname(api.nvim_buf_get_name(0)))
+    local session = sessions[root]
+    if session and session.terminal and api.nvim_buf_get_commands(0, {}).LeanGame then
+      return vim.cmd('LeanGame games')
+    end
     return run({ 'ls', '--json' }, function(output)
       if not output then return end
       local games = vim.json.decode(output)

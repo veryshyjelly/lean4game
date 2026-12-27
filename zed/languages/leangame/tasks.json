@@ -2,6 +2,7 @@
   {"label": "Lean4Game: goals", "command": "lean4game send goals", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: inventory", "command": "lean4game send inventory", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: map", "command": "lean4game send map", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
+  {"label": "Lean4Game: games", "command": "lean4game send games", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: guide", "command": "lean4game send guide", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: pin", "command": "lean4game send pin", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},
   {"label": "Lean4Game: outline", "command": "lean4game send outline", "cwd": "$ZED_DIRNAME", "save": "none", "reveal": "never", "hide": "always"},

@@ -4,6 +4,7 @@
     "space g 1": ["task::Spawn", {"task_name": "Lean4Game: goals"}],
     "space g 2": ["task::Spawn", {"task_name": "Lean4Game: inventory"}],
     "space g 3": ["task::Spawn", {"task_name": "Lean4Game: map"}],
+    "space g g": ["task::Spawn", {"task_name": "Lean4Game: games"}],
     "space g 4": ["task::Spawn", {"task_name": "Lean4Game: guide"}],
     "space g a": ["task::Spawn", {"task_name": "Lean4Game: pin"}],
     "space g o": ["task::Spawn", {"task_name": "Lean4Game: outline"}],
