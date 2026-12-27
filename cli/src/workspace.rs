@@ -254,6 +254,10 @@ impl Workspace {
         );
         Ok(Some(ws))
     }
+    pub fn sibling(&self, id: &str) -> Result<Self> {
+        Self::lookup(self.library(), self.trust(), &self.manifest.server, id)?
+            .context("Game not open")
+    }
     pub fn from_library(dir: &Path, trust: &Path) -> Result<Self> {
         let id =
             Self::last_game(dir, trust).context("No game selected; run lean4game open first")?;

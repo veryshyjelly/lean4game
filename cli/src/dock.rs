@@ -30,7 +30,7 @@ use tokio::{sync::mpsc, time::Instant};
 
 const CHECK_NOTICE_DELAY: Duration = Duration::from_millis(300);
 
-const HELP: &str = "1 Goals   2 Inventory   3 Map   4 Guide\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Guide + reveal a hint\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
+const HELP: &str = "1 Goals   2 Inventory   3 Map   4 Guide\ng       Game map\nTab     Cycle tabs\n↑ ↓     Scroll or select\n← →     Move across map branches\nEnter   Open selection\n/       Search names, statements and docs\nh       Guide + reveal a hint\n[ ]     Previous / next tactic\nP       Pin / clear goal snapshot\no       Toggle proof outline\nn p     Next / previous level\nr       Retry Lean\nEsc     Back\nq       Quit";
 #[derive(Default, PartialEq, Clone, Copy)]
 enum Tab {
     #[default]
@@ -273,7 +273,7 @@ impl Dock {
                     let back = if world_map::order(&ws.manifest).len() > 1 {
                         "‹ Map   "
                     } else {
-                        ""
+                        "‹ Games   "
                     };
                     heading = format!(
                         "{back}{} WORLD  {done}/{}",
@@ -332,9 +332,9 @@ impl Dock {
                         body.width,
                     );
                     heading = if map.focused {
-                        "WORLD MAP · FOCUS"
+                        "‹ Games   WORLD MAP · FOCUS"
                     } else {
-                        "WORLD MAP"
+                        "‹ Games   WORLD MAP"
                     }
                     .into();
                     let bounds = map.bounds(self.selected);
@@ -354,6 +354,13 @@ impl Dock {
                 }
             } else {
                 lines(&mut content, "Cannot read progress", Color::LightRed);
+            }
+            if self.world.is_none() || world_map::order(&ws.manifest).len() == 1 {
+                footer = vec![
+                    ("[g] Games", "games"),
+                    ("[Enter] Open", "select"),
+                    ("[Esc] Back", "back"),
+                ];
             }
         } else if let Some(c) = &self.checked {
             if matches!(self.tab, Tab::Goals | Tab::Guide) {
@@ -504,6 +511,7 @@ impl Dock {
                     Key::Char(']') => "later",
                     Key::Char('2') => "inventory",
                     Key::Char('3') => "map",
+                    Key::Char('g') => "games",
                     Key::Char('?') => "help",
                     Key::Char('n') => "next",
                     Key::Char('p') => "previous",
@@ -536,9 +544,16 @@ impl Dock {
                     _ => "",
                 },
                 Mouse::Down(MouseButton::Left)
-                    if self.world.is_some() && e.row + 1 == self.body.y && e.column < 6 =>
+                    if self.tab == Tab::Map
+                        && !self.help
+                        && e.row + 1 == self.body.y
+                        && e.column < 7 =>
                 {
-                    "back"
+                    if self.footer_hits.iter().any(|(_, cmd)| *cmd == "games") {
+                        "games"
+                    } else {
+                        "back"
+                    }
                 }
                 Mouse::Down(MouseButton::Left)
                     if self.body.contains(Position::new(e.column, e.row)) =>
@@ -849,17 +864,39 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
         }
     });
     let mut state = Dock::default();
+    let mut games: Option<GameMap> = None;
     loop {
         // Wake once for a slow check. A result can repaint immediately at any time.
         let now = Instant::now();
         let notice = state.check_notice_at.filter(|&at| at > now);
-        term.draw(|f| state.draw(f, ws, now))?;
+        term.draw(|f| match &mut games {
+            Some(map) => map.draw(f),
+            None => state.draw(f, ws, now),
+        })?;
         let command = tokio::select! {
             _=tokio::time::sleep_until(notice.unwrap_or(now)), if notice.is_some()=>continue,
             _=state.index.finish(), if state.index.loading()=>{continue;}
-            e=events.recv()=>state.input(e.context("Terminal closed")?).to_string(),
+            e=events.recv()=>{
+                let event = e.context("Terminal closed")?;
+                match &mut games {
+                    Some(map) => map.input(event),
+                    None => state.input(event),
+                }.to_string()
+            },
             e=client.events.recv()=>{let msg=e.context("Coordinator closed")?;
-                if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();continue; }
+                if let Some(id) = msg["gameChanged"].as_str() {
+                    client.changed(ws, id)?;
+                    games = None;
+                    state = Dock::default();
+                    state.active_path = ws.resume_path()?;
+                    state.open_map(ws);
+                    continue;
+                }
+                if msg["refresh"] == true { *ws=ws.reload()?;state=Dock::default();games=None;continue; }
+                if let Some(map) = &mut games && !msg["path"].is_string() && let Some(error) = msg["error"].as_str() {
+                    map.error = error.to_owned();
+                    continue;
+                }
                 if let Some(cmd)=msg["command"].as_str(){cmd.to_owned()}else{
                     let cursor_only = msg.get("checked").is_none() && msg.get("cursor").is_some();
                     state.receive(msg)?;
@@ -870,6 +907,38 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
         };
         if command == "quit" {
             break;
+        }
+        if let Some(map) = &mut games {
+            if let Some(choice) = map.action(&command) {
+                match choice {
+                    None => games = None,
+                    Some(id) if id == ws.manifest.game => {
+                        games = None;
+                        state.open_map(ws);
+                    }
+                    Some(id) => {
+                        if let Err(e) = crate::terminal::switch_game(ws, client, &id).await {
+                            map.error = e.to_string();
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if command == "games" {
+            state.error.clear();
+            match GameMap::load(
+                ws.library(),
+                ws.trust(),
+                &ws.manifest.server,
+                Some(&ws.manifest.game),
+            )
+            .await
+            {
+                Ok(map) => games = Some(map),
+                Err(e) => state.error = e.to_string(),
+            }
+            continue;
         }
         if !command.is_empty()
             && let Err(e) = state.action(&command, ws, client).await
