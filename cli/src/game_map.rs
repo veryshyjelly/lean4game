@@ -90,6 +90,12 @@ impl Game {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Choice {
+    Browse,
+    Cancel,
+    Open(String),
+}
 pub struct GameMap {
     games: Vec<Game>,
     current: Option<String>,
@@ -97,6 +103,7 @@ pub struct GameMap {
     columns: usize,
     top: usize,
     hits: Vec<(Rect, usize)>,
+    buttons: Vec<(Rect, &'static str)>,
     filter: String,
     search: bool,
     pub error: String,
@@ -168,6 +175,7 @@ impl GameMap {
             columns: 1,
             top: 0,
             hits: vec![],
+            buttons: vec![],
             filter: String::new(),
             search: false,
             error: String::new(),
@@ -185,6 +193,7 @@ impl GameMap {
     pub fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
         self.hits.clear();
+        self.buttons.clear();
         if area.width < 12 || area.height < 5 {
             f.render_widget("Resize…", area);
             return;
@@ -275,10 +284,14 @@ impl GameMap {
                 issue.clone()
             } else if compact {
                 format!("{}  {}", game.id, game.score())
-            } else if game.title.is_empty() {
-                game.id.clone()
-            } else {
+            } else if Line::raw(&game.title).width() > width.saturating_sub(2) as usize {
                 game.title.clone()
+            } else if self.current.as_ref() == Some(&game.id) {
+                "Current game · Enter for worlds".to_string()
+            } else if game.done > 0 {
+                format!("{} · {} levels complete", game.id, game.score())
+            } else {
+                String::new()
             };
             f.render_widget(Line::raw(detail).cyan(), info);
         } else {
@@ -288,10 +301,27 @@ impl GameMap {
             Line::raw(clean(&self.error)).light_red()
         } else if self.search || !self.filter.is_empty() {
             Line::raw(format!("/ {}▏", self.filter)).yellow()
-        } else if area.width < 45 {
-            Line::raw("↵ Open  / Find  Esc Back").gray()
         } else {
-            Line::raw("[←↑↓→] Move  [Enter] Open  [/] Find  [Esc] Back").gray()
+            let labels = if area.width >= 48 {
+                ["[Enter] Open", "[/] Find", "[Esc] Back"]
+            } else if area.width >= 29 {
+                ["↵ Open", "/ Find", "Esc Back"]
+            } else {
+                ["Open", "Find", "Back"]
+            };
+            let mut line = Line::default();
+            for (label, command) in labels.into_iter().zip(["select", "search", "back"]) {
+                let x = line.width() as u16;
+                let text = Span::raw(label);
+                self.buttons
+                    .push((Rect::new(x, footer.y, text.width() as u16, 1), command));
+                line.push_span(text);
+                line.push_span(if area.width >= 29 { "   " } else { " " });
+            }
+            if area.width >= 52 {
+                line.push_span("←↑↓→ Move");
+            }
+            line.gray()
         };
         f.render_widget(line, footer);
     }
@@ -343,7 +373,10 @@ impl GameMap {
                         self.selected = *i;
                         "select"
                     } else {
-                        ""
+                        self.buttons
+                            .iter()
+                            .find(|(rect, _)| rect.contains(Position::new(e.column, e.row)))
+                            .map_or("", |(_, cmd)| *cmd)
                     }
                 }
                 _ => "",
@@ -351,10 +384,9 @@ impl GameMap {
             _ => "",
         }
     }
-    // None: keep browsing. Some(None): cancel. Some(Some(id)): confirmed game.
-    pub fn action(&mut self, cmd: &str) -> Option<Option<String>> {
+    pub fn action(&mut self, cmd: &str) -> Choice {
         if cmd.is_empty() {
-            return None;
+            return Choice::Browse;
         }
         self.error.clear();
         let ids = self.indices();
@@ -366,22 +398,25 @@ impl GameMap {
                 self.filter.clear();
                 self.selected = ids.get(self.selected).copied().unwrap_or(0);
             }
-            "back" | "quit" => return Some(None),
+            "back" | "quit" => return Choice::Cancel,
             "left" => self.selected = self.selected.saturating_sub(1),
             "right" => self.selected = (self.selected + 1).min(end),
             "up" => self.selected = self.selected.saturating_sub(self.columns),
             "down" => self.selected = (self.selected + self.columns).min(end),
             "select" => {
-                let game = &self.games[*ids.get(self.selected)?];
+                let Some(&index) = ids.get(self.selected) else {
+                    return Choice::Browse;
+                };
+                let game = &self.games[index];
                 if let Some(issue) = &game.issue {
                     self.error = issue.clone();
                 } else {
-                    return Some(Some(game.id.clone()));
+                    return Choice::Open(game.id.clone());
                 }
             }
             _ => (),
         }
-        None
+        Choice::Browse
     }
 }
 
@@ -407,6 +442,7 @@ mod tests {
             columns: 1,
             current: Some("game-3".into()),
             hits: vec![],
+            buttons: vec![],
             filter: String::new(),
             search: false,
             error: String::new(),
@@ -429,19 +465,28 @@ mod tests {
                     row: cell.y,
                     modifiers: KeyModifiers::NONE,
                 }));
-                assert_eq!(map.action(command), Some(Some(format!("game-{i}"))));
+                assert_eq!(map.action(command), Choice::Open(format!("game-{i}")));
             }
+        }
+        for (rect, action) in map.buttons.clone() {
+            let command = map.input(Event::Mouse(MouseEvent {
+                kind: Mouse::Down(MouseButton::Left),
+                column: rect.x + 1,
+                row: rect.y,
+                modifiers: KeyModifiers::NONE,
+            }));
+            assert_eq!(command, action);
         }
         for c in "/Game 12".chars() {
             let cmd = map.input(Event::Key(KeyEvent::new(Key::Char(c), KeyModifiers::NONE)));
             map.action(cmd);
         }
-        assert_eq!(map.action("select"), Some(Some("game-12".into())));
-        assert_eq!(map.action("back"), None);
+        assert_eq!(map.action("select"), Choice::Open("game-12".into()));
+        assert_eq!(map.action("back"), Choice::Browse);
         assert_eq!(map.selected, 12);
         map.games[12].issue = Some("Unsafe".into());
-        assert_eq!(map.action("select"), None);
+        assert_eq!(map.action("select"), Choice::Browse);
         assert_eq!(map.error, "Unsafe");
-        assert_eq!(map.action("back"), Some(None));
+        assert_eq!(map.action("back"), Choice::Cancel);
     }
 }

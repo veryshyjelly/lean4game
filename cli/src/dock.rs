@@ -2,7 +2,7 @@
 use crate::{
     clean,
     coordinator::Client,
-    game_map::GameMap,
+    game_map::{Choice, GameMap},
     goals::Inspector,
     inventory_search::Search,
     inventory_view,
@@ -57,6 +57,7 @@ struct Dock {
     active_path: String,
     body: Rect,
     footer_hits: Vec<(Rect, &'static str)>,
+    breadcrumb: Option<(Rect, &'static str)>,
     selected: usize,
     scroll: usize,
     error: String,
@@ -137,6 +138,7 @@ impl Dock {
         self.map = None;
         self.tabs.clear();
         self.footer_hits.clear();
+        self.breadcrumb = None;
         if area.height < 5 || area.width < 12 {
             f.render_widget(Paragraph::new("Resize…"), area);
             return;
@@ -249,6 +251,16 @@ impl Dock {
             lines(&mut content, reason, Color::Reset);
             footer = vec![("[r] Retry", "retry"), ("[q] Quit", "quit")];
         } else if self.tab == Tab::Map {
+            let at_top = self.world.is_none() || world_map::order(&ws.manifest).len() == 1;
+            let (back, command) = if at_top {
+                ("‹ Games", "games")
+            } else {
+                ("‹ Map", "back")
+            };
+            self.breadcrumb = Some((
+                Rect::new(head.x, head.y, Line::raw(back).width() as u16, 1),
+                command,
+            ));
             let local = if self.checked.is_none() {
                 ws.progress().ok()
             } else {
@@ -270,13 +282,8 @@ impl Dock {
                     self.selected = self.selected.min(levels.len().saturating_sub(1));
                     let active = self.active_level(ws);
                     let done = levels.iter().filter(|f| progress.done(f)).count();
-                    let back = if world_map::order(&ws.manifest).len() > 1 {
-                        "‹ Map   "
-                    } else {
-                        "‹ Games   "
-                    };
                     heading = format!(
-                        "{back}{} WORLD  {done}/{}",
+                        "{back}   {} WORLD  {done}/{}",
                         world.to_uppercase(),
                         levels.len()
                     );
@@ -331,12 +338,8 @@ impl Dock {
                         self.selected,
                         body.width,
                     );
-                    heading = if map.focused {
-                        "‹ Games   WORLD MAP · FOCUS"
-                    } else {
-                        "‹ Games   WORLD MAP"
-                    }
-                    .into();
+                    let mode = if map.focused { " · FOCUS" } else { "" };
+                    heading = format!("{back}   WORLD MAP{mode} · {}", ws.manifest.game);
                     let bounds = map.bounds(self.selected);
                     pick = Some((bounds.y as usize, bounds.height as usize));
                     if body.width >= 40 {
@@ -346,16 +349,11 @@ impl Dock {
                     }
                     content = std::mem::take(&mut map.lines);
                     self.map = Some(map);
-                    footer = vec![
-                        ("[←↑↓→] Move", ""),
-                        ("[Enter] Open", "select"),
-                        ("[Esc] Back", "back"),
-                    ];
                 }
             } else {
                 lines(&mut content, "Cannot read progress", Color::LightRed);
             }
-            if self.world.is_none() || world_map::order(&ws.manifest).len() == 1 {
+            if at_top {
                 footer = vec![
                     ("[g] Games", "games"),
                     ("[Enter] Open", "select"),
@@ -544,16 +542,11 @@ impl Dock {
                     _ => "",
                 },
                 Mouse::Down(MouseButton::Left)
-                    if self.tab == Tab::Map
-                        && !self.help
-                        && e.row + 1 == self.body.y
-                        && e.column < 7 =>
+                    if self
+                        .breadcrumb
+                        .is_some_and(|(rect, _)| rect.contains(Position::new(e.column, e.row))) =>
                 {
-                    if self.footer_hits.iter().any(|(_, cmd)| *cmd == "games") {
-                        "games"
-                    } else {
-                        "back"
-                    }
+                    self.breadcrumb.unwrap().1
                 }
                 Mouse::Down(MouseButton::Left)
                     if self.body.contains(Position::new(e.column, e.row)) =>
@@ -833,12 +826,13 @@ pub async fn pick(
     loop {
         term.draw(|f| map.draw(f))?;
         let command = map.input(event::read()?);
-        if let Some(choice) = map.action(command) {
-            let Some(id) = choice else { return Ok(None) };
-            match Workspace::open_mapped(library, trust, server, &id).await {
+        match map.action(command) {
+            Choice::Browse => (),
+            Choice::Cancel => return Ok(None),
+            Choice::Open(id) => match Workspace::open_mapped(library, trust, server, &id).await {
                 Ok(selection) => return Ok(Some(selection)),
                 Err(e) => map.error = e.to_string(),
-            }
+            },
         }
     }
 }
@@ -909,17 +903,16 @@ pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {
             break;
         }
         if let Some(map) = &mut games {
-            if let Some(choice) = map.action(&command) {
-                match choice {
-                    None => games = None,
-                    Some(id) if id == ws.manifest.game => {
-                        games = None;
-                        state.open_map(ws);
-                    }
-                    Some(id) => {
-                        if let Err(e) = crate::terminal::switch_game(ws, client, &id).await {
-                            map.error = e.to_string();
-                        }
+            match map.action(&command) {
+                Choice::Browse => (),
+                Choice::Cancel => games = None,
+                Choice::Open(id) if id == ws.manifest.game => {
+                    games = None;
+                    state.open_map(ws);
+                }
+                Choice::Open(id) => {
+                    if let Err(e) = crate::terminal::switch_game(ws, client, &id).await {
+                        map.error = e.to_string();
                     }
                 }
             }
