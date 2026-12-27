@@ -69,6 +69,9 @@ struct Dock {
     hits: Vec<Option<usize>>,
     tabs: Vec<(u16, Tab)>,
 }
+fn divider(width: u16) -> Line<'static> {
+    Line::styled("┄".repeat(width as usize), Color::DarkGray)
+}
 fn lines(out: &mut Vec<Line<'static>>, s: &str, color: Color) {
     out.extend(clean(s).lines().map(|s| Line::styled(s.to_owned(), color)));
 }
@@ -230,10 +233,7 @@ impl Dock {
         .areas(area);
         self.body = body;
         f.render_widget(Paragraph::new(context).wrap(wrap), pinned);
-        f.render_widget(
-            Line::styled("┄".repeat(area.width as usize), Color::DarkGray),
-            rule,
-        );
+        f.render_widget(divider(rule.width), rule);
         let mut names = vec![];
         let mut x = 0;
         for (tab, label) in
@@ -394,7 +394,7 @@ impl Dock {
                 let jump = self.jump.take();
                 if !guide.lines.is_empty() && !(checking && c.result.solved()) {
                     if !content.is_empty() {
-                        content.push(Line::default());
+                        content.push(divider(body.width));
                     }
                     let start = content.len();
                     content.extend(guide.lines.iter().cloned());
@@ -1072,6 +1072,7 @@ mod tests {
             assert_eq!(click(&mut dock, end, 0), "");
             let goals = screen.find("⊢ x = 𝕏").unwrap();
             let guide = screen.find("LEVEL GUIDE").unwrap();
+            assert!(screen[..guide].ends_with(&"┄".repeat(width as usize)));
             assert!(goals < guide && guide < screen.find("try rw").unwrap());
             assert!(!screen.contains("secret"));
         }
@@ -1116,6 +1117,7 @@ mod tests {
         c.data = json!({"introduction":"  ","conclusion":"Done now", "tactics":[{"name":"rw","new":true}]});
         let mut saved = json!({"path":c.file.path,"checked":c});
         let preview = render(&ws, &mut dock, 50, 20);
+        assert_eq!(preview.matches('┄').count(), 50); // Only the title divider.
         for hidden in ["LEVEL GUIDE", "No guidance", "Done now", "UNLOCKED"] {
             assert!(!preview.contains(hidden));
         }
