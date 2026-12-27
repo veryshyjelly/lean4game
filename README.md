@@ -33,30 +33,25 @@ Already have a server? [Install just the client](#standalone-client-from-source)
 
 ### Solve your first level
 
-**Neovim:** open the game and its dock without changing your config:
+Start on the **game map**. Choose your editor:
 
 ```sh
-lean4game open nng4 --editor nvim
+lean4game open --editor nvim  # Neovim with the dock, no config needed
+lean4game open                # Zed
 ```
 
-To open games from an existing Neovim session, [enable the bundled plugin](cli/README.md#neovim)
-and run `:LeanGameOpen nng4`.
+Use the arrows and **Enter**, click a tile, or press **/** to search. For a
+first proof, choose **Natural Number Game** (`nng4`). Next time, the map
+highlights your last game. Press **g** in the dock to change games without
+leaving your editor.
 
-**[Zed](https://zed.dev/download):** on macOS, run **zed: install cli** in the
-command palette first. Then open the game:
+**Neovim:** In an existing session, [enable the bundled plugin](cli/README.md#neovim)
+and run `:LeanGameOpen`.
 
-```sh
-lean4game open nng4
-```
-
-This opens the Natural Number Game in Zed. If the `zed` command isn't on PATH,
-open the printed **Workspace** folder and **Proof** file manually. Zed should
-show **LeanGame** for `.leangame` files. Open a terminal inside that folder
-(Zed’s right dock works well) and run:
-
-```sh
-lean4game
-```
+**[Zed](https://zed.dev/download):** On macOS, run **zed: install cli** in the
+command palette first. The launcher opens the proof library and starting file.
+If `zed` isn't on PATH, open the library (`~/Lean4GameProofs` by default)
+and the printed proof manually. In Zed’s terminal, run `lean4game` for the dock.
 
 On **Tutorial, level 1**, type `rfl` below the commented question and save.
 Watch the terminal confirm completion, then press **n** for the next level.
@@ -71,7 +66,7 @@ saving records progress. By default that server is `http://127.0.0.1:8000`.
 ### Resume and upgrade
 
 ```sh
-lean4game open nng4          # resume your game
+lean4game open               # pick a game or press Enter to resume
 lean4game doctor             # check your setup and server
 lean4game upgrade --check    # see whether an update is available
 lean4game upgrade            # update the CLI, language server and Neovim plugin
@@ -102,7 +97,7 @@ sends it your proof as you type, including unsaved edits.
 ```sh
 lean4game config --server https://your-server
 lean4game doctor
-lean4game open nng4 --editor nvim   # omit --editor nvim for Zed
+lean4game open --editor nvim   # omit --editor nvim for Zed
 ```
 
 ### Manual installation
@@ -156,7 +151,7 @@ only. It never submits proofs or changes settings.
   retain saved settings. To use a different port, change only the first `8000`
   in the port mapping and configure that port on the CLI.
 - **No editor diagnostics:** check `command -v lean4game` inside Zed, restart
-  Zed and open the generated game folder, not a single file or its parent.
+  Zed and reopen the proof library with `lean4game open`, not a single file.
 - **`ls` works but checks fail:** look for Bubblewrap errors in `docker logs lean4game`.
   The Docker host needs unprivileged user namespaces and a policy allowing
   mounts inside them. Some Linux distributions block these with AppArmor.

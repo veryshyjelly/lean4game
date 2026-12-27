@@ -1,6 +1,6 @@
 # Lean4Game for Zed
 
-Open a generated **proof folder**, not this repository. Only `.leangame` files
+Open your **proof library** with `lean4game open`, not this repository. Only `.leangame` files
 use the LeanGame language. The extension supplies lexical highlighting and
 starts the [companion](../cli/README.md) over stdio. Lean runs on the
 game server. **Unsaved edits to registered proof files are sent there.**
@@ -31,7 +31,7 @@ kit=$(mktemp -d)
 docker cp lean4game:/opt/lean4game/. "$kit/"
 sh "$kit/install.sh" --zed
 export PATH="$HOME/.local/bin:$PATH"
-lean4game open nng4
+lean4game open
 ```
 
 The installer includes the CLI, WASM language adapter, grammar and queries.
@@ -40,11 +40,11 @@ marketplace install. See [upgrade paths](../README.md#resume-and-upgrade).
 
 ## Play and check the installation
 
-1. Open the printed game folder and starting proof. Check that the status bar
+1. Choose Natural Number Game (`nng4`) on the game map. The launcher opens the
+   whole library and the starting proof. Check that the status bar
    says **LeanGame**. A normal `.lean` file should keep its own language server.
 2. In Zed settings set **Terminal → Dock** to **Right** (`"terminal": {"dock":
-   "right"}`). Open the terminal there. Run `lean4game` from the proof folder
-   or a world subfolder. The terminal shows
+   "right"}`). Open the terminal there. Run `lean4game` at the library root. The terminal shows
    goals, inventory, map and guide; the editor shows the proof.
 3. In NNG Tutorial level 1 try an invalid tactic to see diagnostics. Replace
    it with `rfl` below the question. Check the preview, then save to complete.
@@ -52,12 +52,16 @@ marketplace install. See [upgrade paths](../README.md#resume-and-upgrade).
    dock returns to Goals. Use **Map** to revisit level 1 and verify the saved
    proof remains. If automatic opening is unavailable, open the level file manually.
    You can hide the project panel with Zed’s **Toggle Project Panel** action.
-5. Switching tabs alone is not an LSP edit. For explicit focus, use the **Map** tab
+5. Press `g` in the dock or click **‹ Games** on the Map tab to change games.
+   Keep the library (`~/Lean4GameProofs` by default) open as one worktree so
+   Zed can show sibling game files. Older single-game folders still work for
+   that game. Return to another game via the map, not just its tab.
+6. Switching tabs alone is not an LSP edit. For explicit focus, use the **Map** tab
    in the dock, or run a Zed task with the command below. `$ZED_FILE` and
    `$ZED_WORKTREE_ROOT` are Zed **task** variables, not ordinary shell variables.
 
 ```sh
-cd "$ZED_WORKTREE_ROOT" && lean4game focus "${ZED_FILE#"$ZED_WORKTREE_ROOT"/}"
+cd "$ZED_WORKTREE_ROOT" && lean4game focus "$ZED_FILE"
 ```
 
 The first client hosts the coordinator until the last client leaves. Close
@@ -115,7 +119,7 @@ The shortcuts only apply in normal mode in `.leangame` editors. For example:
 ```
 
 After `Space g`, press `1` / `2` / `3` / `4` for Goals / Inventory / Map / Guide,
-`a` to pin, `o` for the outline, `t` to cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
+`g` for the game map, `a` to pin, `o` for the outline, `t` to cycle, `n` / `p` for next / previous, `i` for a hint, `r` to retry, or `0`
 for help. Use `h j k l` after the same prefix to move, `Enter` to select,
 and `b` to go back. These tasks neither save edits nor focus the terminal.
 They target the dock's current level in the workspace containing the file.
