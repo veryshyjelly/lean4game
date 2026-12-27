@@ -5,6 +5,7 @@ mod doctor;
 mod editor;
 mod game_map;
 mod goals;
+mod graph;
 mod highlighting;
 mod inventory_search;
 mod inventory_view;

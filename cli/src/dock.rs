@@ -4,13 +4,14 @@ use crate::{
     coordinator::Client,
     game_map::{Choice, GameMap},
     goals::Inspector,
+    graph::Map,
     inventory_search::Search,
     inventory_view,
     player::Checked,
     prose::{self, title},
     terminal::{inventory, neighbor},
     workspace::{Level, Workspace},
-    world_map::{self, Map},
+    world_map,
 };
 use anyhow::{Context, Result};
 use crossterm::{
