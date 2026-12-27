@@ -152,17 +152,19 @@ async fn command(
     }
     Ok(())
 }
+pub fn interactive() -> bool {
+    use std::io::IsTerminal;
+    std::io::stdin().is_terminal()
+        && std::io::stdout().is_terminal()
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+}
 pub async fn run(ws: &mut Workspace, client: &mut Client, file: Option<&Path>) -> Result<()> {
     if let Some(path) = file {
         client
             .send(json!({"focus":ws.registered(path)?.path}))
             .await?;
     }
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal()
-        && std::io::stdout().is_terminal()
-        && std::env::var("TERM").as_deref() != Ok("dumb")
-    {
+    if interactive() {
         return crate::dock::run(ws, client).await;
     }
     let mut lines = BufReader::new(tokio::io::stdin()).lines();

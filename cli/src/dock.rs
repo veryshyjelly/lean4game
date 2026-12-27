@@ -2,6 +2,7 @@
 use crate::{
     clean,
     coordinator::Client,
+    game_map::GameMap,
     goals::Inspector,
     inventory_search::Search,
     inventory_view,
@@ -24,7 +25,7 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 use serde_json::{Value, json};
-use std::{io::stdout, time::Duration};
+use std::{io::stdout, path::Path, time::Duration};
 use tokio::{sync::mpsc, time::Instant};
 
 const CHECK_NOTICE_DELAY: Duration = Duration::from_millis(300);
@@ -797,6 +798,33 @@ impl Drop for Restore {
     fn drop(&mut self) {
         let _ = execute!(stdout(), DisableMouseCapture);
         let _ = ratatui::try_restore();
+    }
+}
+// A launcher owns stdin only until the user picks a game. Poll synchronously
+// so a background reader cannot steal the first keystroke from Neovim or the dock.
+pub async fn pick(
+    library: &Path,
+    trust: &Path,
+    server: &str,
+) -> Result<Option<(Workspace, String)>> {
+    anyhow::ensure!(
+        crate::terminal::interactive(),
+        "Game map needs a terminal; use lean4game ls or lean4game open GAME"
+    );
+    let mut map = GameMap::load(library, trust, server, None).await?;
+    let mut term = ratatui::try_init()?;
+    let _restore = Restore;
+    execute!(stdout(), EnableMouseCapture)?;
+    loop {
+        term.draw(|f| map.draw(f))?;
+        let command = map.input(event::read()?);
+        if let Some(choice) = map.action(command) {
+            let Some(id) = choice else { return Ok(None) };
+            match Workspace::open_mapped(library, trust, server, &id).await {
+                Ok(selection) => return Ok(Some(selection)),
+                Err(e) => map.error = e.to_string(),
+            }
+        }
     }
 }
 pub async fn run(ws: &mut Workspace, client: &mut Client) -> Result<()> {

@@ -17,7 +17,11 @@ use std::{
 
 impl Workspace {
     pub fn find(trust: &Path) -> Result<Self> {
-        Self::current(trust)?.context("Not inside a trusted workspace")
+        match Self::current(trust)? {
+            Some(ws) => Ok(ws),
+            None => Self::from_library(&std::env::current_dir()?, trust)
+                .context("Not inside a trusted workspace"),
+        }
     }
     pub fn current(trust: &Path) -> Result<Option<Self>> {
         let cwd = std::env::current_dir()?;

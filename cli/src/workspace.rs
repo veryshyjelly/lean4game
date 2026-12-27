@@ -217,6 +217,61 @@ impl Workspace {
             pin,
         })
     }
+    // Library navigation stores only a game ID, outside the checkout. A remembered
+    // choice is not authority: reload the sibling and verify its pin every time.
+    pub fn last_game(dir: &Path, trust: &Path) -> Option<String> {
+        let key = pin(&dir.canonicalize().ok()?, trust)
+            .ok()?
+            .with_extension("lastgame");
+        let id = fs::read_to_string(key).ok()?;
+        game_id(&id).ok().map(str::to_owned)
+    }
+    pub fn remember(&self) -> Result<()> {
+        let key = pin(self.library(), self.trust())?.with_extension("lastgame");
+        atomic(&key, &self.manifest.game)
+    }
+    pub fn library(&self) -> &Path {
+        self.root.parent().expect("game directory")
+    }
+    pub fn trust(&self) -> &Path {
+        self.pin.parent().expect("trust directory")
+    }
+    // Read-only lookup for the map. Never change another workspace's endpoint
+    // (or forward unsaved buffers to it) as a side effect of browsing.
+    pub fn lookup(dir: &Path, trust: &Path, server: &str, id: &str) -> Result<Option<Self>> {
+        let root = library_folder(dir, id)?;
+        if !has_manifest(&root)? {
+            return Ok(None);
+        }
+        let ws = Self::load(&root, trust)?;
+        ensure!(
+            ws.manifest.game == id,
+            "This workspace belongs to another game"
+        );
+        ensure!(
+            server_root(&ws.manifest.server)? == server_root(server)?,
+            "Different server; use open {id} explicitly"
+        );
+        Ok(Some(ws))
+    }
+    pub fn from_library(dir: &Path, trust: &Path) -> Result<Self> {
+        let id =
+            Self::last_game(dir, trust).context("No game selected; run lean4game open first")?;
+        let ws = Self::load(&library_folder(dir, &id)?, trust)?;
+        ensure!(ws.manifest.game == id, "Unexpected game in library");
+        Ok(ws)
+    }
+    pub fn at_root(dir: &Path, trust: &Path) -> Result<Self> {
+        if has_manifest(dir)? {
+            Self::load(dir, trust)
+        } else {
+            Self::from_library(dir, trust)
+        }
+    }
+    pub fn resume_path(&self) -> Result<String> {
+        let last = fs::read_to_string(self.pin.with_extension("sock.last")).unwrap_or_default();
+        Ok(self.progress()?.resume(&self.manifest, &last)?.path.clone())
+    }
     pub fn reload(&self) -> Result<Self> {
         let next = Self::load(
             &self.root,
@@ -229,6 +284,23 @@ impl Workspace {
         Ok(next)
     }
     pub async fn open(dir: &Path, trust: &Path, server: &str, id: &str) -> Result<(Self, String)> {
+        Self::prepare(dir, trust, server, id, true).await
+    }
+    pub async fn open_mapped(
+        dir: &Path,
+        trust: &Path,
+        server: &str,
+        id: &str,
+    ) -> Result<(Self, String)> {
+        Self::prepare(dir, trust, server, id, false).await
+    }
+    async fn prepare(
+        dir: &Path,
+        trust: &Path,
+        server: &str,
+        id: &str,
+        allow_reroute: bool,
+    ) -> Result<(Self, String)> {
         let server = server_root(server)?;
         let game = game_id(id)?.to_string();
         let root = library_folder(dir, &game)?;
@@ -238,6 +310,10 @@ impl Workspace {
         if has_manifest(&root)? {
             let prev = Self::load(&root, trust)?.manifest;
             ensure!(prev.game == game, "This workspace belongs to another game");
+            ensure!(
+                allow_reroute || server_root(&prev.server)? == server,
+                "Different server; use open {game} explicitly"
+            );
             for f in prev.files {
                 registered.insert((f.world, f.level), f.path);
             }
@@ -282,10 +358,9 @@ impl Workspace {
             "No starting world"
         );
         mkdir(&ws.root.join(".lean4game"))?;
-        let last = fs::read_to_string(ws.pin.with_extension("sock.last")).unwrap_or_default();
-        let first = ws.progress()?.resume(&ws.manifest, &last)?;
-        ws.materialize(first, &api).await?;
-        let path = first.path.clone();
+        let path = ws.resume_path()?;
+        ws.materialize(ws.registered(Path::new(&path))?, &api)
+            .await?;
         let raw = serde_json::to_string_pretty(&ws.manifest)? + "\n";
         mkdir(trust)?;
         atomic(&ws.pin, &raw)?;
