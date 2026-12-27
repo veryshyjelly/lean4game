@@ -13,6 +13,28 @@ for (const id of ids) {
   }
 }
 
+// Learning paths are optional, not dependencies. A new game can stand alone.
+const routes = new Map(ids.map(id => [id, new Set()]))
+const paths = JSON.parse(read('catalog/paths.json'))
+assert(Array.isArray(paths), 'Expected a list of suggested game paths')
+for (const edge of paths) {
+  assert(Array.isArray(edge) && edge.length === 2, 'Expected a pair of game IDs')
+  const [from, to] = edge
+  assert(routes.has(from) && routes.has(to), `Unknown game in path ${from} → ${to}`)
+  assert(!routes.get(from).has(to), `Repeated path ${from} → ${to}`)
+  routes.get(from).add(to)
+}
+const visiting = new Set(), visited = new Set()
+function visit(id) {
+  if (visited.has(id)) return
+  assert(!visiting.has(id), `Cycle in suggested paths at ${id}`)
+  visiting.add(id)
+  for (const child of routes.get(id)) visit(child)
+  visiting.delete(id)
+  visited.add(id)
+}
+ids.forEach(visit)
+
 // Keep each game's slot stable when another ID is inserted alphabetically.
 const stages = ids.map(id => {
   const slot = 'ab'[createHash('sha256').update(id).digest().readUInt32BE() % 2]

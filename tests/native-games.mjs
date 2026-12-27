@@ -1,5 +1,5 @@
-// Two catalog entries with identical relative proof paths, backed by the real
-// single-slot fixture. Record which game receives each submitted revision.
+// Exercise a real fork (nng4 → logic, proofs) with identical relative proof paths
+// backed by the single-slot fixture. Record which game receives each revision.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -14,9 +14,9 @@ const calls = []
 let active
 let failFirstLevel = true
 const relay = createServer(async (req, res) => {
-  if (req.url === '/api/games') return res.end(JSON.stringify(['second', 'testgame', 'unavailable']))
+  if (req.url === '/api/games') return res.end(JSON.stringify(['nng4', 'logic', 'proofs', 'unavailable']))
   if (req.url.includes('/unavailable/')) { res.writeHead(503).end(); return }
-  if (failFirstLevel && req.url.startsWith('/api/data/second/level/')) {
+  if (failFirstLevel && req.url.startsWith('/api/data/nng4/level/')) {
     failFirstLevel = false
     res.writeHead(502).end()
     return
@@ -26,7 +26,7 @@ const relay = createServer(async (req, res) => {
   const body = chunks.length ? Buffer.concat(chunks) : undefined
   if (req.url.includes('/start/')) active = req.url.split('/').pop()
   calls.push([active, req.url, body ? JSON.parse(body) : {}])
-  const response = await fetch('http://127.0.0.1:8000' + req.url.replace('/second', '/testgame'), {
+  const response = await fetch('http://127.0.0.1:8000' + req.url.replace(/\/(nng4|logic|proofs)\b/, '/testgame'), {
     method: req.method, body, headers: { 'Content-Type': 'application/json' },
   })
   res.writeHead(response.status, { 'Content-Type': 'application/json' })
@@ -63,7 +63,7 @@ async function terminal(command, test) {
 try {
   await run('lean4game', ['config', '--server', server, '--workspace', root])
   await terminal('lean4game', async (expect, send) => {
-    await expect('GAME MAP')
+    await expect('┴') // the two children share one parent
     send('q')
   })
   assert.ok(!existsSync(root) && !existsSync(join(home, '.lean4game')))
@@ -71,16 +71,16 @@ try {
   writeFileSync(join(home, 'zed'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/editor-args"\n', { mode: 0o755 })
   await terminal('lean4game open', async (expect, send) => {
     await expect('1 world · 0/2')
-    send('/testgame\r')
+    send('/logic\r')
   })
-  const proof = join(root, 'testgame/HelloWorld/01_proof_api_fixture.leangame')
+  const proof = join(root, 'logic/HelloWorld/01_proof_api_fixture.leangame')
   assert.deepEqual(readFileSync(join(home, 'editor-args'), 'utf8').trim().split('\n'), [root, proof])
-  assert.ok(!existsSync(join(root, 'second')))
+  assert.ok(!existsSync(join(root, 'nng4')))
   assert.ok(!calls.some(([, route]) => route.includes('/lean/')))
   writeFileSync(proof, 'rw [g]\nrw [h]\n')
   await terminal('lean4game', async (expect, send) => {
     await expect('GAME MAP')
-    send('\r') // last game, not first alphabetically
+    send('\r') // last game, not the root of the graph
     await expect('Completed')
     send('3')
     await expect('‹ Games')
@@ -89,17 +89,17 @@ try {
     send('/unavailable\r')
     await expect('503')
     send('\x1b')
-    await expect('second')
-    send('/second\r')
+    await expect('nng4')
+    send('/nng4\r')
     await expect('502')
-    assert.ok(!existsSync(join(root, 'second/.lean4game')))
+    assert.ok(!existsSync(join(root, 'nng4/.lean4game')))
     send('\r') // retry the same selection after the temporary failure
     await expect('WORLD')
     send('1')
     await expect('⊢ x + x = y')
     send('g')
-    await expect('GAME MAP')
-    send('/testgame\r')
+    await expect('1/2')
+    send('\x1b[<0;16;6M\x1b[<0;16;6m') // click the saved score under logic
     await expect('WORLD')
     send('1')
     await expect('Completed')
@@ -107,9 +107,9 @@ try {
   })
   assert.equal(readFileSync(proof, 'utf8'), 'rw [g]\nrw [h]\n')
   const saved = id => JSON.parse(readFileSync(join(root, id, '.lean4game/progress.json'))).data.HelloWorld[1]
-  assert.equal(saved('testgame').completed, true)
-  assert.equal(saved('second').completed, false)
-  assert.deepEqual(calls.filter(([, p]) => p.includes('/start/')).map(([game]) => game), ['testgame', 'second', 'testgame'])
+  assert.equal(saved('logic').completed, true)
+  assert.equal(saved('nng4').completed, false)
+  assert.deepEqual(calls.filter(([, p]) => p.includes('/start/')).map(([game]) => game), ['logic', 'nng4', 'logic'])
   console.log('Game map launch, cancel, Zed worktree, resume, failed selection and one-slot round trip passed')
   env.L4G_LIBRARY = join(home, 'Neovim #2')
   await run('lean4game', ['config', '--workspace', env.L4G_LIBRARY])
@@ -117,7 +117,7 @@ try {
     '--cmd', 'set runtimepath^=/app/lean4game.nvim',
     '--cmd', 'autocmd VimEnter * ++once luafile /app/tests/native-nvim-games.lua'])
   const checks = calls.filter(([, p]) => p.endsWith('/check'))
-  assert.ok(checks.some(([game, , data]) => game === 'second' && data.tactics.length === 1))
-  assert.ok(checks.every(([game, , data]) => game !== 'second' || data.tactics.length <= 1))
-  assert.ok(checks.every(([game, , data]) => game !== 'testgame' || data.tactics.length !== 1))
+  assert.ok(checks.some(([game, , data]) => game === 'nng4' && data.tactics.length === 1))
+  assert.ok(checks.every(([game, , data]) => game !== 'nng4' || data.tactics.length <= 1))
+  assert.ok(checks.every(([game, , data]) => game !== 'logic' || data.tactics.length !== 1))
 } finally { relay.close() }

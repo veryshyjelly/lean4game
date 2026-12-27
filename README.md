@@ -40,10 +40,10 @@ lean4game open --editor nvim  # Neovim with the dock, no config needed
 lean4game open                # Zed
 ```
 
-Use the arrows and **Enter**, click a tile, or press **/** to search. For a
-first proof, choose **Natural Number Game** (`nng4`). Next time, the map
-highlights your last game. Press **g** in the dock to change games without
-leaving your editor.
+The paths suggest games to try next. You can start anywhere. Use the arrows
+and **Enter**, click a game, or press **/** to search. For a first proof, choose
+**Natural Number Game** (`nng4`). Next time, the map highlights your last game.
+Press **g** in the dock to change games without leaving your editor.
 
 **Neovim:** In an existing session, [enable the bundled plugin](cli/README.md#neovim)
 and run `:LeanGameOpen`.

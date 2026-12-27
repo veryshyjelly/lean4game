@@ -35,7 +35,7 @@ pub fn order<'a>(ids: Vec<&'a str>, edges: &[(&'a str, &'a str)]) -> Vec<&'a str
 }
 
 pub struct Node<'a> {
-    pub name: &'a str,
+    name: &'a str,
     score: String,
     marker: String,
     style: Style,
@@ -46,6 +46,7 @@ pub struct Map {
     pub lines: Vec<Line<'static>>,
     pub focused: bool,
     hits: Vec<(usize, Rect)>,
+    paths: Vec<(usize, usize)>,
 }
 impl Map {
     // Use the same wrapped row heights for the fallback list and its mouse hits.
@@ -111,7 +112,20 @@ impl Map {
                 "up" => r.y < at.y,
                 _ => r.y > at.y,
             })
-            .min_by_key(|(_, r)| (r.y.abs_diff(at.y), center(*r).abs_diff(center(at))))
+            // A nearby node may belong to a different branch. Prefer actual
+            // edges vertically, then fall back to the nearest row at a leaf.
+            .min_by_key(|(id, r)| {
+                let connected = match key {
+                    "up" => self.paths.contains(&(*id, i)),
+                    "down" => self.paths.contains(&(i, *id)),
+                    _ => false,
+                };
+                (
+                    !connected,
+                    r.y.abs_diff(at.y),
+                    center(*r).abs_diff(center(at)),
+                )
+            })
             .map_or(i, |(id, _)| *id)
     }
 }
@@ -255,6 +269,7 @@ fn diagram(
         }
         layers[rank].push(i);
         for p in parents {
+            map.paths.push((p, i));
             if ranks[&p] + 1 == rank {
                 links[rank].push((p, i));
             } else {

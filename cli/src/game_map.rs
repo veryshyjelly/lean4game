@@ -1,6 +1,12 @@
 //! One game picker for the launcher and the dock. Loading the map must not open a
 //! workspace, start Lean, create files, or change any game's trusted endpoint.
-use crate::{api::Api, clean, prose, workspace::Workspace};
+use crate::{
+    api::Api,
+    clean,
+    graph::{self, Map, Node},
+    prose,
+    workspace::Workspace,
+};
 use anyhow::{Context, Result, ensure};
 use crossterm::event::{
     Event, KeyCode as Key, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind as Mouse,
@@ -8,7 +14,7 @@ use crossterm::event::{
 use lean4game_core::game_id;
 use ratatui::{
     prelude::*,
-    widgets::{Block, Borders, Paragraph},
+    widgets::{Paragraph, Wrap},
 };
 use serde::Deserialize;
 use std::{
@@ -78,12 +84,28 @@ impl Game {
         game.issue = result.err().map(|e| clean(&e.to_string()));
         game
     }
+    fn node(&self, current: Option<&str>, selected: bool) -> Node<'_> {
+        let (mark, color) = if self.issue.is_some() {
+            ("!", Color::LightRed)
+        } else if current == Some(&self.id) {
+            ("◉", Color::Cyan)
+        } else if self.total > 0 && self.done == self.total {
+            ("✓", Color::Green)
+        } else if self.done > 0 {
+            ("◐", Color::Yellow)
+        } else {
+            ("◇", Color::LightBlue)
+        };
+        let progress = if self.total == 0 || self.issue.is_some() {
+            "—".into()
+        } else {
+            format!("{}/{}", self.done, self.total)
+        };
+        Node::new(&self.id, progress, mark, color, selected)
+    }
     fn score(&self) -> String {
-        if self.issue.is_some() {
-            return "! Check workspace".into();
-        }
         if self.total == 0 {
-            return "".into();
+            return "Progress unavailable".into();
         }
         let noun = if self.worlds == 1 { "world" } else { "worlds" };
         format!("{} {noun} · {}/{}", self.worlds, self.done, self.total)
@@ -100,9 +122,11 @@ pub struct GameMap {
     games: Vec<Game>,
     current: Option<String>,
     selected: usize,
-    columns: usize,
-    top: usize,
-    hits: Vec<(Rect, usize)>,
+    paths: Vec<(&'static str, &'static str)>,
+    connected: usize,
+    map: Map,
+    body: Rect,
+    top: u16,
     buttons: Vec<(Rect, &'static str)>,
     filter: String,
     search: bool,
@@ -164,22 +188,39 @@ impl GameMap {
         let last = current
             .map(str::to_owned)
             .or_else(|| Workspace::last_game(library, trust));
+        Ok(Self::new(games, current, last.as_deref()))
+    }
+    fn new(mut games: Vec<Game>, current: Option<&str>, last: Option<&str>) -> Self {
+        // Paths are suggestions between installed games, never unlock conditions.
+        // Keep unconnected or server-specific games after the routed part so a
+        // growing catalog cannot force the entire diagram into focus mode.
+        let mut paths: Vec<(&str, &str)> =
+            serde_json::from_str(include_str!("../../catalog/paths.json"))
+                .expect("bundled game paths");
+        let installed: BTreeSet<_> = games.iter().map(|g| g.id.as_str()).collect();
+        paths.retain(|(a, b)| installed.contains(a) && installed.contains(b));
+        let linked: BTreeSet<_> = paths.iter().flat_map(|&(a, b)| [a, b]).collect();
+        let order = graph::order(linked.into_iter().collect(), &paths);
+        let rank: BTreeMap<_, _> = order.iter().enumerate().map(|(i, &id)| (id, i)).collect();
+        games.sort_by_key(|g| rank.get(g.id.as_str()).copied().unwrap_or(order.len()));
         let selected = games
             .iter()
-            .position(|g| Some(&g.id) == last.as_ref())
+            .position(|g| Some(g.id.as_str()) == last)
             .unwrap_or(0);
-        Ok(Self {
+        Self {
             games,
             current: current.map(str::to_owned),
             selected,
-            columns: 1,
+            paths,
+            connected: order.len(),
+            map: Map::default(),
+            body: Rect::default(),
             top: 0,
-            hits: vec![],
             buttons: vec![],
             filter: String::new(),
             search: false,
             error: String::new(),
-        })
+        }
     }
     fn indices(&self) -> Vec<usize> {
         let query = self.filter.to_lowercase();
@@ -190,112 +231,126 @@ impl GameMap {
             .map(|(i, _)| i)
             .collect()
     }
+    fn layout(&self, ids: &[usize], width: u16) -> Map {
+        let mut nodes: Vec<_> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, &index)| self.games[index].node(self.current.as_deref(), i == self.selected))
+            .collect();
+        // A search result list must not imply links across omitted games.
+        let linked = if self.search { 0 } else { self.connected };
+        let mut map = if linked > 0 {
+            graph::draw(
+                &mut nodes[..linked],
+                &self.paths,
+                self.selected,
+                width,
+                ["↑ Earlier", "↓ Try next", "Other games"],
+            )
+        } else {
+            Map::default()
+        };
+        // A standalone game has no neighborhood to focus on. If the full
+        // graph is too wide, show the list rather than focusing another game.
+        let start = if map.lines.is_empty() { 0 } else { linked };
+        if start < nodes.len() {
+            let heading = if start > 0 { "More games" } else { "" };
+            map.group(
+                heading,
+                &nodes,
+                &(start..nodes.len()).collect::<Vec<_>>(),
+                width,
+            );
+        }
+        map
+    }
     pub fn draw(&mut self, f: &mut Frame) {
         let area = f.area();
-        self.hits.clear();
         self.buttons.clear();
         if area.width < 12 || area.height < 5 {
+            self.body = Rect::default();
             f.render_widget("Resize…", area);
             return;
         }
         let ids = self.indices();
-        let [header, grid, info, footer] = Layout::vertical([
+        let tall = area.height >= 10;
+        let [header, body, info, footer] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Min(1),
-            Constraint::Length(1),
+            Constraint::Length(if tall { 2 } else { 1 }),
             Constraint::Length(1),
         ])
         .areas(area);
         let count = ids.len();
         self.selected = self.selected.min(count.saturating_sub(1));
-        let current = ids.get(self.selected).map(|&i| &self.games[i]);
-        let title = format!(
-            "GAME MAP  ·  {} / {}",
-            (self.selected + 1).min(count),
-            count
+        // Limit wire length on wide monitors. Mouse coordinates refer to this
+        // very same viewport, including after resize, filtering and scrolling.
+        let width = body.width.min(90);
+        self.body = Rect::new(
+            body.x + (body.width - width) / 2,
+            body.y,
+            width,
+            body.height,
         );
+        self.map = self.layout(&ids, width);
+        let subtitle = if self.search {
+            format!("{count} matches")
+        } else if self.map.focused {
+            "Focus".into()
+        } else if self.connected > 0 {
+            "Suggested paths".into()
+        } else {
+            format!("{count} games")
+        };
+        let mut title = format!("GAME MAP  ·  {subtitle}");
+        if Line::raw(&title).width() > header.width as usize {
+            title = "GAME MAP".into();
+        }
         f.render_widget(Line::raw(title).bold().cyan(), header);
-        let compact = grid.height < 5 || grid.width < 25;
-        let height = if compact { 1 } else { 4 };
-        let rows = (grid.height / height) as usize;
-        self.columns = (grid.width as usize / 28).clamp(1, 4).min(count.max(1));
-        let row = self.selected / self.columns;
-        self.top = self
-            .top
-            .min(row)
-            .min(count.div_ceil(self.columns).saturating_sub(rows))
-            .max((row + 1).saturating_sub(rows));
-        let width = grid.width / self.columns as u16;
-        for (i, &index) in ids
-            .iter()
-            .enumerate()
-            .skip(self.top * self.columns)
-            .take(rows * self.columns)
-        {
-            let game = &self.games[index];
-            let cell = Rect::new(
-                grid.x + (i % self.columns) as u16 * width,
-                grid.y + (i / self.columns - self.top) as u16 * height,
-                width,
-                height,
+        if let Some(&i) = ids.get(self.selected) {
+            let target = self.map.bounds(self.selected);
+            let height = self.body.height;
+            self.top = self.top.min(target.y).max(
+                target
+                    .y
+                    .saturating_add(target.height.min(height))
+                    .saturating_sub(height),
             );
-            self.hits.push((cell, i));
-            let active = self.current.as_ref() == Some(&game.id);
-            let done = game.total > 0 && game.total == game.done;
-            let (mark, color) = if game.issue.is_some() {
-                ("!", Color::LightRed)
-            } else if active {
-                ("◉", Color::Cyan)
-            } else if done {
-                ("✓", Color::Green)
-            } else if game.done > 0 {
-                ("◐", Color::Yellow)
-            } else {
-                ("◇", Color::LightBlue)
-            };
-            let selected = i == self.selected;
-            let style = Style::new().fg(color).bold();
-            let heading = format!("{} {mark} {} ", if selected { "›" } else { " " }, game.id);
-            let id = Line::styled(heading, if selected { style.reversed() } else { style });
-            if compact {
-                f.render_widget(id, cell);
-            } else {
-                let frame = Block::new()
-                    .borders(Borders::ALL)
-                    .border_type(ratatui::widgets::BorderType::Rounded)
-                    .border_style(if selected {
-                        style
-                    } else {
-                        Style::new().dark_gray()
-                    })
-                    .title(id);
-                f.render_widget(
-                    Paragraph::new(vec![
-                        Line::raw(game.title.as_str()),
-                        Line::raw(game.score()).gray(),
-                    ])
-                    .block(frame),
-                    cell,
+            let mut lines = std::mem::take(&mut self.map.lines);
+            if !self.search
+                && self.connected > 0
+                && lines.len() + 2 <= height as usize
+                && width >= 39
+            {
+                lines.push(Line::default());
+                lines.push(
+                    Line::raw("✓ Done   ◉ Active   ◐ Started   ◇ Open")
+                        .dark_gray()
+                        .centered(),
                 );
             }
-        }
-        if let Some(game) = current {
-            let detail = if let Some(issue) = &game.issue {
-                issue.clone()
-            } else if compact {
-                format!("{}  {}", game.id, game.score())
-            } else if Line::raw(&game.title).width() > width.saturating_sub(2) as usize {
-                game.title.clone()
-            } else if self.current.as_ref() == Some(&game.id) {
-                "Current game · Enter for worlds".to_string()
-            } else if game.done > 0 {
-                format!("{} · {} levels complete", game.id, game.score())
+            let text = Paragraph::new(lines).wrap(Wrap { trim: false });
+            let row_count = text.line_count(width).min(u16::MAX as usize) as u16;
+            self.top = self.top.min(row_count.saturating_sub(height));
+            f.render_widget(text.scroll((self.top, 0)), self.body);
+            let game = &self.games[i];
+            let name = if game.title.is_empty() || game.title == "[Game] Title" {
+                &game.id
             } else {
-                String::new()
+                &game.title
             };
-            f.render_widget(Line::raw(detail).cyan(), info);
+            let mut details = vec![];
+            if tall {
+                details.push(Line::raw(name.as_str()).bold().cyan());
+            }
+            if let Some(issue) = &game.issue {
+                details.push(Line::raw(issue.as_str()).light_red());
+            } else {
+                details.push(Line::raw(game.score()).gray());
+            }
+            f.render_widget(Paragraph::new(details), info);
         } else {
-            f.render_widget("No matching games", grid);
+            f.render_widget("No matching games", self.body);
         }
         let line = if !self.error.is_empty() {
             Line::raw(clean(&self.error)).light_red()
@@ -365,12 +420,13 @@ impl GameMap {
                 Mouse::ScrollDown => "down",
                 Mouse::ScrollUp => "up",
                 Mouse::Down(MouseButton::Left) => {
-                    if let Some((_, i)) = self
-                        .hits
-                        .iter()
-                        .find(|(rect, _)| rect.contains(Position::new(e.column, e.row)))
+                    if self.body.contains(Position::new(e.column, e.row))
+                        && let Some(i) = self.map.hit(
+                            e.column - self.body.x,
+                            (e.row - self.body.y).saturating_add(self.top),
+                        )
                     {
-                        self.selected = *i;
+                        self.selected = i;
                         "select"
                     } else {
                         self.buttons
@@ -390,7 +446,6 @@ impl GameMap {
         }
         self.error.clear();
         let ids = self.indices();
-        let end = ids.len().saturating_sub(1);
         match cmd {
             "search" => self.search = true,
             "back" if self.search || !self.filter.is_empty() => {
@@ -399,10 +454,9 @@ impl GameMap {
                 self.selected = ids.get(self.selected).copied().unwrap_or(0);
             }
             "back" | "quit" => return Choice::Cancel,
-            "left" => self.selected = self.selected.saturating_sub(1),
-            "right" => self.selected = (self.selected + 1).min(end),
-            "up" => self.selected = self.selected.saturating_sub(self.columns),
-            "down" => self.selected = (self.selected + self.columns).min(end),
+            "left" | "right" | "up" | "down" => {
+                self.selected = self.map.step(self.selected, cmd);
+            }
             "select" => {
                 let Some(&index) = ids.get(self.selected) else {
                     return Choice::Browse;
@@ -426,8 +480,8 @@ mod tests {
     use crossterm::event::{KeyEvent, MouseEvent};
     use ratatui::backend::TestBackend;
     fn fixture() -> GameMap {
-        GameMap {
-            games: (0..14)
+        GameMap::new(
+            (0..14)
                 .map(|n| Game {
                     id: format!("game-{n}"),
                     title: format!("Game {n}"),
@@ -437,15 +491,140 @@ mod tests {
                     issue: None,
                 })
                 .collect(),
-            selected: 0,
-            top: 0,
-            columns: 1,
-            current: Some("game-3".into()),
-            hits: vec![],
-            buttons: vec![],
-            filter: String::new(),
-            search: false,
-            error: String::new(),
+            Some("game-3"),
+            None,
+        )
+    }
+    fn bundled() -> Vec<Game> {
+        [
+            ("analysis", 139),
+            ("geometry", 36),
+            ("knights", 59),
+            ("linalg", 43),
+            ("logic", 88),
+            ("nng4", 79),
+            ("number-theory", 64),
+            ("proofs", 158),
+            ("proofs-verbose", 158),
+            ("quantum", 74),
+            ("robo", 156),
+            ("stg4", 51),
+            ("vector", 96),
+            ("verify", 48),
+        ]
+        .into_iter()
+        .map(|(id, total)| Game {
+            id: id.to_owned(),
+            title: id.to_uppercase(),
+            worlds: 1,
+            total,
+            done: total,
+            issue: None,
+        })
+        .collect()
+    }
+    #[test]
+    fn all_routes_fit_a_split_even_with_full_scores() {
+        let map = GameMap::new(bundled(), None, None);
+        assert_eq!(map.games[map.selected].id, "nng4");
+        let ids = map.indices();
+        let id = |name| map.games.iter().position(|g| g.id == name).unwrap();
+        for width in 36..=100 {
+            let drawing = map.layout(&ids, width);
+            assert!(!drawing.focused, "width {width}");
+            assert_eq!(drawing.hits().len(), ids.len());
+            assert!(
+                drawing
+                    .lines
+                    .iter()
+                    .all(|line| line.width() <= width as usize)
+            );
+            for &(i, rect) in drawing.hits() {
+                let name = drawing.lines[rect.y as usize].to_string();
+                assert!(name.contains(&map.games[i].id));
+                for y in rect.y..rect.bottom() {
+                    assert_eq!(drawing.hit(rect.x + rect.width / 2, y), Some(i));
+                }
+            }
+            let row = |name| drawing.bounds(id(name)).y;
+            for &(from, to) in &map.paths {
+                assert!(row(from) < row(to));
+            }
+            assert!(
+                drawing
+                    .lines
+                    .iter()
+                    .any(|line| line.to_string().contains('─'))
+            );
+            assert_eq!(drawing.step(id("logic"), "right"), id("proofs"));
+            assert_eq!(drawing.step(id("logic"), "down"), id("knights"));
+            assert_eq!(drawing.step(id("proofs-verbose"), "up"), id("proofs"));
+        }
+    }
+    #[test]
+    fn disconnected_games_do_not_hide_the_graph_or_invent_paths() {
+        let mut games = bundled();
+        games.retain(|g| ["logic", "knights", "linalg", "analysis"].contains(&g.id.as_str()));
+        games.extend(fixture().games);
+        let map = GameMap::new(games, None, Some("game-12"));
+        assert_eq!(map.paths, [("logic", "knights")]);
+        assert_eq!(map.games[map.selected].id, "game-12");
+        let drawing = map.layout(&map.indices(), 40);
+        assert!(!drawing.focused);
+        assert!(
+            drawing
+                .lines
+                .iter()
+                .any(|line| line.to_string() == "More games")
+        );
+        assert_eq!(drawing.hits().len(), map.games.len());
+        assert_eq!(drawing.step(1, "down"), 2);
+
+        let mut games = bundled();
+        games.extend(fixture().games);
+        let map = GameMap::new(games, None, Some("game-12"));
+        let narrow = map.layout(&map.indices(), 16);
+        assert_eq!(narrow.hits().len(), map.games.len());
+        assert!(
+            !narrow
+                .lines
+                .iter()
+                .any(|line| line.to_string() == "Selected")
+        );
+        assert!(
+            narrow
+                .lines
+                .iter()
+                .any(|line| line.to_string().contains("› ◐ game-12"))
+        );
+    }
+    #[test]
+    fn scrolling_and_search_preserve_game_identity() {
+        let mut map = GameMap::new(bundled(), Some("logic"), Some("logic"));
+        for (w, h) in [(36, 10), (76, 26), (142, 42), (21, 12)] {
+            let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
+            for i in 0..map.games.len() {
+                map.selected = i;
+                term.draw(|f| map.draw(f)).unwrap();
+                let target = map.map.bounds(i);
+                let row = map.body.y + target.bottom() - 1 - map.top;
+                let column = map.body.x + target.x + target.width / 2;
+                assert!(map.body.contains(Position::new(column, row)));
+                map.selected = 0;
+                let cmd = map.input(Event::Mouse(MouseEvent {
+                    kind: Mouse::Down(MouseButton::Left),
+                    column,
+                    row,
+                    modifiers: KeyModifiers::NONE,
+                }));
+                assert_eq!(map.action(cmd), Choice::Open(map.games[i].id.clone()));
+            }
+            map.action("search");
+            map.filter = "linalg".into();
+            term.draw(|f| map.draw(f)).unwrap();
+            assert_eq!(map.action("select"), Choice::Open("linalg".into()));
+            map.action("back");
+            assert_eq!(map.games[map.selected].id, "linalg");
         }
     }
     #[test]
@@ -456,13 +635,17 @@ mod tests {
             for i in 0..14 {
                 map.selected = i;
                 term.draw(|f| map.draw(f)).unwrap();
-                let cell = map.hits.iter().find(|(_, index)| *index == i).unwrap().0;
-                assert!(cell.bottom() <= h - 2 && cell.right() <= w);
+                let cell = map.map.bounds(i);
+                assert!(
+                    cell.y >= map.top
+                        && cell.y - map.top < map.body.height
+                        && cell.right() <= map.body.width
+                );
                 map.selected = 0;
                 let command = map.input(Event::Mouse(MouseEvent {
                     kind: Mouse::Down(MouseButton::Left),
-                    column: cell.x + 2,
-                    row: cell.y,
+                    column: map.body.x + cell.x + 2,
+                    row: map.body.y + (cell.y - map.top),
                     modifiers: KeyModifiers::NONE,
                 }));
                 assert_eq!(map.action(command), Choice::Open(format!("game-{i}")));

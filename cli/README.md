@@ -99,13 +99,17 @@ lean4game config --workspace "$HOME/Math Proofs"
 lean4game config --server http://127.0.0.1:8000
 ```
 
-The **game map** lists the games on your server. Each tile shows the game ID,
-title, world count and saved levels completed. Move with the arrows, click a tile
-or press `/` to search by title or ID. Enter opens the selection; Esc clears a search or goes
-back. No game depends on another. Browsing alone doesn't create proof folders
-or run Lean. Each library remembers its last selection.
+The **game map** connects games on your server with suggested learning paths,
+not prerequisites. You can start anywhere. Each game shows your saved level
+count. The selected game's title and world count appear below the map.
+Games without a suggested path are listed separately.
 
-From a game, press **g** or click **‹ Games** on the Map tab. Choose a tile
+Use `↑` / `↓` to follow paths, `←` / `→` to change branches, or `/` to search
+by title or ID. Click a game or press Enter to open it. Esc clears a search or
+goes back. Browsing alone doesn't create proof folders or run Lean. Each library
+remembers its last selection.
+
+From a game, press **g** or click **‹ Games** on the Map tab. Choose a game
 to resume that game's proof and browse its worlds. Choose a world to see its
 levels (single-world games go straight to levels). Press **1** for Goals.
 Use the map to switch back to an earlier game before editing its proofs. Proofs,

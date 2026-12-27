@@ -41,6 +41,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     cargo build --release --locked -p lean4game-server && cp target/release/lean4game-server /out/
 
 FROM workspace AS sources
+COPY catalog/paths.json catalog/
 COPY cli/src/*.rs cli/src/
 COPY cli/nvim/ cli/nvim/
 COPY cli/unicode/ cli/unicode/
