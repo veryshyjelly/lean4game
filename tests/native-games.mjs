@@ -12,9 +12,15 @@ const home = mkdtempSync('/tmp/game-map-')
 const env = { ...process.env, HOME: home, TERM: 'xterm-256color', PATH: `${home}:${process.env.PATH}` }
 const calls = []
 let active
+let failFirstLevel = true
 const relay = createServer(async (req, res) => {
   if (req.url === '/api/games') return res.end(JSON.stringify(['second', 'testgame', 'unavailable']))
   if (req.url.includes('/unavailable/')) { res.writeHead(503).end(); return }
+  if (failFirstLevel && req.url.startsWith('/api/data/second/level/')) {
+    failFirstLevel = false
+    res.writeHead(502).end()
+    return
+  }
   const chunks = []
   for await (const chunk of req) chunks.push(chunk)
   const body = chunks.length ? Buffer.concat(chunks) : undefined
@@ -64,7 +70,7 @@ try {
   assert.ok(!calls.some(([, route]) => route.includes('/lean/')))
   writeFileSync(join(home, 'zed'), '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/editor-args"\n', { mode: 0o755 })
   await terminal('lean4game open', async (expect, send) => {
-    await expect('API Test Fixture')
+    await expect('1 world · 0/2')
     send('/testgame\r')
   })
   const proof = join(root, 'testgame/HelloWorld/01_proof_api_fixture.leangame')
@@ -85,6 +91,9 @@ try {
     send('\x1b')
     await expect('second')
     send('/second\r')
+    await expect('502')
+    assert.ok(!existsSync(join(root, 'second/.lean4game')))
+    send('\r') // retry the same selection after the temporary failure
     await expect('WORLD')
     send('1')
     await expect('⊢ x + x = y')
@@ -97,6 +106,9 @@ try {
     send('q')
   })
   assert.equal(readFileSync(proof, 'utf8'), 'rw [g]\nrw [h]\n')
+  const saved = id => JSON.parse(readFileSync(join(root, id, '.lean4game/progress.json'))).data.HelloWorld[1]
+  assert.equal(saved('testgame').completed, true)
+  assert.equal(saved('second').completed, false)
   assert.deepEqual(calls.filter(([, p]) => p.includes('/start/')).map(([game]) => game), ['testgame', 'second', 'testgame'])
   console.log('Game map launch, cancel, Zed worktree, resume, failed selection and one-slot round trip passed')
   env.L4G_LIBRARY = join(home, 'Neovim #2')

@@ -102,7 +102,12 @@ const HELP: &str = "games · game NAME · levels · focus NUMBER · inventory [f
 pub async fn switch_game(ws: &Workspace, client: &mut Client, id: &str) -> Result<()> {
     let server = &ws.manifest.server;
     if let Some(next) = Workspace::lookup(ws.library(), ws.trust(), server, id)? {
-        let (editor, terminal) = crate::coordinator::attached(&next).await?;
+        let (editor, terminal) = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            crate::coordinator::attached(&next),
+        )
+        .await
+        .context("Destination game not responding")??;
         ensure!(!editor && !terminal, "Game already open in another session");
     }
     Workspace::open_mapped(ws.library(), ws.trust(), server, id).await?;

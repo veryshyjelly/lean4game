@@ -17,11 +17,7 @@ use std::{
 
 impl Workspace {
     pub fn find(trust: &Path) -> Result<Self> {
-        match Self::current(trust)? {
-            Some(ws) => Ok(ws),
-            None => Self::from_library(&std::env::current_dir()?, trust)
-                .context("Not inside a trusted workspace"),
-        }
+        Self::current(trust)?.context("Not inside a trusted workspace")
     }
     pub fn current(trust: &Path) -> Result<Option<Self>> {
         let cwd = std::env::current_dir()?;
@@ -29,6 +25,11 @@ impl Workspace {
             if root.join(".lean4game/manifest.json").try_exists()? {
                 return Self::load(root, trust).map(Some);
             }
+        }
+        // Zed runs at the library root, while the dock can also be launched
+        // inside a single game. Never inherit a selection from an arbitrary parent.
+        if Self::last_game(&cwd, trust).is_some() {
+            return Self::from_library(&cwd, trust).map(Some);
         }
         Ok(None)
     }

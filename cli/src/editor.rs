@@ -112,7 +112,11 @@ async fn publish(out: &mut Stdout, doc: &Doc, clear: bool) -> Result<()> {
 }
 fn full_change(params: &Value) -> Option<&str> {
     let change = params["contentChanges"].as_array()?.last()?;
-    change["range"].is_null().then(|| change["text"].as_str())?
+    if change["range"].is_null() {
+        change["text"].as_str()
+    } else {
+        None
+    }
 }
 fn path(ws: &Workspace, uri: &str) -> Option<String> {
     let url = Url::parse(uri).ok()?;

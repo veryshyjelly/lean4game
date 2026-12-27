@@ -9,7 +9,9 @@ const path='HelloWorld/01_proof_api_fixture.leangame'
 const uri=pathToFileURL(path).href
 const textDocument={uri,version:1,languageId:'leangame',text:'rw [g]\nrw [h]'}
 let version = textDocument.version
-const editor=spawn('lean4game',['lsp',process.cwd()],{stdio:['pipe','pipe','inherit']})
+// Zed opens the whole library; existing single-game worktrees still work.
+const editorRoot = process.argv.includes('--editor-first') ? '..' : process.cwd()
+const editor=spawn('lean4game',['lsp',editorRoot],{stdio:['pipe','pipe','inherit']})
 // Keep the client independent of the implementation and of npm. LSP lengths are bytes.
 let buffer = Buffer.alloc(0), serial = 0, refreshes = 0
 const pending = new Map()

@@ -203,8 +203,6 @@ async fn run(cmd: Action) -> Result<ExitCode> {
         Action::Tui { file } => {
             let mut ws = if let Some(ws) = Workspace::current(&trust)? {
                 ws
-            } else if Workspace::last_game(&env::current_dir()?, &trust).is_some() {
-                Workspace::from_library(&env::current_dir()?, &trust)?
             } else {
                 ensure!(file.is_none(), "Not inside a trusted workspace");
                 let (_, library, base) = settings(&home)?;

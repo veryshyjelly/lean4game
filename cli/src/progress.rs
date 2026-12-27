@@ -51,6 +51,9 @@ struct Selection {
     position_column: u32,
 }
 impl Progress {
+    pub fn empty() -> Result<Self> {
+        Self::parse(r#"{"data":{}}"#)
+    }
     fn parse(text: &str) -> Result<Self> {
         let mut v: Value = serde_json::from_str(text)?;
         for world in v["data"]
@@ -211,7 +214,7 @@ impl Workspace {
         if exists(&p, false)? {
             Progress::parse(&fs::read_to_string(p)?).context("Invalid progress; not overwriting")
         } else {
-            Progress::parse(r#"{"data":{}}"#)
+            Progress::empty()
         }
     }
     pub fn update(&self, change: impl FnOnce(&mut Progress) -> Result<()>) -> Result<Progress> {

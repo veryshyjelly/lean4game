@@ -66,7 +66,7 @@ pub fn atomic(path: &Path, text: &str) -> Result<()> {
     file.persist(path)?;
     Ok(())
 }
-fn pin(root: &Path, trust: &Path) -> Result<PathBuf> {
+pub(super) fn pin(root: &Path, trust: &Path) -> Result<PathBuf> {
     let key = format!("{}:{}", root.display(), root.metadata()?.ino());
     Ok(trust.join(format!("{:x}.json", Sha256::digest(key))))
 }
@@ -223,6 +223,9 @@ impl Workspace {
         let key = pin(&dir.canonicalize().ok()?, trust)
             .ok()?
             .with_extension("lastgame");
+        if !exists(&key, false).ok()? {
+            return None;
+        }
         let id = fs::read_to_string(key).ok()?;
         game_id(&id).ok().map(str::to_owned)
     }
@@ -296,7 +299,12 @@ impl Workspace {
         server: &str,
         id: &str,
     ) -> Result<(Self, String)> {
-        Self::prepare(dir, trust, server, id, false).await
+        tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            Self::prepare(dir, trust, server, id, false),
+        )
+        .await
+        .context("Opening game timed out")?
     }
     async fn prepare(
         dir: &Path,
@@ -308,10 +316,9 @@ impl Workspace {
         let server = server_root(server)?;
         let game = game_id(id)?.to_string();
         let root = library_folder(dir, &game)?;
-        mkdir(&root)?;
-        let root = root.canonicalize()?;
         let mut registered = HashMap::new();
-        if has_manifest(&root)? {
+        let existing = has_manifest(&root)?;
+        if existing {
             let prev = Self::load(&root, trust)?.manifest;
             ensure!(prev.game == game, "This workspace belongs to another game");
             ensure!(
@@ -347,6 +354,8 @@ impl Workspace {
             files,
             edges,
         };
+        mkdir(&root)?;
+        let root = root.canonicalize()?;
         let ws = Self {
             pin: pin(&root, trust)?,
             root,
@@ -361,11 +370,20 @@ impl Workspace {
                 .any(|(_, to)| to == &f.world)),
             "No starting world"
         );
-        mkdir(&ws.root.join(".lean4game"))?;
-        let path = ws.resume_path()?;
+        // A failed first level fetch must not leave a half-initialized metadata
+        // folder that would prevent the next open from retrying.
+        let path = if existing {
+            ws.resume_path()?
+        } else {
+            crate::progress::Progress::empty()?
+                .resume(&ws.manifest, "")?
+                .path
+                .clone()
+        };
         ws.materialize(ws.registered(Path::new(&path))?, &api)
             .await?;
         let raw = serde_json::to_string_pretty(&ws.manifest)? + "\n";
+        mkdir(&ws.root.join(".lean4game"))?;
         mkdir(trust)?;
         atomic(&ws.pin, &raw)?;
         atomic(&ws.root.join(".lean4game/manifest.json"), &raw)?;

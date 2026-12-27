@@ -703,6 +703,54 @@ mod tests {
         Ok(())
     }
     #[tokio::test]
+    async fn game_switch_requires_a_free_trusted_sibling_on_the_same_server() -> Result<()> {
+        let home = tempfile::tempdir()?;
+        let trust = home.path().join("pins");
+        crate::workspace::mkdir(&trust)?;
+        let ws = Workspace {
+            root: home.path().join("one"),
+            pin: trust.join("first.json"),
+            manifest: serde_json::from_value(
+                json!({"version":2,"game":"one","server":"http://localhost","files":[]}),
+            )?,
+        };
+        let sibling = home.path().join("two");
+        crate::workspace::mkdir(&sibling.join(".lean4game"))?;
+        crate::workspace::mkdir(&sibling.join("W"))?;
+        fs::write(sibling.join("W/01.leangame"), "")?;
+        let data = json!({"version":2,"game":"two","server":"http://localhost",
+            "files":[{"world":"W","level":1,"path":"W/01.leangame"}]})
+        .to_string();
+        let manifest = sibling.join(".lean4game/manifest.json");
+        fs::write(&manifest, &data)?;
+        let (reply, _rx) = mpsc::channel(8);
+        let mut room = Room::default();
+        room.clients.insert("terminal".into(), (1, reply.clone()));
+        let request = Request {
+            peer: 1,
+            reply,
+            msg: Value::Null,
+        };
+        assert!(destination(&ws, &room, &request, "two").is_err()); // not pinned
+        let root = sibling.canonicalize()?;
+        let pin = crate::workspace::pin(&root, &trust)?;
+        fs::write(&pin, &data)?;
+        let busy = Binding::bind(&ws.sibling("two")?)?.unwrap();
+        assert!(destination(&ws, &room, &request, "two").is_err());
+        drop(busy);
+        let other_server = data.replace("localhost", "elsewhere");
+        fs::write(&pin, &other_server)?;
+        fs::write(&manifest, &other_server)?;
+        assert!(destination(&ws, &room, &request, "two").is_err());
+        assert!(Workspace::last_game(home.path(), &trust).is_none());
+        fs::write(&pin, &data)?;
+        fs::write(&manifest, &data)?;
+        let (next, _socket) = destination(&ws, &room, &request, "two")?;
+        assert_eq!(next.root, root);
+        assert_eq!(Workspace::from_library(home.path(), &trust)?.root, root);
+        Ok(())
+    }
+    #[tokio::test]
     async fn incompatible_helper_is_rejected_before_attach() -> Result<()> {
         let (a, b) = UnixStream::pair()?;
         let mut old = connect(b);
